@@ -78,6 +78,19 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     // Admin panel (Screens > Game board) ke elements ka prefix: "g2" (2 Player) ya "g4" (4 Player)
     val gp = "g$players"
 
+    // Chat likhne ke liye keyboard khule to game (board / profile / dice) apni jagah rahe, upar na khisake.
+    // Sirf chat ki likhne wali bar keyboard ke upar aati hai (neeche imePadding). Game se bahar aate hi purani setting wapis.
+    // (Android 11+ par; purane Android par system ka apna tareeka chalta hai.)
+    val gameActivity = LocalContext.current as? android.app.Activity
+    DisposableEffect(Unit) {
+        val win = gameActivity?.window
+        val oldMode = win?.attributes?.softInputMode
+        if (win != null && android.os.Build.VERSION.SDK_INT >= 30) {
+            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        }
+        onDispose { if (win != null && oldMode != null) win.setSoftInputMode(oldMode) }
+    }
+
     // Asal match-info (mera color, real room, initial server state) — Matching
     // screen ne yeh BackendClient mein rakha tha jab "matched" message aaya tha.
     // Agar kisi wajah se yeh missing ho (jaisay process restart), wapis mode-select

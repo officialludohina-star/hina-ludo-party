@@ -62,30 +62,16 @@ object GameTuning {
     // Diamond extra-roll ki window (sec) — server ke "reroll_window_s" ke barabar (panel Game tab).
     val rerollWindowMs: Long get() = (num("reroll_window_s")?.coerceIn(1, 10) ?: 3) * 1000L
 
-    // ---- Turn ki white light (panel Game tab > "Turn ki white light") ----
+    // ---- Turn ki light (panel Game tab > "Turn ki light") — chaaron players par ek sath, har token par ek ring ----
     val lightOn: Boolean get() = v("t_light_on", 1, 0, 1) == 1
-    val lightSizePct: Int get() = v("t_light_size", 150, 40, 800)      // ring ka size, token ke % mein
-    val lightMs: Int get() = v("t_light_ms", 2400, 600, 8000)          // ek ring ka poora chakkar (ms)
-    val lightThickDp: Dp get() = v("t_light_thick", 2, 1, 10).dp
-    // Poori light ki roshni (%) — 100 = poori, 0 = bilkul nahi. Default pehle se halka (55).
-    val lightAlphaPct: Int get() = v("t_light_alpha", 55, 0, 100)
-    val lightGlowPct: Int get() = v("t_light_glow", 12, 0, 100)        // bahari halki chamak
-    val lightOffsetXPct: Int get() = v("t_light_x", 0, -100, 100)      // token par jagah theek karna
+    val lightSizePct: Int get() = v("t_light_size", 110, 40, 800)     // ring ka size, token ke % mein
+    val lightMs: Int get() = v("t_light_ms", 4000, 600, 8000)         // ek ring ka poora chakkar (ms), bada = dheema
+    val lightThickDp: Dp get() = v("t_light_thick", 1, 1, 10).dp
+    // Roshni (%) — 100 = poori, 0 = bilkul nahi. Default halki (40).
+    val lightAlphaPct: Int get() = v("t_light_alpha", 40, 0, 100)
+    val lightOffsetXPct: Int get() = v("t_light_x", 0, -100, 100)     // token par jagah theek karna
     val lightOffsetYPct: Int get() = v("t_light_y", 0, -100, 100)
     val lightColor: Color get() = parseConfigColor(AppConfigStore.setting("t_light_color", "#FFFFFF"), Color.White)
-
-    // Purana rang-wala turn glow / outline ring band hai (user ki request). Naya white-lines effect
-    // user ke HTML se aayega; tab tak token par koi rang wala glow nahi dikhta. true = purana wapis.
-    const val legacyTurnGlow: Boolean = false
-
-    // ---- Turn ka glow (panel Game tab > "Turn ka glow") ----
-    val turnGlowOn: Boolean get() = v("t_turn_glow", 1, 0, 1) == 1
-    val turnGlowSizePct: Int get() = v("t_turn_glow_size", 155, 100, 260)
-    // Khali = token ka apna rang
-    val turnGlowColor: Color? get() {
-        val raw = AppConfigStore.setting("t_turn_glow_color", "").trim()
-        return if (raw.isBlank()) null else parseConfigColor(raw, Color(0xFFFFD400))
-    }
 
     // ---- Token animation (panel Game tab > "Token animation"). "none" = pehle jaisa, koi badlav nahi ----
     val moveFx: String get() = AppConfigStore.setting("t_token_move_fx", "none").trim().ifBlank { "none" }   // none | glow | ring | pulse

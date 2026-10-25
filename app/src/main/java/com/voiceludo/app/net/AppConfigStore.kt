@@ -147,7 +147,23 @@ object AppConfigStore {
         refresh(force = true)
     }
 
-    fun element(key: String): ElementCfg = config.elements[key] ?: DEFAULT_ELEMENTS[key] ?: ElementCfg()
+    // Game board par chaaron players (neeche-left, upar-left, upar-right, neeche-right) ke profile / dice / icons
+    // ki jagah-size-image ek hi jagah (Player 1 = neeche-left "BL") se aati hai. Panel mein ek badlo to sab par lagta hai.
+    // Dayin (right) taraf ke players par left-right ulta (mirror) hota hai, taake sab ek jaise lagein.
+    private val SHARED_CORNER = Regex("^(g[24])(Prof|Dice|Saved|Diamond|Arrow|Mic|Name)(TL|TR|BR)$")
+
+    private fun rawElement(key: String): ElementCfg = config.elements[key] ?: DEFAULT_ELEMENTS[key] ?: ElementCfg()
+
+    fun element(key: String): ElementCfg {
+        if (key.length > 6 && key[0] == 'g') {
+            val m = SHARED_CORNER.matchEntire(key)
+            if (m != null) {
+                val base = rawElement(m.groupValues[1] + m.groupValues[2] + "BL")
+                return if (m.groupValues[3] == "TL") base else base.copy(x = -base.x)
+            }
+        }
+        return rawElement(key)
+    }
 
     fun screen(id: String): ScreenCfg? = config.screens[id]
 

@@ -369,45 +369,6 @@ private fun BoxTokenWithGlow(
         if (isMovable && showGlow) {
             TurnLightRings(tokenSizeDp)
         }
-        if (isMovable) {
-          if (showGlow && GameTuning.turnGlowOn && GameTuning.legacyTurnGlow) {
-            val (baseStrong, baseSoft) = MOVABLE_GLOW.getValue(tokenColor)
-            val glowStrong = GameTuning.turnGlowColor ?: baseStrong
-            val glowSoft = GameTuning.turnGlowColor?.copy(alpha = 0.85f) ?: baseSoft
-            val glowDia = tokenSizeDp * (GameTuning.turnGlowSizePct / 100f)
-            // Outer expanding ring — background ke against sabse pehle nazar aata hai
-            Box(
-                modifier = Modifier
-                    .size(glowDia)
-                    .graphicsLayer { scaleX = ringScale; scaleY = ringScale; alpha = ringAlpha }
-                    .border(2.dp, glowStrong, CircleShape)
-            )
-            // Andar wala solid glow halo — token ke seedha peeche, saturated aur zyada bright
-            Box(
-                modifier = Modifier
-                    .size(glowDia)
-                    .graphicsLayer { scaleX = glowScale; scaleY = glowScale }
-                    .background(
-                        Brush.radialGradient(
-                            listOf(glowStrong, glowSoft.copy(alpha = 0.5f), Color.Transparent)
-                        ),
-                        CircleShape
-                    )
-            )
-          }
-        } else if (isCurrentTurn && GameTuning.legacyTurnGlow) {
-            // Yeh device khud is token ko chala nahi sakta (kisi aur ki bari hai)
-            // lekin sabko yeh pata chalna chahiye ke abhi kis ki bari hai — isliye
-            // sirf ek simple, static outline ring (token ka apna color, halka bounce
-            // ke bagair) — token ki fill/color kabhi nahi badalti, sirf uske gird
-            // ek gol daira nazar aata hai.
-            val (ringColor, _) = MOVABLE_GLOW.getValue(tokenColor)
-            Box(
-                modifier = Modifier
-                    .size(tokenSizeDp * 1.35f)
-                    .border(2.dp, ringColor.copy(alpha = 0.85f), CircleShape)
-            )
-        }
         if (isRocketFlying) {
             // User ne kaha rocket ka icon khud saaf nazar aana chahiye (sirf
             // flame nahi) — udaan ke poore dauran token ki jagah asal rocket

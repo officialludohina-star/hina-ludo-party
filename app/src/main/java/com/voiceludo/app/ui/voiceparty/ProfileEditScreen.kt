@@ -126,7 +126,8 @@ fun ProfileEditScreen(navController: NavController) {
     var showBioDialog by remember { mutableStateOf(false) }
     var showGenderDialog by remember { mutableStateOf(false) }
     var showFlagDialog by remember { mutableStateOf(false) }
-    var avatarUploading by remember { mutableStateOf(false) }
+    // Photo upload: HTML wala Loading -> Tick popup (overlay, layout ko nahi hilata)
+    var avatarPopup by remember { mutableStateOf<com.voiceludo.app.ui.common.PopupMode?>(null) }
     var avatarError by remember { mutableStateOf<String?>(null) }
 
     // Naam/avatar badalte hi bekend (real account, game-partners ko dikhne wala)
@@ -163,14 +164,15 @@ fun ProfileEditScreen(navController: NavController) {
                 outFile.writeBytes(bytes)
                 profile = profile.copy(avatarUri = outFile.absolutePath)
                 avatarError = null
-                avatarUploading = true
+                avatarPopup = com.voiceludo.app.ui.common.PopupMode.LOADING
                 BackendClient.uploadAvatar(bytes, mime) { url, err ->
-                    avatarUploading = false
                     if (url != null) {
                         ProfileStore.saveAvatar(context, url)
                         profile = profile.copy(avatarUri = url)
                         pushProfileToBackend(profile)
+                        avatarPopup = com.voiceludo.app.ui.common.PopupMode.DONE
                     } else {
+                        avatarPopup = null
                         // Upload fail — local preview hi reh jati hai is device par,
                         // lekin doosre players ko nahi dikhegi jab tak dobara try na ho.
                         avatarError = err ?: "Couldn't upload the photo. Please try again."
@@ -298,24 +300,7 @@ fun ProfileEditScreen(navController: NavController) {
                 }
             }
 
-            if (avatarUploading) {
-                Text(
-                    "Uploading photo...",
-                    color = ProfileGreenAccent,
-                    fontSize = 11.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-            }
-            avatarError?.let { err ->
-                Text(
-                    err,
-                    color = Color(0xFFff6b6b),
-                    fontSize = 11.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-            }
+            // Upload ka loading / error ab neeche overlay mein dikhta hai (yahan text nahi — warna ID neeche chali jati thi)
 
             // ---- Game ID: profile picture ke neeche, tap karte hi copy ho jati
             // hai (dost isay add karne ke liye maang sakte hain). ----
@@ -436,6 +421,28 @@ fun ProfileEditScreen(navController: NavController) {
         }
         // Panel ke items jo "Icons ke AAGE" set hain
         ConfigScreenElements("profile", navController, "front")
+
+        // Photo upload popup: Loading ring -> Tick (sab se upar, layout ke bahar)
+        com.voiceludo.app.ui.common.LoadingTickPopup(
+            mode = avatarPopup,
+            loadingText = "Uploading",
+            doneText = "Done",
+            onHide = { avatarPopup = null }
+        )
+        // Upload fail ho to chhota laal message, upar overlay mein (layout nahi hilta), 3 sec baad khud hat jata hai
+        avatarError?.let { err ->
+            LaunchedEffect(err) { kotlinx.coroutines.delay(3000); avatarError = null }
+            Text(
+                err,
+                color = Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 76.dp)
+                    .background(Color(0xCCB3261E), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        }
     }
 
 
