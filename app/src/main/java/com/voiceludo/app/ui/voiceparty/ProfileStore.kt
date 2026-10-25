@@ -2,6 +2,8 @@ package com.voiceludo.app.ui.voiceparty
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.voiceludo.app.ui.common.NAME_MAX
+import com.voiceludo.app.ui.common.cutNameCp
 
 // ============================================================================
 // Asal HTML mein profile ka data `window.currentUserData` (JS object, Firestore
@@ -46,7 +48,7 @@ object ProfileStore {
 
     fun saveName(context: Context, name: String) {
         // HTML jaisa hi: max 16 chars, khali ho to Guest_ fallback
-        val t = name.trim().let { if (it.isEmpty()) "Guest_00000000" else it }.take(16)
+        val t = name.trim().let { if (it.isEmpty()) "Guest_00000000" else it }.let { cutNameCp(it, NAME_MAX) }
         prefs(context).edit().putString("name", t).apply()
     }
 

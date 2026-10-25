@@ -442,9 +442,9 @@ fun ProfileEditScreen(navController: NavController) {
     // ---- Name modal ----
     if (showNameDialog) {
         TextInputDialog(
-            title = "Enter name (max 16 chars)",
+            title = "Enter name (max 24 chars)",
             initial = profile.name,
-            maxLen = 16,
+            maxLen = 24,
             onDismiss = { showNameDialog = false },
             onConfirm = { t ->
                 ProfileStore.saveName(context, t)
@@ -618,12 +618,12 @@ private fun TextInputDialog(
             Column {
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { if (it.length <= maxLen) text = it },
+                    onValueChange = { if (it.codePointCount(0, it.length) <= maxLen) text = it },
                     singleLine = singleLine,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(4.dp))
-                Text("${text.length}/$maxLen", fontSize = 11.sp, color = Color.Gray)
+                Text("${text.codePointCount(0, text.length)}/$maxLen", fontSize = 11.sp, color = Color.Gray)
             }
         },
         confirmButton = {

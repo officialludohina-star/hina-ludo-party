@@ -43,6 +43,8 @@ fun TurnLightRings(tokenSizeDp: Dp, modifier: Modifier = Modifier) {
     val color = GameTuning.lightColor
     val thick = GameTuning.lightThickDp
     val glow = GameTuning.lightGlowPct / 100f
+    val master = GameTuning.lightAlphaPct / 100f
+    if (master <= 0f) return
     val t = rememberInfiniteTransition(label = "turnLight")
     val p1 by t.animateFloat(
         initialValue = 0f, targetValue = 1f,
@@ -64,13 +66,13 @@ fun TurnLightRings(tokenSizeDp: Dp, modifier: Modifier = Modifier) {
                 // halka bahari "glow" (HTML ke drop-shadow jaisa)
                 Box(
                     Modifier.size(dia)
-                        .graphicsLayer { scaleX = s; scaleY = s; alpha = a * glow }
+                        .graphicsLayer { scaleX = s; scaleY = s; alpha = a * glow * master }
                         .border(thick * 3, color, CircleShape)
                 )
             }
             Box(
                 Modifier.size(dia)
-                    .graphicsLayer { scaleX = s; scaleY = s; alpha = a }
+                    .graphicsLayer { scaleX = s; scaleY = s; alpha = a * master }
                     .border(thick, color, CircleShape)
             )
         }

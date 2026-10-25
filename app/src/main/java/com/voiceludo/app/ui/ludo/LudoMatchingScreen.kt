@@ -340,11 +340,13 @@ private fun MatchPlayerSlot(name: String, avatarUrl: String?, isSearching: Boole
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.width(96.dp).height(32.dp)
             )
-            Text(
-                name,
-                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 10.dp)
+            // Stylish naam poora dikhe — jagah kam ho to font apne aap chhota hota hai (… nahi lagta)
+            com.voiceludo.app.ui.common.FitNameText(
+                text = name,
+                color = Color.White,
+                baseSp = 11f,
+                minSp = 6.5f,
+                modifier = Modifier.width(96.dp).padding(horizontal = 8.dp)
             )
         }
     }

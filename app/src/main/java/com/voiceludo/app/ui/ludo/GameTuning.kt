@@ -64,10 +64,12 @@ object GameTuning {
 
     // ---- Turn ki white light (panel Game tab > "Turn ki white light") ----
     val lightOn: Boolean get() = v("t_light_on", 1, 0, 1) == 1
-    val lightSizePct: Int get() = v("t_light_size", 260, 60, 800)      // ring ka size, token ke % mein
+    val lightSizePct: Int get() = v("t_light_size", 150, 40, 800)      // ring ka size, token ke % mein
     val lightMs: Int get() = v("t_light_ms", 2400, 600, 8000)          // ek ring ka poora chakkar (ms)
     val lightThickDp: Dp get() = v("t_light_thick", 2, 1, 10).dp
-    val lightGlowPct: Int get() = v("t_light_glow", 40, 0, 100)        // bahari halki chamak
+    // Poori light ki roshni (%) — 100 = poori, 0 = bilkul nahi. Default pehle se halka (55).
+    val lightAlphaPct: Int get() = v("t_light_alpha", 55, 0, 100)
+    val lightGlowPct: Int get() = v("t_light_glow", 12, 0, 100)        // bahari halki chamak
     val lightOffsetXPct: Int get() = v("t_light_x", 0, -100, 100)      // token par jagah theek karna
     val lightOffsetYPct: Int get() = v("t_light_y", 0, -100, 100)
     val lightColor: Color get() = parseConfigColor(AppConfigStore.setting("t_light_color", "#FFFFFF"), Color.White)
@@ -148,6 +150,11 @@ object GameTuning {
 
     // 1 = jis ki bari ho (aur jo aap nahi ho) uske profile par mic icon chhup jaye — sirf dice + number dikhe
     val turnHideMic: Boolean get() = v("t_turn_hide_mic", 1, 0, 1) == 1
+
+    // Doosre (opponent) players ke profile par mic icon: 0 = chhupa (default), 1 = dikhao.
+    // Bolte waqt unki profile par signal (ripple + bars) alag se dikhta hai (t_speak_fx).
+    val showOppMic: Boolean get() = v("t_opp_mic", 0, 0, 1) == 1
+    val speakFx: Boolean get() = v("t_speak_fx", 1, 0, 1) == 1
 
     // Mic / chat icon ki images (panel mein khali = app ki apni image)
     fun micImage(on: Boolean): String = AppConfigStore.element(if (on) "g_micOn" else "g_micOff").image

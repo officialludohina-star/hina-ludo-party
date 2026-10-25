@@ -54,6 +54,8 @@ import androidx.navigation.NavController
 import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.ui.common.ConfigScreenBackground
 import com.voiceludo.app.ui.common.cfgElement
+import com.voiceludo.app.ui.common.FitNameText
+import com.voiceludo.app.ui.common.keepInsideRoot
 import com.voiceludo.app.ui.common.RemoteArt
 import com.voiceludo.app.ui.common.ConfigScreenElements
 import coil.compose.AsyncImage
@@ -521,10 +523,11 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         }) else null,
                         chatBubble = chatBubbles[color]?.text,
                         bubbleShift = if (spec.alignEnd) (-30).dp else 30.dp,
-                        showMic = !(GameTuning.turnHideMic && !isSelf && color == state.currentColor && !state.gameOver.value),
+                        showMic = isSelf || (GameTuning.showOppMic && !(GameTuning.turnHideMic && color == state.currentColor && !state.gameOver.value)),
                         micKey = gp + "Mic" + cornerKey,
                         nameKey = gp + "Name" + cornerKey,
-                        chatKey = gp + "Chat"
+                        chatKey = gp + "Chat",
+                        alignEnd = spec.alignEnd
                     )
                 }
                 // Panel (Screens > Game board) se profile / dice ki jagah, size, animation
@@ -539,57 +542,11 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         )
                     }
                 }
-                val diceInner = @Composable {
-                    // Sirf jis player ki abhi bari hai uska hi dice-box dikhta hai —
-                    // baaki sab players ka dice box gayab rehta hai jab tak unki apni
-                    // bari na aa jaye (tab woh khud-b-khud reveal ho jata hai). Isi
-                    // wajah se doosron ka koi dice/arrow bhi dikhne ka sawal nahi rehta.
-                    if (color != state.currentColor) {
-                        Box(modifier = Modifier.size(50.dp))
-                    } else {
-                        Box {
-                            // Jis player ki abhi bari hai uske dice-box ke oopar ek green
-                            // arrow bounce karta hai (HTML jaisa) — taake turn kiski hai
-                            // yeh turant, saaf saaf nazar aaye. User ne kaha: yeh sirf
-                            // usi banday ko dikhe jiski asal mein baari hai — baaki
-                            // players (jo abhi sirf dekh rahe hain) ko yeh arrow nazar
-                            // NA aaye, chahe unhe pata ho ke kiski baari hai (dice-box
-                            // aur token-glow se to sabko pata chal hi jata hai).
-                            if (!state.gameOver.value && isSelf) {
-                                // Panel se hilane layak (Screens > Game board > "Turn ka arrow")
-                                Box(Modifier.align(Alignment.TopCenter).cfgElement(gp + "Arrow" + cornerKey)) {
-                                    TurnArrow()
-                                }
-                            }
-                            PlayerDiceBox(
-                                // Har player apna alag stored dice-value dikhata hai (HTML jaisa) —
-                                // rolling-gif sirf usi color ke box mein chalti hai jiski abhi turn hai.
-                                diceValue = state.diceByColor[color] ?: 1,
-                                rolling = state.isRolling.value,
-                                isClickable = isSelf,
-                                // BUG FIX: pehle yahan ek galat extra check tha
-                                // "state.currentIdx.value == 0" — jiski wajah se dice
-                                // SIRF us player ke liye clickable hota tha jiska
-                                // turn-order mein index 0 ho. Baaki colors (jaise
-                                // yellow, agar woh index 0 par na ho) ka dice hamesha
-                                // disabled reh jata tha — na tap hota tha, na token
-                                // move hoti thi. Yahan hum already color==currentColor
-                                // wale branch ke andar hain, to bas isSelf + normal
-                                // game-state checks hi kaafi hain.
-                                enabled = isSelf && !state.gameOver.value &&
-                                    state.movable.isEmpty() && !state.isRolling.value && !state.isMoving.value &&
-                                    !state.rollRequested.value,
-                                onClick = { scope.launch { state.rollDice() } }
-                            )
-                            // Jama hue numbers ab profile ke neeche dice ki tasveer ke taur par dikhte hain
-                            // (SavedRollsRow) — sab players ko, taake opponent ko pata chale kitne number aaye.
-                            // Diamond extra-roll: icon apni bari mein HAMESHA nazar aata hai (gayab nahi hota).
-                            // Dice ka nateeja aane ke baad window (3 sec) tak uske gird ring ghoomti hai aur tap
-                            // karne par dice dobara ghoomta hai (diamond kat'te hain); window khatam hone par icon
-                            // wahin rehta hai magar halka (dim) aur tap nahi hota. Ek turn mein max 3 baar
-                            // (server tay karta hai — cost 0 aaye to icon dim rehta hai).
+                // Diamond (extra roll) badge — sirf apni profile ke liye, aur HAMESHA nazar aata hai: apni bari mein poora,
+                // doosre ki bari mein halka (dim) — gayab nahi hota. Tap sirf apni bari mein, 3 sec window ke andar.
+                val diamondBadge: @Composable BoxScope.() -> Unit = {
                             val extraCost = if (isSelf) state.extraRollNextCost[color] ?: 0L else 0L
-                            val rerollActive = extraCost > 0 && rerollLeft > 0f && !state.isRolling.value && !state.isMoving.value
+                            val rerollActive = color == state.currentColor && extraCost > 0 && rerollLeft > 0f && !state.isRolling.value && !state.isMoving.value
                             // Server (bekend) khud batata hai ke extra roll bacha hai ya nahi: cost 0 aaye to
                             // is turn / is game ka limit khatam ho chuka ("Lack"). Sirf tab jab server ne
                             // is color ki cost bheji ho — pehle snapshot se pehle "Lack" na dikhe.
@@ -644,6 +601,57 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                                     }
                                 }
                             }
+                }
+                val diceInner = @Composable {
+                    // Sirf jis player ki abhi bari hai uska hi dice-box dikhta hai —
+                    // baaki sab players ka dice box gayab rehta hai jab tak unki apni
+                    // bari na aa jaye (tab woh khud-b-khud reveal ho jata hai). Isi
+                    // wajah se doosron ka koi dice/arrow bhi dikhne ka sawal nahi rehta.
+                    if (color != state.currentColor) {
+                        Box(modifier = Modifier.size(50.dp)) { diamondBadge() }
+                    } else {
+                        Box {
+                            // Jis player ki abhi bari hai uske dice-box ke oopar ek green
+                            // arrow bounce karta hai (HTML jaisa) — taake turn kiski hai
+                            // yeh turant, saaf saaf nazar aaye. User ne kaha: yeh sirf
+                            // usi banday ko dikhe jiski asal mein baari hai — baaki
+                            // players (jo abhi sirf dekh rahe hain) ko yeh arrow nazar
+                            // NA aaye, chahe unhe pata ho ke kiski baari hai (dice-box
+                            // aur token-glow se to sabko pata chal hi jata hai).
+                            if (!state.gameOver.value && isSelf) {
+                                // Panel se hilane layak (Screens > Game board > "Turn ka arrow")
+                                Box(Modifier.align(Alignment.TopCenter).cfgElement(gp + "Arrow" + cornerKey)) {
+                                    TurnArrow()
+                                }
+                            }
+                            PlayerDiceBox(
+                                // Har player apna alag stored dice-value dikhata hai (HTML jaisa) —
+                                // rolling-gif sirf usi color ke box mein chalti hai jiski abhi turn hai.
+                                diceValue = state.diceByColor[color] ?: 1,
+                                rolling = state.isRolling.value,
+                                isClickable = isSelf,
+                                // BUG FIX: pehle yahan ek galat extra check tha
+                                // "state.currentIdx.value == 0" — jiski wajah se dice
+                                // SIRF us player ke liye clickable hota tha jiska
+                                // turn-order mein index 0 ho. Baaki colors (jaise
+                                // yellow, agar woh index 0 par na ho) ka dice hamesha
+                                // disabled reh jata tha — na tap hota tha, na token
+                                // move hoti thi. Yahan hum already color==currentColor
+                                // wale branch ke andar hain, to bas isSelf + normal
+                                // game-state checks hi kaafi hain.
+                                enabled = isSelf && !state.gameOver.value &&
+                                    state.movable.isEmpty() && !state.isRolling.value && !state.isMoving.value &&
+                                    !state.rollRequested.value,
+                                onClick = { scope.launch { state.rollDice() } }
+                            )
+                            // Jama hue numbers ab profile ke neeche dice ki tasveer ke taur par dikhte hain
+                            // (SavedRollsRow) — sab players ko, taake opponent ko pata chale kitne number aaye.
+                            // Diamond extra-roll: icon apni bari mein HAMESHA nazar aata hai (gayab nahi hota).
+                            // Dice ka nateeja aane ke baad window (3 sec) tak uske gird ring ghoomti hai aur tap
+                            // karne par dice dobara ghoomta hai (diamond kat'te hain); window khatam hone par icon
+                            // wahin rehta hai magar halka (dim) aur tap nahi hota. Ek turn mein max 3 baar
+                            // (server tay karta hai — cost 0 aaye to icon dim rehta hai).
+                            diamondBadge()
                         }
                     }
                 }
@@ -946,7 +954,8 @@ private fun PlayerProfileBox(
     showMic: Boolean = true,
     micKey: String = "",
     nameKey: String = "",
-    chatKey: String = ""
+    chatKey: String = "",
+    alignEnd: Boolean = false
 ) {
     Column(
         modifier = Modifier.width(66.dp),
@@ -987,10 +996,18 @@ private fun PlayerProfileBox(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(44.dp)
+                    .then(if (speaking && GameTuning.speakFx) Modifier.speakingRipple() else Modifier)
                     .clip(CircleShape)
                     .border(if (speaking) 3.dp else 2.dp, if (speaking) Color(0xFF2ECC40) else Color.White, CircleShape)
                     .background(ludoColorOf(color))
             )
+            // Bolte waqt awaaz ke signal ki bars avatar ke side par (deewar ki taraf nahi, board ki taraf)
+            if (speaking && GameTuning.speakFx) {
+                SpeakingBars(
+                    Modifier.align(if (alignEnd) Alignment.CenterStart else Alignment.CenterEnd)
+                        .offset(x = if (alignEnd) (-13).dp else 13.dp)
+                )
+            }
             if (showMic) {
                 // Mic icon (on/off) — har player ki profile ke saath. Apni par tap karne se on/off.
                 Box(
@@ -1070,21 +1087,29 @@ private fun PlayerProfileBox(
                 )
             }
         }
-        Text(
-            name,
-            color = Color.White,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
+        // Naam: stylish / unicode naam bhi poora nazar aaye (…) se na kate. Chhota naam pehle jaisi 66dp
+        // patti mein; lamba ho to patti deewar se door (andar ki taraf) 100dp tak badhti hai, phir bhi
+        // jagah kam ho to font apne aap chhota ho jata hai. Patti hamesha screen ke andar rehti hai.
+        Box(
             modifier = Modifier
                 .then(if (nameKey.isNotEmpty()) Modifier.cfgElement(nameKey) else Modifier)
                 .padding(top = 5.dp)
-                .width(66.dp)
-                .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                .padding(horizontal = 4.dp, vertical = 1.dp)
-        )
+                .width(66.dp),
+            contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart
+        ) {
+            FitNameText(
+                text = name,
+                color = Color.White,
+                baseSp = 11f,
+                minSp = 6.5f,
+                modifier = Modifier
+                    .wrapContentWidth(if (alignEnd) Alignment.End else Alignment.Start, unbounded = true)
+                    .widthIn(min = 66.dp, max = 100.dp)
+                    .keepInsideRoot(2.dp)
+                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            )
+        }
         // Chat bubble — naam ke neeche (zero-height box mein, taake layout na hile)
         if (chatBubble != null) {
             Box(
@@ -1217,6 +1242,9 @@ private fun SavedRollsRow(state: LudoGameState, color: LudoColor, alignEnd: Bool
             modifier = Modifier
                 .wrapContentSize(if (alignEnd) Alignment.TopEnd else Alignment.TopStart, unbounded = true)
                 .offset(y = 4.dp)
+                // Deewar (screen ka kinara) se kabhi bahar na jaye: left wale players ke dice left kinare se
+                // andar, right wale ke right kinare se andar; zyada dice hon to andar ki taraf aage barhte hain.
+                .keepInsideRoot(2.dp)
                 .then(
                     if (GameTuning.savedBgOn) Modifier
                         .background(Color(0x59000000), shape)
@@ -1249,4 +1277,48 @@ private fun SavedDie(value: Int) {
             .size(GameTuning.savedSizeDp.dp)
             .graphicsLayer { scaleX = s.value; scaleY = s.value }
     )
+}
+
+// ---- Bolte waqt (speaking) design ----
+// Avatar ke gird hari ripple rings phailti hain (jaise awaaz ka signal), saath mein side par 3 bars uchhalti hain.
+@Composable
+private fun Modifier.speakingRipple(): Modifier {
+    val t = rememberInfiniteTransition(label = "speakRipple")
+    val p by t.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
+        label = "speakRippleP"
+    )
+    return this.drawBehind {
+        val base = size.minDimension / 2f
+        drawCircle(Color(0xFF2ECC40).copy(alpha = 0.18f), radius = base + 3.dp.toPx())
+        for (ph in listOf(0f, 0.5f)) {
+            val f = (p + ph) % 1f
+            drawCircle(
+                Color(0xFF2ECC40).copy(alpha = (1f - f) * 0.8f),
+                radius = base + 2.dp.toPx() + f * 8.dp.toPx(),
+                style = Stroke(2.dp.toPx())
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpeakingBars(modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "speakBars")
+    val a by t.animateFloat(0.2f, 1f, infiniteRepeatable(tween(380, easing = LinearEasing), RepeatMode.Reverse), label = "bar1")
+    val b by t.animateFloat(0.2f, 1f, infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse), label = "bar2")
+    val c by t.animateFloat(0.2f, 1f, infiniteRepeatable(tween(300, easing = LinearEasing), RepeatMode.Reverse), label = "bar3")
+    Row(
+        modifier = modifier.height(18.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        for (v in listOf(a, b, c)) {
+            Box(
+                Modifier.width(3.dp).height((4f + 14f * v).dp)
+                    .background(Color(0xFF2ECC40), RoundedCornerShape(2.dp))
+            )
+        }
+    }
 }
