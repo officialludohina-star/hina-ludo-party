@@ -33,6 +33,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -157,14 +158,28 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     var walletMsg by remember { mutableStateOf<String?>(null) }
     // Mera seat auto par hai (server khud khel raha hai) — screen tap karne par khud control wapis.
     var autoOn by remember { mutableStateOf(false) }
+    // Diamond extra-roll: apne dice ka nateeja aane ke baad window (default 3 second) ki ring (1 -> 0)
+    val rerollShownAt by state.rerollShownAt
+    var rerollLeft by remember { mutableStateOf(0f) }
+    LaunchedEffect(rerollShownAt) {
+        if (rerollShownAt == 0L) {
+            rerollLeft = 0f
+        } else {
+            while (true) {
+                val win = GameTuning.rerollWindowMs
+                val left = win - (android.os.SystemClock.elapsedRealtime() - rerollShownAt)
+                if (left <= 0L) { rerollLeft = 0f; break }
+                rerollLeft = left / win.toFloat()
+                kotlinx.coroutines.delay(30)
+            }
+        }
+    }
     DisposableEffect(matched) {
         val listener: (ServerMessage) -> Unit = { msg ->
             when (msg) {
                 is ServerMessage.Events -> { state.onConnectionRestored(); state.onServerEvents(msg.events, msg.state) }
-                is ServerMessage.OpponentLeft -> {
-                    opponentLeftMsg = "${msg.color} game chhod gaya"
-                    SoundManager.playOppLeft()
-                }
+                // Doosra player game chhod jaye to bhi koi alag notice nahi — sirf game ka natija (win/lose) aata hai.
+                is ServerMessage.OpponentLeft -> {}
                 is ServerMessage.OpponentProfile -> state.onOpponentProfile(msg.color, msg.name, msg.avatar)
                 is ServerMessage.TurnTimer -> state.onTurnTimer(msg.color, msg.seconds)
                 is ServerMessage.Wallet -> msg.message?.let { walletMsg = it }
@@ -191,11 +206,12 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     if (c != null) micStates[c] = msg.on
                 }
                 is ServerMessage.AutoMode -> {
+                    // Sirf apni seat ka auto flag. Doosre player ka net / auto / wapas aana
+                    // ki koi tafseel kisi ko nahi dikhate.
                     if (msg.color == matched.color) autoOn = msg.on
-                    else walletMsg = if (msg.on) "${msg.color} auto mode par hai" else "${msg.color} khud khel raha hai"
                 }
-                is ServerMessage.OpponentDisconnected -> walletMsg = "${msg.color} ka connection chala gaya — server auto khel raha hai"
-                is ServerMessage.OpponentReconnected -> walletMsg = "${msg.color} wapis aa gaya"
+                is ServerMessage.OpponentDisconnected -> {}
+                is ServerMessage.OpponentReconnected -> {}
                 else -> {}
             }
         }
@@ -439,7 +455,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
             // to fallback "Aap"/"Player N" dikhata hai jaisa pehle tha.
             val serverProfile = state.profiles[color]
             val name = serverProfile?.name?.takeIf { it.isNotBlank() }
-                ?: if (isSelf) "Aap" else "Player ${i + 1}"
+                ?: if (isSelf) "You" else "Player ${i + 1}"
             val avatarUrl = serverProfile?.avatar?.takeIf { it.isNotBlank() }
 
             // Bubble 4.5 second baad khud gayab
@@ -505,6 +521,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         }) else null,
                         chatBubble = chatBubbles[color]?.text,
                         bubbleShift = if (spec.alignEnd) (-30).dp else 30.dp,
+                        showMic = !(GameTuning.turnHideMic && !isSelf && color == state.currentColor && !state.gameOver.value),
                         micKey = gp + "Mic" + cornerKey,
                         nameKey = gp + "Name" + cornerKey,
                         chatKey = gp + "Chat"
@@ -516,8 +533,9 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         profileInner()
                         // Jis ki bari ho uske jama hue dice-numbers profile ke neeche (sab ko nazar aate hain)
                         SavedRollsRow(
-                            state, color,
-                            Modifier.align(Alignment.BottomCenter).offset(y = 24.dp).cfgElement(gp + "Saved" + cornerKey)
+                            state, color, spec.alignEnd,
+                            Modifier.align(if (spec.alignEnd) Alignment.BottomEnd else Alignment.BottomStart)
+                                .cfgElement(gp + "Saved" + cornerKey)
                         )
                     }
                 }
@@ -565,35 +583,65 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                             )
                             // Jama hue numbers ab profile ke neeche dice ki tasveer ke taur par dikhte hain
                             // (SavedRollsRow) — sab players ko, taake opponent ko pata chale kitne number aaye.
-                            // Diamonds se extra dice-roll khareedne wala badge — sirf apni bari
-                            // mein, aur sirf jab tak is game mein is color ke liye lock (1000
-                            // diamond cap) nahi ho chuka (cost > 0). Cost badge par hi dikhta
-                            // hai (2, phir 4, 8, 16... — har purchase pichli se double).
+                            // Diamond extra-roll: icon apni bari mein HAMESHA nazar aata hai (gayab nahi hota).
+                            // Dice ka nateeja aane ke baad window (3 sec) tak uske gird ring ghoomti hai aur tap
+                            // karne par dice dobara ghoomta hai (diamond kat'te hain); window khatam hone par icon
+                            // wahin rehta hai magar halka (dim) aur tap nahi hota. Ek turn mein max 3 baar
+                            // (server tay karta hai — cost 0 aaye to icon dim rehta hai).
                             val extraCost = if (isSelf) state.extraRollNextCost[color] ?: 0L else 0L
-                            if (isSelf && extraCost > 0 && !state.gameOver.value && !state.isRolling.value && !state.isMoving.value) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
+                            val rerollActive = extraCost > 0 && rerollLeft > 0f && !state.isRolling.value && !state.isMoving.value
+                            // Server (bekend) khud batata hai ke extra roll bacha hai ya nahi: cost 0 aaye to
+                            // is turn / is game ka limit khatam ho chuka ("Lack"). Sirf tab jab server ne
+                            // is color ki cost bheji ho — pehle snapshot se pehle "Lack" na dikhe.
+                            val rerollLocked = isSelf && state.extraRollNextCost.containsKey(color) && extraCost <= 0L
+                            if (isSelf && !state.gameOver.value) {
+                                val ringSize = GameTuning.rerollSizeDp.dp
+                                Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
-                                        .offset(y = 16.dp)
+                                        .offset(y = ringSize - 4.dp)
                                         .cfgElement(gp + "Diamond" + cornerKey) // panel se hilane layak
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xF2143c64))
-                                        .clickable { scope.launch { state.buyExtraRoll() } }
-                                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                                        .size(ringSize)
+                                        .graphicsLayer { alpha = if (rerollActive) 1f else if (rerollLocked) 0.7f else 0.5f }
+                                        .clip(CircleShape)
+                                        .clickable(enabled = rerollActive) { scope.launch { state.buyExtraRoll() } }
                                 ) {
-                                    AsyncImage(
-                                        model = "file:///android_asset/img/diamond.png",
-                                        contentDescription = "extra roll",
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(Modifier.width(2.dp))
-                                    Text(
-                                        "$extraCost",
-                                        color = Color(0xFF6EC3FF),
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Black
-                                    )
+                                    // Gol "reload" arrow ring (panel mein g_rerollRing se badal sakte hain)
+                                    RemoteArt(GameTuning.rerollRingImage(), Modifier.fillMaxSize(), ContentScale.Fit, "reroll ring")
+                                    // Dice aane ke baad ka waqt (window) ring ke upar neeli line se ghat'ta hai
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val sw = 2.5.dp.toPx()
+                                        val inset = size.minDimension * 0.07f
+                                        drawArc(
+                                            color = Color(0xFF6EC3FF),
+                                            startAngle = -90f,
+                                            sweepAngle = 360f * rerollLeft,
+                                            useCenter = false,
+                                            topLeft = Offset(inset, inset),
+                                            size = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2),
+                                            style = Stroke(width = sw, cap = StrokeCap.Round)
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        // Upar: extra roll ki cost, ya (limit khatam) "Lack"
+                                        Text(
+                                            if (rerollLocked) GameTuning.rerollLockText else if (extraCost > 0) "$extraCost" else "",
+                                            color = Color.White,
+                                            fontSize = if (rerollLocked) 8.sp else 9.sp,
+                                            fontWeight = FontWeight.Black,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            style = androidx.compose.ui.text.TextStyle(
+                                                shadow = androidx.compose.ui.graphics.Shadow(Color.Black, Offset(0f, 1f), 3f)
+                                            )
+                                        )
+                                        AsyncImage(
+                                            model = "file:///android_asset/img/diamond.png",
+                                            contentDescription = "extra roll",
+                                            modifier = Modifier.size(ringSize * 0.34f)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -663,7 +711,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    "\uD83C\uDFC6 $winnerName JEET GAYA!",
+                    "\uD83C\uDFC6 $winnerName WINS!",
                     color = Color(0xFFFFD400),
                     fontWeight = FontWeight.Black,
                     fontSize = 20.sp,
@@ -672,7 +720,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 if (winnerC != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "+$totalPool coins jeete",
+                        "+$totalPool coins won",
                         color = Color(0xFF6EE86E),
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
@@ -737,10 +785,10 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         .background(Color(0xFF1B1B1B).copy(alpha = 0.92f), RoundedCornerShape(16.dp))
                         .padding(horizontal = 22.dp, vertical = 16.dp)
                 ) {
-                    Text("AUTO ON", color = Color(0xFFFFD400), fontWeight = FontWeight.Black, fontSize = 22.sp)
+                    Text("Auto Play is ON", color = Color(0xFFFFD400), fontWeight = FontWeight.Black, fontSize = 22.sp)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Aapki game server khud khel raha hai.\nKhud khelne ke liye screen par tap karein.",
+                        "Tap anywhere to resume playing.",
                         color = Color.White, fontSize = 13.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
@@ -895,6 +943,7 @@ private fun PlayerProfileBox(
     onChatClick: (() -> Unit)? = null,
     chatBubble: String? = null,
     bubbleShift: Dp = 0.dp,
+    showMic: Boolean = true,
     micKey: String = "",
     nameKey: String = "",
     chatKey: String = ""
@@ -942,30 +991,32 @@ private fun PlayerProfileBox(
                     .border(if (speaking) 3.dp else 2.dp, if (speaking) Color(0xFF2ECC40) else Color.White, CircleShape)
                     .background(ludoColorOf(color))
             )
-            // Mic icon (on/off) — har player ki profile ke saath. Apni par tap karne se on/off.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = 7.dp, y = 7.dp)
-                    .then(if (micKey.isNotEmpty()) Modifier.cfgElement(micKey) else Modifier)
-                    .size(30.dp)
-                    .then(
-                        if (onMicClick != null) Modifier.clickable(
-                            enabled = micKey.isEmpty() || AppConfigStore.element(micKey).visible
-                        ) { onMicClick() } else Modifier
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                // Panel (Game tab) se mic ki apni image lagi ho to wohi, warna app ki
-                val micImg = GameTuning.micImage(micOn)
-                if (micImg.isNotBlank()) {
-                    RemoteArt(micImg, Modifier.size(22.dp), ContentScale.Fit)
-                } else {
-                    Image(
-                        painter = painterResource(if (micOn) R.drawable.ic_voice_mic_on else R.drawable.ic_voice_mic_off),
-                        contentDescription = if (micOn) "mic on" else "mic off",
-                        modifier = Modifier.size(22.dp)
-                    )
+            if (showMic) {
+                // Mic icon (on/off) — har player ki profile ke saath. Apni par tap karne se on/off.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 7.dp, y = 7.dp)
+                        .then(if (micKey.isNotEmpty()) Modifier.cfgElement(micKey) else Modifier)
+                        .size(30.dp)
+                        .then(
+                            if (onMicClick != null) Modifier.clickable(
+                                enabled = micKey.isEmpty() || AppConfigStore.element(micKey).visible
+                            ) { onMicClick() } else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Panel (Game tab) se mic ki apni image lagi ho to wohi, warna app ki
+                    val micImg = GameTuning.micImage(micOn)
+                    if (micImg.isNotBlank()) {
+                        RemoteArt(micImg, Modifier.size(22.dp), ContentScale.Fit)
+                    } else {
+                        Image(
+                            painter = painterResource(if (micOn) R.drawable.ic_voice_mic_on else R.drawable.ic_voice_mic_off),
+                            contentDescription = if (micOn) "mic on" else "mic off",
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
             // Chat icon — sirf apni profile par
@@ -1064,27 +1115,32 @@ private fun PlayerProfileBox(
     }
 }
 
-// Current-turn indicator — dice-box ke bilkul oopar ek green bouncing arrow (neeche
-// ki taraf ishara karta hua), jis se pata chalta hai ke abhi kis ki bari hai. Asal
-// HTML ke turn-highlight jaisa hi concept, sirf yahan ek simple bouncing glyph hai.
+// Current-turn indicator — dice-box ke bilkul oopar ek green arrow (neeche ki taraf ishara karta hua).
+// Arrow ki GIF (assets/img/turn-arrow.gif) khud upar-neeche hilti hai; panel (Game tab > "Turn ka arrow")
+// se uska size, dice se faasla, extra upar-neeche harkat aur image badli ja sakti hai. Har corner ka arrow
+// alag se panel (Screens > Game board) mein hilaya bhi ja sakta hai.
 // BoxScope receiver zaroori hai kyunke Modifier.align() sirf Box ke andar hi milta hai.
 @Composable
 private fun BoxScope.TurnArrow() {
+    if (!GameTuning.turnArrowVisible()) return
     val infiniteTransition = rememberInfiniteTransition(label = "turnArrow")
     val bounce by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(450), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(GameTuning.turnArrowBobMs), RepeatMode.Reverse),
         label = "turnArrowBounce"
     )
-    Text(
-        "\u25BC",
-        color = Color(0xFF2ECC40),
-        fontSize = 20.sp,
-        fontWeight = FontWeight.Black,
-        modifier = Modifier
+    val w = GameTuning.turnArrowSizeDp.dp
+    val h = w * (130f / 80f)   // GIF 80x130 hai
+    // GIF ke andar arrow ki nok neeche ~68% par hoti hai, isliye utna hi upar utha ke nok ko dice ke kinare par rakhte hain
+    RemoteArt(
+        GameTuning.turnArrowImage(),
+        Modifier
             .align(Alignment.TopCenter)
-            .offset(y = (-22).dp - (4.dp * bounce))
+            .offset(y = -(h * 0.68f) - GameTuning.turnArrowGapDp.dp - GameTuning.turnArrowBobDp.dp * bounce)
+            .size(w, h),
+        ContentScale.Fit,
+        "turn arrow"
     )
 }
 
@@ -1146,17 +1202,38 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
 
 
 // Jis player ki bari hai uske ab tak jama hue dice numbers, dice ki tasveer ke taur par (profile ke neeche).
-// Sab players ko nazar aate hain. Jagah/size panel (Screens > Game board > "Jama hue dice") se.
+// Sab players ko nazar aate hain. Line by line lagte hain (ek line mein panel ke "t_saved_per_row" dice, phir
+// agli line) aur hamesha screen ke andar rehte hain — left wale players ke liye profile ke left kinare se
+// shuru, right wale ke liye right kinare par khatam — taake kabhi screen se bahar ja kar chhup na jayein.
+// Jagah/size panel (Screens > Game board > "Jama hue dice") + Game tab ("Jama hue dice") se.
 @Composable
-private fun SavedRollsRow(state: LudoGameState, color: LudoColor, modifier: Modifier) {
+private fun SavedRollsRow(state: LudoGameState, color: LudoColor, alignEnd: Boolean, modifier: Modifier) {
     if (state.gameOver.value || color != state.currentColor || state.savedRolls.isEmpty()) return
-    Row(
-        modifier = modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        state.savedRolls.forEachIndexed { i, v ->
-            key(i, v) { SavedDie(v) }
+    val perRow = GameTuning.savedPerRow
+    val shape = RoundedCornerShape(10.dp)
+    // 0-height box profile ke bilkul neeche (bottom) par — andar ka content neeche ki taraf badhta jata hai
+    Box(modifier = modifier.width(66.dp).height(0.dp)) {
+        Column(
+            modifier = Modifier
+                .wrapContentSize(if (alignEnd) Alignment.TopEnd else Alignment.TopStart, unbounded = true)
+                .offset(y = 4.dp)
+                .then(
+                    if (GameTuning.savedBgOn) Modifier
+                        .background(Color(0x59000000), shape)
+                        .padding(horizontal = 3.dp, vertical = 2.dp)
+                    else Modifier
+                ),
+            horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            val all = state.savedRolls.toList()
+            all.chunked(perRow).forEachIndexed { rowIdx, rowVals ->
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    rowVals.forEachIndexed { k, v ->
+                        key(rowIdx * perRow + k, v) { SavedDie(v) }
+                    }
+                }
+            }
         }
     }
 }
@@ -1169,7 +1246,7 @@ private fun SavedDie(value: Int) {
         model = GameTuning.diceFace(value, DICE_FACE_IMG[value] ?: ""),
         contentDescription = "saved $value",
         modifier = Modifier
-            .size(20.dp)
+            .size(GameTuning.savedSizeDp.dp)
             .graphicsLayer { scaleX = s.value; scaleY = s.value }
     )
 }

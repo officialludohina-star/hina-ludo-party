@@ -214,7 +214,7 @@ private fun SettingsDialog(onDismiss: () -> Unit, onLoggedOut: () -> Unit) {
         "gmail" -> "Gmail"
         "mobile" -> "Mobile"
         "facebook" -> "Facebook"
-        else -> "Guest (login nahi hai)"
+        else -> "Guest (not logged in)"
     }
 
     AlertDialog(

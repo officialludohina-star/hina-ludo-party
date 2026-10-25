@@ -168,15 +168,6 @@ fun ForgotPasswordScreen(navController: NavController) {
                         }
                     }
 
-                    if (otpSent) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Verification code has been sent to $email",
-                            color = Color(0xFF0a7a42), fontWeight = FontWeight.Bold, fontSize = 11.sp,
-                            modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
-                        )
-                    }
-
                     if (errorText.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -223,7 +214,7 @@ fun ForgotPasswordScreen(navController: NavController) {
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        "Koi bhi password lagayen (kam se kam 6 characters).",
+                        "Use any password (at least 6 characters).",
                         color = Color(0xFF0a7a42), fontWeight = FontWeight.Bold, fontSize = 13.sp,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
                     )

@@ -142,7 +142,7 @@ fun LudoModeSelectScreen(navController: NavController) {
                 ) {
                     RemoteArt(
                         url = msImage(k("Minus")).ifBlank { if (safeBetIndex <= 0) BET_MINUS_ICON_DISABLED else BET_MINUS_ICON },
-                        contentDescription = "kam karo",
+                        contentDescription = "decrease bet",
                         modifier = Modifier.cfgElement(k("Minus")).size(40.dp).clickable(enabled = msVisible(k("Minus"))) {
                             SoundManager.playClick()
                             if (safeBetIndex > 0) betIndex = safeBetIndex - 1
@@ -163,7 +163,7 @@ fun LudoModeSelectScreen(navController: NavController) {
                     Spacer(Modifier.width(16.dp))
                     RemoteArt(
                         url = msImage(k("Plus")).ifBlank { if (safeBetIndex >= betList.lastIndex) BET_PLUS_ICON_DISABLED else BET_PLUS_ICON },
-                        contentDescription = "zyada karo",
+                        contentDescription = "increase bet",
                         modifier = Modifier.cfgElement(k("Plus")).size(40.dp).clickable(enabled = msVisible(k("Plus"))) {
                             SoundManager.playClick()
                             if (safeBetIndex < betList.lastIndex) betIndex = safeBetIndex + 1

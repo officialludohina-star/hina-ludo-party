@@ -106,7 +106,7 @@ fun SetPasswordScreen(navController: NavController, method: String, contact: Str
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Aapki Ludo ID: $createdId",
+                        "Your Ludo ID: $createdId",
                         color = Color(0xFF222222), fontWeight = FontWeight.Bold, fontSize = 14.sp,
                         modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
                     )
@@ -165,7 +165,7 @@ fun SetPasswordScreen(navController: NavController, method: String, contact: Str
 
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        "Koi bhi password lagayen (kam se kam 6 characters).",
+                        "Use any password (at least 6 characters).",
                         color = Color(0xFF0a7a42), fontWeight = FontWeight.Bold, fontSize = 13.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()

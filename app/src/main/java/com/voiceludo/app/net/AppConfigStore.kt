@@ -142,7 +142,8 @@ object AppConfigStore {
         // Pehle last-saved config (offline start par bhi panel wali settings milen)
         p.getString(KEY_JSON, null)?.let { raw -> parse(raw)?.let { config = it } }
         // App khulte hi sab images / GIF / SVG / SVGA background mein pehle se load
-        main.post { appCtx?.let { ConfigAssetCache.prefetch(it, config); ConfigAssetCache.prefetchBuiltIn(it) } }
+        ConfigAssetCache.prefetch(context.applicationContext, config)
+        main.post { appCtx?.let { ConfigAssetCache.prefetchBuiltIn(it); ConfigAssetCache.warmUpWebView(it) } }
         refresh(force = true)
     }
 

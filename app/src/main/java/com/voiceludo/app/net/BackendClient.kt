@@ -532,7 +532,7 @@ object BackendClient {
     fun uploadAvatar(bytes: ByteArray, mimeType: String, onResult: (url: String?, error: String?) -> Unit) {
         val token = authToken
         if (token == null) {
-            mainHandler.post { onResult(null, "login zaroori hai") }
+            mainHandler.post { onResult(null, "Login required") }
             return
         }
         val url = "$HTTP_BASE/avatar?token=$token"
@@ -540,14 +540,14 @@ object BackendClient {
         val request = Request.Builder().url(url).post(body).header("Content-Type", mimeType).build()
         client.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, e: IOException) {
-                mainHandler.post { onResult(null, e.message ?: "upload fail ho gaya") }
+                mainHandler.post { onResult(null, e.message ?: "Upload failed") }
             }
 
             override fun onResponse(call: okhttp3.Call, response: Response) {
                 response.use { resp ->
                     val text = resp.body?.string()
                     if (!resp.isSuccessful || text == null) {
-                        mainHandler.post { onResult(null, text ?: "upload fail ho gaya (${resp.code})") }
+                        mainHandler.post { onResult(null, text ?: "Upload failed (${resp.code})") }
                         return
                     }
                     val resultUrl = try { JSONObject(text).optString("url").ifBlank { null } } catch (e: Exception) { null }

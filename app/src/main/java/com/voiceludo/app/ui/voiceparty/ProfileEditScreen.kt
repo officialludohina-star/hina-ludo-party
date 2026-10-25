@@ -155,7 +155,7 @@ fun ProfileEditScreen(navController: NavController) {
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 if (bytes == null) {
-                    avatarError = "Photo padhi nahi ja saki"
+                    avatarError = "Couldn't read the photo"
                     return@rememberLauncherForActivityResult
                 }
                 // Turant local preview (upload complete hone tak)
@@ -173,11 +173,11 @@ fun ProfileEditScreen(navController: NavController) {
                     } else {
                         // Upload fail — local preview hi reh jati hai is device par,
                         // lekin doosre players ko nahi dikhegi jab tak dobara try na ho.
-                        avatarError = err ?: "Photo upload nahi ho saki, dobara koshish karein"
+                        avatarError = err ?: "Couldn't upload the photo. Please try again."
                     }
                 }
             } catch (_: Exception) {
-                avatarError = "Photo save nahi ho saki"
+                avatarError = "Couldn't save the photo"
             }
         }
     }
@@ -300,7 +300,7 @@ fun ProfileEditScreen(navController: NavController) {
 
             if (avatarUploading) {
                 Text(
-                    "Photo upload ho rahi hai...",
+                    "Uploading photo...",
                     color = ProfileGreenAccent,
                     fontSize = 11.sp,
                     modifier = Modifier.fillMaxWidth(),

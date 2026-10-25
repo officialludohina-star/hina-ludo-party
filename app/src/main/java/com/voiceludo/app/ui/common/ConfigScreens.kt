@@ -256,7 +256,7 @@ fun runConfigAction(
         action == "openSettings" -> onOpenSettings()
         action == "openGifts" -> onOpenGifts()
         action == "openShop" ->
-            Toast.makeText(context, "Shop jaldi aa raha hai", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Shop coming soon", Toast.LENGTH_SHORT).show()
         action == "openProfile" -> navController.navigate("vp_profile_edit") { launchSingleTop = true }
         action == "openModeSelect" -> navController.navigate("ludo_mode_select") { launchSingleTop = true }
         action == "openHome" -> navController.navigate("vp_home") { launchSingleTop = true }
@@ -384,7 +384,7 @@ fun ConfigPageScreen(navController: NavController, pageId: String) {
         ConfigScreenElements(pageId, navController)
         if (AppConfigStore.screen(pageId) == null) {
             Text(
-                "Yeh page abhi available nahi hai",
+                "This page is not available yet",
                 color = Color.White,
                 modifier = Modifier.align(Alignment.Center)
             )
@@ -445,11 +445,11 @@ fun GiftsDialog(onDismiss: () -> Unit) {
     val gifts = AppConfigStore.config.gifts.filter { it.enabled }
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Band karo") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
         title = { Text("Gifts") },
         text = {
             if (gifts.isEmpty()) {
-                Text("Abhi koi gift nahi hai.")
+                Text("No gifts available yet.")
             } else {
                 LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                     items(gifts, key = { it.id }) { g ->

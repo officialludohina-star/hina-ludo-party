@@ -180,7 +180,9 @@ class MainActivity : ComponentActivity() {
                     // bug fix hota hai: "1 dafa login karne ke baad app band/on karne par
                     // dobara signup maanga jata tha" — pehle koi bhi saved session check
                     // hi nahi hoti thi.
-                    val startDestination = remember { if (SessionStore.hasSession(context)) "vp_splash" else "vp_main" }
+                    // Ab har start par pehle "vp_splash" (home photo + network check + icons preload), phir wahi
+                    // saved session ho to seedha home, warna login screen par bhejti hai.
+                    val startDestination = remember { "vp_splash" }
 
                     // 1 ID = 1 device — bekend ne yeh connection "forceLogout" kar diya
                     // (matlab yehi account kisi doosre phone/device par login/signup ho

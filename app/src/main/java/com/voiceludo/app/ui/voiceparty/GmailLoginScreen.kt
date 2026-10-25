@@ -75,7 +75,7 @@ fun GmailLoginScreen(navController: NavController) {
                 is ServerMessage.Err -> {
                     loading = false
                     connectionLost = false
-                    errorText = if (msg.message.isNotBlank()) msg.message else "Server ne error bheja (khali message)"
+                    errorText = if (msg.message.isNotBlank()) msg.message else "The server returned an error"
                 }
                 is ServerMessage.ConnectionClosed -> {
                     // Pehle yahan kuch nahi hota tha — agar WebSocket connect hi na ho pae

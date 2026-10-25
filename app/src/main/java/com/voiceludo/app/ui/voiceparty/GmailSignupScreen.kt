@@ -117,15 +117,6 @@ fun GmailSignupScreen(navController: NavController) {
                     }
                 }
 
-                if (otpSent) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Verification code has been sent to $email",
-                        color = Color(0xFF0a7a42), fontWeight = FontWeight.Bold, fontSize = 11.sp,
-                        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
-                    )
-                }
-
                 if (errorText.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text(

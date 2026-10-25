@@ -164,7 +164,7 @@ fun LudoMatchingScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Connection nahi hai — reconnect ki koshish ja rahi hai...",
+                    "No connection — trying to reconnect...",
                     color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp,
                     modifier = Modifier.padding(horizontal = 24.dp)
                 )
@@ -206,7 +206,7 @@ fun LudoMatchingScreen(
                         for (i in 0 until 2) {
                             val opp = opponents.getOrNull(i - 1)
                             MatchPlayerSlot(
-                                name = if (i == 0) BackendClient.myName.ifBlank { "Aap" } else (opp?.name ?: "Player"),
+                                name = if (i == 0) BackendClient.myName.ifBlank { "You" } else (opp?.name ?: "Player"),
                                 avatarUrl = if (i == 0) BackendClient.myAvatar else opp?.avatar,
                                 isSearching = i != 0 && matchedMsg == null
                             )
@@ -232,7 +232,7 @@ fun LudoMatchingScreen(
                     for (i in 0 until players) {
                         val opp = opponents.getOrNull(i - 1)
                         MatchPlayerSlot(
-                            name = if (i == 0) BackendClient.myName.ifBlank { "Aap" } else (opp?.name ?: "Player"),
+                            name = if (i == 0) BackendClient.myName.ifBlank { "You" } else (opp?.name ?: "Player"),
                             avatarUrl = if (i == 0) BackendClient.myAvatar else opp?.avatar,
                             isSearching = i != 0 && matchedMsg == null
                         )
@@ -315,7 +315,7 @@ private fun MatchPlayerSlot(name: String, avatarUrl: String?, isSearching: Boole
                 // hatt kar uski asal DP nazar aane lagti hai.
                 SubcomposeAsyncImage(
                     model = MATCHING_SEARCH_GIF,
-                    contentDescription = "dhoondh rahe hain",
+                    contentDescription = "searching for a player",
                     modifier = Modifier.size(60.dp),
                     loading = { CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp) },
                     error = { CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp) }

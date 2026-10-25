@@ -6,6 +6,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.ui.common.parseConfigColor
 
@@ -20,7 +22,9 @@ object GameTuning {
     val diceRollMs: Int get() = v("t_dice_roll_ms", 380, 100, 3000)     // dice ghoomne ka waqt
     val diceAfterMs: Int get() = v("t_dice_after_ms", 250, 0, 2000)     // dice ruknay ke baad pause
     val tokenStepMs: Int get() = v("t_token_step_ms", 220, 60, 1000)    // token ek cell chalne ka waqt
-    val tokenGlideMs: Int get() = minOf(v("t_token_glide_ms", 160, 60, 800), tokenStepMs)  // ek step ki smooth slide
+    // Ek step ki slide. Default = step ke barabar (token ruke bina lagatar chalta hai); chhota rakho to
+    // har cell par thori ruk ke chalta hai.
+    val tokenGlideMs: Int get() = minOf((num("t_token_glide_ms")?.coerceIn(60, 800)) ?: tokenStepMs, tokenStepMs)
     val tokenOutMs: Int get() = v("t_token_out_ms", 140, 60, 1000)      // yard se nikalna
     val arrowMs: Int get() = v("t_arrow_ms", 480, 100, 2000)            // arrow jump
     val killMs: Int get() = v("t_kill_ms", 1200, 200, 4000)             // kill flash
@@ -35,13 +39,42 @@ object GameTuning {
     // Size har token ka (cell ka %). Default 74 = pehle jaisa. spread = tokens ke beech faasla (100 = pehle jaisa).
     fun stackSizePct(count: Int): Float = when {
         count <= 1 -> 100f
-        count == 2 -> v("t_stack2_size", 74, 40, 100).toFloat()
-        count == 3 -> v("t_stack3_size", 74, 40, 100).toFloat()
-        else -> v("t_stack4_size", 74, 40, 100).toFloat()
+        count == 2 -> v("t_stack2_size", 70, 30, 100).toFloat()
+        count == 3 -> v("t_stack3_size", 62, 30, 100).toFloat()
+        count == 4 -> v("t_stack4_size", 56, 30, 100).toFloat()
+        count == 5 -> v("t_stack5_size", 50, 30, 100).toFloat()
+        else -> v("t_stack6_size", 46, 30, 100).toFloat()
     }
     val stackSpreadPct: Int get() = v("t_stack_spread", 100, 0, 250)
     // 1 = jis ki bari ho uska token (jo chal sakta ho) stack mein sab se upar aaye
     val stackTopOn: Boolean get() = v("t_stack_top", 1, 0, 1) == 1
+
+    // ---- Ghar (home) mein pohanche token (panel Game tab > "Ghar mein pohanche token") ----
+    // Token jab 56 (finish) par pohanchta hai to apne color ke ghar-triangle ke andar yeh sab settings
+    // ke hisaab se fit hota hai. 1 token ho to homeSizePct, 2+ hon to homeSizeMultiPct (cell ka %).
+    val homeSizePct: Int get() = v("t_home_size", 80, 30, 150)
+    val homeSizeMultiPct: Int get() = v("t_home_size_multi", 58, 30, 150)
+    val homeSpreadPct: Int get() = v("t_home_spread", 100, 0, 250)   // tokens ke beech faasla, 100 = default
+    val homeShiftPct: Int get() = v("t_home_shift", 0, -100, 100)    // ghar ke andar aage (+, beech ki taraf) / peeche (-)
+    val homeXPct: Int get() = v("t_home_x", 0, -100, 100)            // poore group ko left(-) / right(+) (cell ka %)
+    val homeYPct: Int get() = v("t_home_y", 0, -100, 100)            // poore group ko oopar(-) / neeche(+)
+
+    // Diamond extra-roll ki window (sec) — server ke "reroll_window_s" ke barabar (panel Game tab).
+    val rerollWindowMs: Long get() = (num("reroll_window_s")?.coerceIn(1, 10) ?: 3) * 1000L
+
+    // ---- Turn ki white light (panel Game tab > "Turn ki white light") ----
+    val lightOn: Boolean get() = v("t_light_on", 1, 0, 1) == 1
+    val lightSizePct: Int get() = v("t_light_size", 260, 60, 800)      // ring ka size, token ke % mein
+    val lightMs: Int get() = v("t_light_ms", 2400, 600, 8000)          // ek ring ka poora chakkar (ms)
+    val lightThickDp: Dp get() = v("t_light_thick", 2, 1, 10).dp
+    val lightGlowPct: Int get() = v("t_light_glow", 40, 0, 100)        // bahari halki chamak
+    val lightOffsetXPct: Int get() = v("t_light_x", 0, -100, 100)      // token par jagah theek karna
+    val lightOffsetYPct: Int get() = v("t_light_y", 0, -100, 100)
+    val lightColor: Color get() = parseConfigColor(AppConfigStore.setting("t_light_color", "#FFFFFF"), Color.White)
+
+    // Purana rang-wala turn glow / outline ring band hai (user ki request). Naya white-lines effect
+    // user ke HTML se aayega; tab tak token par koi rang wala glow nahi dikhta. true = purana wapis.
+    const val legacyTurnGlow: Boolean = false
 
     // ---- Turn ka glow (panel Game tab > "Turn ka glow") ----
     val turnGlowOn: Boolean get() = v("t_turn_glow", 1, 0, 1) == 1
@@ -79,12 +112,42 @@ object GameTuning {
     val yardMs: Int get() = v("t_yard_ms", 230, 20, 1000)                   // yard ke andar token ki harkat
     val arrowAfterMs: Int get() = v("t_arrow_after_ms", 160, 0, 1500)       // arrow jump ke baad choti ruk
     // 0 = smooth (shuru/aakhir mein dheema), 1 = seedhi barabar speed, 2 = aakhir mein dheema, 3 = shuru mein dheema
-    val tokenEase: Easing get() = when (num("t_token_ease") ?: 0) {
-        1 -> LinearEasing
+    // Default seedhi barabar speed (har step shuru/aakhir mein dheema hota tha to token "hilta hilta" lagta tha).
+    val tokenEase: Easing get() = when (num("t_token_ease") ?: 1) {
+        0 -> FastOutSlowInEasing
         2 -> LinearOutSlowInEasing
         3 -> FastOutLinearInEasing
-        else -> FastOutSlowInEasing
+        else -> LinearEasing
     }
+    // 1 = token chalte waqt har cell ke beech se seedha guzre (doosre tokens wale cell ke kone/size
+    // ke hisaab se idhar-udhar na hile). Ruk jaye tab apni stack-jagah mein aa jata hai.
+    val moveStraight: Boolean get() = v("t_move_straight", 1, 0, 1) == 1
+    // Jis token ko chalna hai woh thora upar-neeche uchhalta hai: uchhaal token ke size ka kitna % (0 = band)
+    val tokenBouncePct: Int get() = v("t_token_bounce", 16, 0, 50)
+
+    // ---- Turn ka arrow (dice ke oopar) — panel Game tab > "Turn ka arrow" ----
+    const val TURN_ARROW_GIF = "file:///android_asset/img/turn-arrow.gif"
+    fun turnArrowImage(): String = AppConfigStore.element("g_turnArrow").image.ifBlank { TURN_ARROW_GIF }
+    fun turnArrowVisible(): Boolean = AppConfigStore.element("g_turnArrow").visible
+    val turnArrowSizeDp: Int get() = v("t_arrow_size", 30, 8, 120)       // arrow ki chaudai (dp)
+    val turnArrowGapDp: Int get() = v("t_arrow_gap", 0, -60, 60)         // dice se faasla (dp), - = dice ke nazdeek
+    val turnArrowBobDp: Int get() = v("t_arrow_bob", 0, 0, 30)           // extra upar-neeche harkat (dp), 0 = sirf GIF ki apni
+    val turnArrowBobMs: Int get() = v("t_arrow_bob_ms", 450, 150, 2000)  // ek upar-neeche kitni der (ms)
+
+    // ---- Jama hue dice (profile ke neeche line by line) ----
+    val savedSizeDp: Int get() = v("t_saved_size", 20, 10, 44)           // har dice ki tasveer (dp)
+    val savedPerRow: Int get() = v("t_saved_per_row", 3, 1, 10)          // ek line mein kitne dice, phir agli line
+    val savedBgOn: Boolean get() = v("t_saved_bg", 1, 0, 1) == 1         // peeche halki patti (1 = haan)
+
+    // ---- Diamond reroll button ("Lack" jab extra roll khatam ho) ----
+    const val REROLL_RING = "file:///android_asset/img/reroll-ring.png"
+    fun rerollRingImage(): String = AppConfigStore.element("g_rerollRing").image.ifBlank { REROLL_RING }
+    val rerollSizeDp: Int get() = v("t_reroll_size", 38, 20, 90)         // ring + diamond ka size (dp)
+    // Server jab extra roll ki cost 0 bheje (turn ka limit ya game ki limit khatam) to yeh likha aata hai
+    val rerollLockText: String get() = AppConfigStore.setting("reroll_lock_text", "Lack").trim().ifBlank { "Lack" }
+
+    // 1 = jis ki bari ho (aur jo aap nahi ho) uske profile par mic icon chhup jaye — sirf dice + number dikhe
+    val turnHideMic: Boolean get() = v("t_turn_hide_mic", 1, 0, 1) == 1
 
     // Mic / chat icon ki images (panel mein khali = app ki apni image)
     fun micImage(on: Boolean): String = AppConfigStore.element(if (on) "g_micOn" else "g_micOff").image

@@ -138,8 +138,28 @@ private data class PathToken(
     val idx: Int,
     val row: Int,
     val col: Int,
-    val cellKey: String
+    val cellKey: String,
+    // true = token 56 (finish) par hai — ghar ke triangle mein panel ki settings ke hisaab se fit hota hai
+    val home: Boolean = false
 )
+
+// Ghar (finish) mein pohanche tokens ka layout. u = apni arm ki seedh (beech ki taraf), v = uske barabar
+// ka perpendicular. Value cell ke hisaab se (1.0 = ek poora cell). Triangle ki chaudai kaafi hai, isliye
+// 4 token tak aaram se fit hote hain. Spread / size / shift admin panel (Game tab) se aate hain.
+private val HOME_LOCAL: Map<Int, List<Pair<Float, Float>>> = mapOf(
+    1 to listOf(0f to 0f),
+    2 to listOf(-0.05f to -0.28f, -0.05f to 0.28f),
+    3 to listOf(-0.20f to -0.30f, -0.20f to 0.30f, 0.14f to 0f),
+    4 to listOf(-0.20f to -0.30f, -0.20f to 0.30f, 0.14f to -0.28f, 0.14f to 0.28f)
+)
+
+// Har color ki arm ki seedh (beech ki taraf) — board ke row/col ke hisaab se (dx, dy)
+private fun homeAxis(color: LudoColor): Pair<Float, Float> = when (color) {
+    LudoColor.GREEN -> 1f to 0f     // left arm  -> right
+    LudoColor.YELLOW -> 0f to 1f    // top arm   -> neeche
+    LudoColor.BLUE -> -1f to 0f     // right arm -> left
+    LudoColor.RED -> 0f to -1f      // bottom arm-> oopar
+}
 
 // Asal HTML ke window.MOVABLE_GLOW jaisa hi — glow ring hamesha yellow nahi, balke
 // jis token ki bari hai uske apne color mein glow karta hai (green/yellow/blue/red)
@@ -207,7 +227,7 @@ private fun BoxTokenWithGlow(
         animationSpec = infiniteRepeatable(tween(350), RepeatMode.Reverse),
         label = "tokenBounce"
     )
-    val bounceDy = if (isMovable) -(tokenSizeDp * 0.16f) * bounceT else 0.dp
+    val bounceDy = if (isMovable) -(tokenSizeDp * (GameTuning.tokenBouncePct / 100f)) * bounceT else 0.dp
 
     // Flame/fire trail — sirf rocket-flight ke dauran, token ke peeche 3
     // dhundhle, ghatte size ke orange-red "shoalay" jo pulse karte hain,
@@ -343,8 +363,14 @@ private fun BoxTokenWithGlow(
                     .border(2.dp, fxColor, CircleShape)
             )
         }
+        // Naya: jis ki bari ho uske token se white light (panel se size/speed/jagah). Chalne layak token par
+        // (stack mein sirf sab se upar wale par), baaki tokens par bhi jab unki bari ho.
+        // White light sirf dice roll hone ke BAAD, un tokens par jo chal sakte hain (roll se pehle koi ring nahi)
+        if (isMovable && showGlow) {
+            TurnLightRings(tokenSizeDp)
+        }
         if (isMovable) {
-          if (showGlow && GameTuning.turnGlowOn) {
+          if (showGlow && GameTuning.turnGlowOn && GameTuning.legacyTurnGlow) {
             val (baseStrong, baseSoft) = MOVABLE_GLOW.getValue(tokenColor)
             val glowStrong = GameTuning.turnGlowColor ?: baseStrong
             val glowSoft = GameTuning.turnGlowColor?.copy(alpha = 0.85f) ?: baseSoft
@@ -369,7 +395,7 @@ private fun BoxTokenWithGlow(
                     )
             )
           }
-        } else if (isCurrentTurn) {
+        } else if (isCurrentTurn && GameTuning.legacyTurnGlow) {
             // Yeh device khud is token ko chala nahi sakta (kisi aur ki bari hai)
             // lekin sabko yeh pata chalna chahiye ke abhi kis ki bari hai — isliye
             // sirf ek simple, static outline ring (token ka apna color, halka bounce
@@ -586,7 +612,7 @@ fun LudoBoardCanvas(
                             COLOR_META.getValue(color).stretch[stretchIdx] to "${color}s$pos"
                         }
                     }
-                    pathGroups.getOrPut(key) { mutableListOf() }.add(PathToken(color, i, rc.row, rc.col, key))
+                    pathGroups.getOrPut(key) { mutableListOf() }.add(PathToken(color, i, rc.row, rc.col, key, home = pos == 56))
                 }
             }
         }
@@ -611,7 +637,7 @@ fun LudoBoardCanvas(
                 val slot = slots.getOrPut(id) {
                     // Sabse chhota free slot (0..3) dhoondo jo abhi kisi aur ke paas na ho.
                     val used = slots.values.toSet()
-                    (0..3).first { it !in used }
+                    (0..5).first { it !in used }
                 }
                 slotOf["$key|$id"] = slot
             }
@@ -636,15 +662,21 @@ fun LudoBoardCanvas(
         // Jis player ki bari hai (aur jo yeh device chala raha hai) uske token stack mein sab se
         // upar draw hote hain (movable sab se aakhir mein) — taake ek cell mein 2-3 token hon to
         // ek token upar nazar aaye aur wahi glow kare. sortedBy stable hai, baaki ka order wahi rehta hai.
-        val orderedPathTokens = pathGroups.values.flatten().let { all ->
-            if (!GameTuning.stackTopOn) all else all.sortedBy { x ->
-                val mine = x.color == state.currentColor && x.color == state.myColor
-                when {
-                    mine && x.idx in state.movable -> 2
-                    mine -> 1
-                    else -> 0
-                }
+        // 3: abhi chalta hua token, 2: jis ki bari ho uska movable token, 1: jis ki bari ho uske baaki token,
+        // 0: baaki sab. Yeh har device par (apni bari ho ya dusre ki) lagta hai — jis user ki bari ho uska token
+        // jis bhi cell mein ho, doosron ke upar apne aap aa jata hai.
+        fun prioOf(x: PathToken): Int {
+            val turnColor = x.color == state.currentColor
+            val mineMovable = turnColor && x.color == state.myColor && x.idx in state.movable
+            return when {
+                state.movingTokenKey.value == "${x.color}_${x.idx}" -> 3
+                mineMovable -> 2
+                turnColor -> 1
+                else -> 0
             }
+        }
+        val orderedPathTokens = pathGroups.values.flatten().let { all ->
+            if (!GameTuning.stackTopOn) all else all.sortedBy { x -> prioOf(x) }
         }
         // Har cell ka sab se upar wala movable token (glow sirf usi par)
         val topMovableOfCell = HashMap<String, String>()
@@ -655,7 +687,20 @@ fun LudoBoardCanvas(
         }
         orderedPathTokens.forEach { t ->
             val group = pathGroups.getValue(t.cellKey)
-            val total = group.size.coerceAtMost(4)
+            // Chalta hua token (aur rocket/arrow wala) cell ke BEECH se seedha guzarta hai aur doosre
+            // tokens ke size/jagah ko nahi chheda jata — warna har cell par token hilta/zig-zag karta tha.
+            val movingKey = state.movingTokenKey.value
+            val thisId = "${t.color}_${t.idx}"
+            val straight = GameTuning.moveStraight && movingKey != null
+            val iAmMoving = straight && movingKey == thisId
+            val inCell = group.filter { !straight || "${it.color}_${it.idx}" != movingKey }
+            val total = if (iAmMoving) 1 else inCell.size.coerceIn(1, 6)
+            // Fan: jis ki bari ho (sab se upar wala) sab se aage (upar-left) aur baaki uske peeche
+            // diagonal par thore thore nikle hue — taake ek dabbe ke saare tokens nazar aayein.
+            val fanOrder = inCell.sortedWith(
+                compareBy<PathToken>({ -prioOf(it) }, { slotOf["${it.cellKey}|${it.color}_${it.idx}"] ?: 0 })
+            )
+            val fanRank = if (iAmMoving) 0 else fanOrder.indexOfFirst { it.color == t.color && it.idx == t.idx }.coerceAtLeast(0)
             val cfg = if (total <= 1) STACK_CONFIG.getValue(1) else STACK_CONFIG.getValue(4)
             val stackSizePct = GameTuning.stackSizePct(total)
             val spread = if (total <= 1) 1f else GameTuning.stackSpreadPct / 100f
@@ -664,11 +709,34 @@ fun LudoBoardCanvas(
 
             run {
                 val id = "${t.color}_${t.idx}"
-                val n = slotOf["${t.cellKey}|$id"] ?: 0
-                val off = cfg.offsets[n % cfg.offsets.size]
-                val rawTokenSizeDp = cellDp * (stackSizePct / 100f)
-                val centerX = cellLeftDp + cellDp * ((50f + (off.first - 50f) * spread) / 100f)
-                val centerY = cellTopDp + cellDp * ((50f + (off.second - 50f) * spread) / 100f)
+                val n = if (iAmMoving) 0 else (slotOf["${t.cellKey}|$id"] ?: 0)
+                val fanStep = if (total <= 1) 0f else (100f - stackSizePct) / (total - 1)
+                val fanPos = 50f + (fanRank - (total - 1) / 2f) * fanStep
+                val off = fanPos to fanPos
+                // Ghar (56) mein pohanche token: apne color ke ghar-triangle ke andar panel ki
+                // settings (size / faasla / jagah) ke hisaab se fit hote hain. Chalta hua token bhi
+                // seedha apni ghar wali jagah ki taraf jata hai (beech mein size/jagah nahi badalti).
+                val homeTotal = if (t.home) group.size.coerceIn(1, 4) else 0
+                val rawTokenSizeDp = if (t.home) {
+                    cellDp * ((if (homeTotal <= 1) GameTuning.homeSizePct else GameTuning.homeSizeMultiPct) / 100f)
+                } else cellDp * (stackSizePct / 100f)
+                val centerX: Dp
+                val centerY: Dp
+                if (t.home) {
+                    val (ax, ay) = homeAxis(t.color)
+                    val px = -ay
+                    val py = ax
+                    val spots = HOME_LOCAL.getValue(homeTotal)
+                    val loc = spots[((slotOf["${t.cellKey}|$id"] ?: 0)) % spots.size]
+                    val sp = GameTuning.homeSpreadPct / 100f
+                    val u = loc.first * sp + GameTuning.homeShiftPct / 100f
+                    val vv = loc.second * sp
+                    centerX = cellLeftDp + cellDp * (0.5f + ax * u + px * vv + GameTuning.homeXPct / 100f)
+                    centerY = cellTopDp + cellDp * (0.5f + ay * u + py * vv + GameTuning.homeYPct / 100f)
+                } else {
+                    centerX = cellLeftDp + cellDp * ((50f + (off.first - 50f) * spread) / 100f)
+                    centerY = cellTopDp + cellDp * ((50f + (off.second - 50f) * spread) / 100f)
+                }
                 val targetX = centerX - rawTokenSizeDp / 2
                 val targetY = centerY - rawTokenSizeDp / 2
                 tokenCenters["${t.color}_${t.idx}"] = centerX to centerY

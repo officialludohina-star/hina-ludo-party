@@ -51,6 +51,9 @@ class LudoGameState(
     val diceByColor = mutableStateMapOf<LudoColor, Int>().apply { players.forEach { put(it, 1) } }
     var diceRolled = mutableStateOf(false)
     var isRolling = mutableStateOf(false)
+    // Apna dice ka nateeja screen par aane ka waqt (SystemClock.elapsedRealtime) — diamond extra-roll ki
+    // 3-second ring isi se chalti hai. 0 = koi window nahi.
+    var rerollShownAt = mutableStateOf(0L)
     // Tap se lekar server ke "dice" (ya "error") jawab tak — is dauran button
     // ko turant dobara-tap se bachata hai. Pehle sirf isRolling par bharosa
     // tha, jo server ka jawab aane tak false hi rehta tha — is beech tez tez
@@ -225,8 +228,36 @@ class LudoGameState(
     // Server ke "events" message par LudoGameScreen isay call karta hai — events ko
     // ek ek karke animate karte hue play karta hai, phir final snapshot se sync kar
     // ke pakka karta hai ke state hoobahoo server jaisi hi hai.
+    // Events ek-ek karke, ISI TARTEEB mein chalte hain. Pehle har batch apni alag coroutine mein
+    // ek saath chal jata tha — do batch qareeb aate to dono ek hi waqt tokens ko animate karte aur
+    // purane batch ka aakhri snapshot naye wale ke BAAD lag jata, jis se ek phone par board dusre se
+    // alag (rocket / tokens galat jagah) ho jata tha. Agar kai batch jama ho jayen (app background se
+    // wapis aayi) to beech wale bina animation ke seedha final state par aa jate hain.
+    private val eventQueue = kotlinx.coroutines.channels.Channel<Pair<List<GameEvent>, GameSnapshot>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+    private val pendingBatches = java.util.concurrent.atomic.AtomicInteger(0)
+    private var queueWorker: kotlinx.coroutines.Job? = null
+
     fun onServerEvents(events: List<GameEvent>, finalSnapshot: GameSnapshot) {
-        scope.launch { playEvents(events, finalSnapshot) }
+        if (queueWorker == null) {
+            queueWorker = scope.launch {
+                for ((evs, snap) in eventQueue) {
+                    try {
+                        if (pendingBatches.get() > 1) {
+                            isRolling.value = false
+                            isMoving.value = false
+                            movingTokenKey.value = null
+                            syncFromSnapshot(snap)
+                        } else {
+                            playEvents(evs, snap)
+                        }
+                    } finally {
+                        pendingBatches.decrementAndGet()
+                    }
+                }
+            }
+        }
+        pendingBatches.incrementAndGet()
+        eventQueue.trySend(events to finalSnapshot)
     }
 
     private suspend fun playEvents(events: List<GameEvent>, finalSnapshot: GameSnapshot) {
@@ -243,6 +274,7 @@ class LudoGameState(
                     isRolling.value = false
                     diceByColor[c] = e.value
                     diceRolled.value = true
+                    if (c == myColor) rerollShownAt.value = android.os.SystemClock.elapsedRealtime()
                     delay(GameTuning.diceAfterMs.toLong())
                 }
                 "rollAgain" -> {
@@ -283,7 +315,7 @@ class LudoGameState(
                     turnTimerColor.value = null
                     val winnerC = e.winner?.let { runCatching { LudoColor.valueOf(it) }.getOrNull() }
                     winnerColor.value = winnerC
-                    winnerText.value = if (winnerC != null) "$winnerC JEET GAYA! \uD83C\uDFC6" else "Game khatam"
+                    winnerText.value = if (winnerC != null) "$winnerC WINS! \uD83C\uDFC6" else "Game over"
                     // cheer.mp3 sirf jeetne wale ki taraf, ludo_fail.mp3 baaqi sab
                     // (jo jeete nahi) ki taraf — har device apna hi sunta hai.
                     if (winnerC == myColor) SoundManager.playWin() else SoundManager.playLose()
@@ -479,7 +511,7 @@ class LudoGameState(
         if (snap.gameOver && snap.winner != null && winnerText.value.isEmpty()) {
             val winnerC = runCatching { LudoColor.valueOf(snap.winner) }.getOrNull()
             winnerColor.value = winnerC
-            winnerText.value = "${snap.winner} JEET GAYA! \uD83C\uDFC6"
+            winnerText.value = "${snap.winner} WINS! \uD83C\uDFC6"
         }
 
         finishOrder.clear()
@@ -504,6 +536,7 @@ class LudoGameState(
         if (gameOver.value || currentColor != myColor) return
         // Turant (server ke jawab ka intezar kiye bagair) — tap karte hi awaz.
         SoundManager.playExtraDice()
+        rerollShownAt.value = 0L
         BackendClient.buyExtraRoll()
     }
 

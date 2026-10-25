@@ -95,7 +95,14 @@ object ConfigAssetCache {
                     )
                 }.onFailure { started.remove(url) }
 
-                own && url.endsWith(".svg") -> io.execute { loadSvg(app, url) }
+                own && url.endsWith(".svg") -> {
+                    // Disk par pehle se saved SVG chhoti hoti hai — main thread par hi foran padh kar
+                    // data-URI bana do, taake pehli screen banne se PEHLE hi icon tayyar ho (app khulte hi).
+                    val f = svgCacheFile(app, url)
+                    if (f.exists() && f.length() > 0 && Looper.myLooper() == Looper.getMainLooper()) {
+                        runCatching { svgData[url] = svgUri(f.readBytes()) }.onFailure { io.execute { loadSvg(app, url) } }
+                    } else io.execute { loadSvg(app, url) }
+                }
 
                 else -> runCatching {
                     Coil.imageLoader(app).enqueue(ImageRequest.Builder(app).data(url).build())
@@ -104,10 +111,28 @@ object ConfigAssetCache {
         }
     }
 
+    private fun svgCacheFile(app: Context, url: String): File {
+        val dir = File(app.cacheDir, "cfg_assets").apply { mkdirs() }
+        return File(dir, url.substringAfterLast('/').filter { it.isLetterOrDigit() || it == '.' })
+    }
+
+    private fun svgUri(bytes: ByteArray) = "data:image/svg+xml;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+
+    // Splash ke liye: panel ki saari apni SVG icons tayyar ho chuki hain ya nahi.
+    fun ownSvgsReady(cfg: AppConfig): Boolean = urlsOf(cfg).none {
+        it.startsWith(HTTP_BASE) && it.endsWith(".svg") && svgData[it] == null
+    }
+
+    // Pehli WebView banne mein der lagti hai (Chromium init) — app khulte hi ek khali WebView bana kar
+    // chhod dete hain, taake login par SVG icons wali WebView foran ban jaye.
+    fun warmUpWebView(ctx: Context) {
+        val app = ctx.applicationContext
+        main.post { runCatching { android.webkit.WebView(app).destroy() } }
+    }
+
     private fun loadSvg(app: Context, url: String) {
         try {
-            val dir = File(app.cacheDir, "cfg_assets").apply { mkdirs() }
-            val f = File(dir, url.substringAfterLast('/').filter { it.isLetterOrDigit() || it == '.' })
+            val f = svgCacheFile(app, url)
             if (f.exists() && f.length() > 0) {
                 publishSvg(url, f.readBytes())
                 return
@@ -130,7 +155,7 @@ object ConfigAssetCache {
     }
 
     private fun publishSvg(url: String, bytes: ByteArray) {
-        val uri = "data:image/svg+xml;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        val uri = svgUri(bytes)
         main.post { svgData[url] = uri }
     }
 }
