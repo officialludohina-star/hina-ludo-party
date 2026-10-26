@@ -49,6 +49,8 @@ import com.voiceludo.app.ui.voiceparty.GmailSignupScreen
 import com.voiceludo.app.ui.voiceparty.ForgotPasswordScreen
 import com.voiceludo.app.ui.voiceparty.SetPasswordScreen
 import com.voiceludo.app.ui.voiceparty.YallaHomeScreen
+import com.voiceludo.app.ui.voiceparty.PartyLobbyScreen
+import com.voiceludo.app.ui.voiceparty.PartyRoomScreen
 import com.voiceludo.app.ui.voiceparty.ProfileEditScreen
 import com.voiceludo.app.ui.voiceparty.AccountStore
 import com.voiceludo.app.ui.voiceparty.SplashAutoLoginScreen
@@ -243,6 +245,8 @@ class MainActivity : ComponentActivity() {
                                 SetPasswordScreen(navController, method = method, contact = contact)
                             }
                             composable("vp_home") { YallaHomeScreen(navController) }
+                            composable("vp_party") { PartyLobbyScreen(navController) }
+                            composable("vp_party_room") { PartyRoomScreen(navController) }
                             // Admin panel se banaye gaye naye pages
                             composable("vp_page/{id}") { entry ->
                                 ConfigPageScreen(navController, entry.arguments?.getString("id") ?: "")

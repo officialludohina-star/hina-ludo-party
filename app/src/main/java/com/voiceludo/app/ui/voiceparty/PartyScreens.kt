@@ -1,0 +1,884 @@
+package com.voiceludo.app.ui.voiceparty
+
+import android.Manifest
+import android.content.Context
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
+import coil.compose.AsyncImage
+import com.voiceludo.app.audio.SoundManager
+import com.voiceludo.app.audio.VoiceEngine
+import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.net.ServerMessage
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+
+// ============================================================================
+// Party Room (Yalla Ludo jaisa voice room) — Chat button se khulta hai.
+//
+//   vp_party       -> PartyLobbyScreen : Explore / Hot / My, "Create my room"
+//   vp_party_room  -> PartyRoomScreen  : 5 mic seats, chat, live awaz
+//
+// Backend: party.go  (party_create / party_join / party_seat / party_chat ...)
+// Awaz: VoiceEngine (pehle se maujood) — seat par baithte hi mic chalu, baaki sab ko sunai deti hai.
+// Design baad mein aap khud badal sakti hain: saare colors/size is file ke upar wale
+// constants mein hain.
+// ============================================================================
+
+// ---- Colors (yahan se badlo) ----
+private val LobbyTop = Color(0xFF1F7A63)
+private val LobbyMid = Color(0xFF0F5446)
+private val LobbyBottom = Color(0xFF0A3F37)
+private val TabSelected = Color(0xFF1FC99A)
+private val TabText = Color(0xFF3CC9A2)
+private val CardMint = Color(0xFFD8FFF1)
+private val YellowBtn = Color(0xFFFFC21A)
+private val RoomTop = Color(0xFF05061F)
+private val RoomMid = Color(0xFF241A66)
+private val RoomBottom = Color(0xFF5A2D9C)
+private val SpeakingGreen = Color(0xFF3DFF9A)
+
+const val PARTY_WELCOME_TEXT = "Welcome to Voice Ludo Party. Please respect each other and chat in a decent manner."
+
+// ============================================================================
+// PartyStore — backend ke party messages ek hi jagah jama karta hai (lobby aur room dono dekhte hain)
+// ============================================================================
+data class PartyChatLine(val name: String, val text: String, val mine: Boolean)
+
+object PartyStore {
+    var state by mutableStateOf<ServerMessage.PartyState?>(null)
+        private set
+    var rooms by mutableStateOf<List<ServerMessage.PartyRoomItem>>(emptyList())
+        private set
+    var closedReason by mutableStateOf<String?>(null)
+    val chat = mutableStateListOf<PartyChatLine>()
+
+    private val main = Handler(Looper.getMainLooper())
+    private var registered = false
+
+    fun ensure() {
+        if (registered) return
+        registered = true
+        BackendClient.addListener { msg -> main.post { handle(msg) } }
+    }
+
+    private fun handle(msg: ServerMessage) {
+        when (msg) {
+            is ServerMessage.PartyState -> {
+                if (state?.roomId != msg.roomId) chat.clear()
+                state = msg
+                closedReason = null
+            }
+            is ServerMessage.PartyChatMsg -> {
+                chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId))
+                while (chat.size > 80) chat.removeAt(0)
+            }
+            is ServerMessage.PartyRooms -> rooms = msg.rooms
+            is ServerMessage.PartyClosed -> state = null
+            is ServerMessage.ConnectionClosed -> if (state != null) {
+                state = null
+                closedReason = "Connection lost. Please try again."
+            }
+            else -> {}
+        }
+    }
+
+    fun reset() {
+        state = null
+        chat.clear()
+    }
+}
+
+// ============================================================================
+// Chhote drawn icons (koi extra library / image nahi chahiye)
+// ============================================================================
+@Composable
+private fun BlankAvatar(size: Dp, bg: Color = Color(0xFFDADADA), fg: Color = Color(0xFFB4B4B4)) {
+    Canvas(modifier = Modifier.size(size).clip(CircleShape).background(bg)) {
+        val w = this.size.width
+        val h = this.size.height
+        drawCircle(fg, radius = w * 0.19f, center = Offset(w / 2f, h * 0.38f))
+        drawCircle(fg, radius = w * 0.36f, center = Offset(w / 2f, h * 1.02f))
+    }
+}
+
+@Composable
+private fun AvatarImage(url: String, size: Dp) {
+    if (url.isBlank()) {
+        BlankAvatar(size)
+    } else {
+        Box(Modifier.size(size).clip(CircleShape).background(Color(0xFFDADADA))) {
+            AsyncImage(
+                model = url, contentDescription = null,
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchIcon(size: Dp, color: Color) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        drawCircle(color, radius = w * 0.28f, center = Offset(w * 0.42f, w * 0.42f), style = Stroke(w * 0.1f))
+        drawLine(color, Offset(w * 0.63f, w * 0.63f), Offset(w * 0.88f, w * 0.88f), strokeWidth = w * 0.1f, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun PowerIcon(size: Dp, color: Color) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        drawArc(
+            color, startAngle = -55f, sweepAngle = 290f, useCenter = false,
+            topLeft = Offset(w * 0.17f, w * 0.2f), size = Size(w * 0.66f, w * 0.66f),
+            style = Stroke(w * 0.09f, cap = StrokeCap.Round)
+        )
+        drawLine(color, Offset(w * 0.5f, w * 0.08f), Offset(w * 0.5f, w * 0.5f), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun MicIcon(size: Dp, color: Color, slash: Boolean = false) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        drawRoundRect(
+            color, topLeft = Offset(w * 0.36f, w * 0.1f), size = Size(w * 0.28f, w * 0.46f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.14f, w * 0.14f)
+        )
+        drawArc(
+            color, startAngle = 0f, sweepAngle = 180f, useCenter = false,
+            topLeft = Offset(w * 0.24f, w * 0.26f), size = Size(w * 0.52f, w * 0.4f),
+            style = Stroke(w * 0.06f, cap = StrokeCap.Round)
+        )
+        drawLine(color, Offset(w * 0.5f, w * 0.66f), Offset(w * 0.5f, w * 0.84f), strokeWidth = w * 0.06f, cap = StrokeCap.Round)
+        drawLine(color, Offset(w * 0.36f, w * 0.86f), Offset(w * 0.64f, w * 0.86f), strokeWidth = w * 0.06f, cap = StrokeCap.Round)
+        if (slash) drawLine(Color(0xFFFF5A5A), Offset(w * 0.15f, w * 0.15f), Offset(w * 0.85f, w * 0.85f), strokeWidth = w * 0.07f, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun PersonIcon(size: Dp, color: Color) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        drawCircle(color, radius = w * 0.2f, center = Offset(w / 2f, w * 0.32f))
+        drawArc(
+            color, startAngle = 180f, sweepAngle = 180f, useCenter = true,
+            topLeft = Offset(w * 0.16f, w * 0.58f), size = Size(w * 0.68f, w * 0.7f)
+        )
+    }
+}
+
+@Composable
+private fun HouseIcon(size: Dp, color: Color) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val roof = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.5f, h * 0.12f)
+            lineTo(w * 0.92f, h * 0.5f)
+            lineTo(w * 0.08f, h * 0.5f)
+            close()
+        }
+        drawPath(roof, color)
+        drawRect(color, topLeft = Offset(w * 0.18f, h * 0.5f), size = Size(w * 0.64f, h * 0.38f))
+        drawRect(Color(0xFF0F5446), topLeft = Offset(w * 0.43f, h * 0.62f), size = Size(w * 0.14f, h * 0.26f))
+    }
+}
+
+private fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+
+// ============================================================================
+// 1) LOBBY — "Create my room" wali screen (aap ki pehli photo jaisi)
+// ============================================================================
+@Composable
+fun PartyLobbyScreen(navController: NavController) {
+    val context = LocalContext.current
+    PartyStore.ensure()
+
+    var topTab by remember { mutableStateOf("My") }          // Explore | Hot | My
+    var subTab by remember { mutableStateOf("Joined") }       // Recently | Joined | Following | Friends
+    var loading by remember { mutableStateOf<String?>(null) } // loading message ya null
+
+    // Room ban/join ho gaya (server ne party_state bheja) -> room screen kholo
+    val stateId = PartyStore.state?.roomId
+    LaunchedEffect(stateId) {
+        if (loading != null && stateId != null) {
+            loading = null
+            navController.navigate("vp_party_room") { launchSingleTop = true }
+        }
+    }
+    // Net slow ho to hamesha ke liye na atke
+    LaunchedEffect(loading) {
+        if (loading != null) {
+            delay(20_000)
+            if (loading != null) {
+                loading = null
+                toast(context, "Network slow hai, dobara try karein")
+            }
+        }
+    }
+    // Server error (jaise room full)
+    DisposableEffect(Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m ->
+            if (m is ServerMessage.Err) main.post {
+                if (loading != null) {
+                    loading = null
+                    toast(context, m.message)
+                }
+            }
+        }
+        BackendClient.addListener(l)
+        onDispose { BackendClient.removeListener(l) }
+    }
+    // Explore / Hot khulne par rooms ki list
+    LaunchedEffect(topTab) {
+        if (topTab != "My") BackendClient.partyList()
+    }
+    // Connection toot-ne ki wajah se bahar aaye ho to batao
+    LaunchedEffect(PartyStore.closedReason) {
+        PartyStore.closedReason?.let { toast(context, it); PartyStore.closedReason = null }
+    }
+
+    val startCreate = {
+        if (loading == null) {
+            loading = "Creating room..."
+            BackendClient.partyCreate()
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(LobbyTop, LobbyMid, LobbyBottom)))
+    ) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            // ---- Top bar: avatar + Explore/Hot/My + search ----
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(56.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).border(2.dp, Color(0xFF3DDDB0), CircleShape)
+                        .clickable { navController.navigate("vp_profile_edit") { launchSingleTop = true } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val av = BackendClient.myAvatar
+                    if (av.isBlank()) BlankAvatar(40.dp) else AvatarImage(av, 40.dp)
+                }
+                Spacer(Modifier.width(6.dp))
+                listOf("Explore", "Hot", "My").forEach { t ->
+                    val sel = topTab == t
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight()
+                            .background(if (sel) Brush.verticalGradient(listOf(Color(0x001FC99A), Color(0x661FC99A))) else SolidColor(Color.Transparent))
+                            .clickable { topTab = t },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            t, color = if (sel) Color.White else TabText,
+                            fontSize = 20.sp, fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { SearchIcon(30.dp, Color(0xFF3DDDB0)) }
+            }
+
+            // ---- "Create my room" card ----
+            Box(Modifier.fillMaxWidth().padding(top = 10.dp, start = 26.dp, end = 26.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().padding(top = 26.dp).height(108.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(CardMint)
+                        .clickable { startCreate() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "Create my room", color = Color(0xFF7FB3A2),
+                        fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 22.dp)
+                    )
+                }
+                Box(
+                    Modifier.align(Alignment.TopCenter).size(58.dp)
+                        .clip(RoundedCornerShape(14.dp)).background(Color(0xFF0E6B50))
+                        .border(3.dp, Color(0xFF2FD3A0), RoundedCornerShape(14.dp))
+                        .clickable { startCreate() },
+                    contentAlignment = Alignment.Center
+                ) { Text("+", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black) }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // ---- Recently / Joined / Following / Friends ----
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp)
+                    .clip(RoundedCornerShape(24.dp)).background(Color(0x66083A30))
+            ) {
+                listOf("Recently", "Joined", "Following", "Friends").forEach { t ->
+                    val sel = subTab == t
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight()
+                            .background(if (sel) TabSelected else Color.Transparent)
+                            .clickable { subTab = t },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            t, fontSize = 16.sp, fontWeight = FontWeight.Black,
+                            color = if (sel) Color.White else Color(0xFF3CC9A2)
+                        )
+                    }
+                }
+            }
+
+            // ---- Content ----
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (topTab == "My") {
+                    EmptyRooms(
+                        text = "You haven't joined any room.",
+                        buttonText = "Go Find Rooms",
+                        onButton = { topTab = "Explore" }
+                    )
+                } else {
+                    val rooms = PartyStore.rooms
+                    if (rooms.isEmpty()) {
+                        EmptyRooms(
+                            text = "No rooms right now. Create one!",
+                            buttonText = "Create my room",
+                            onButton = { startCreate() }
+                        )
+                    } else {
+                        LazyColumn(
+                            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(rooms, key = { it.roomId }) { r ->
+                                RoomRow(r) {
+                                    if (loading == null) {
+                                        loading = "Joining room..."
+                                        BackendClient.partyJoin(r.roomId)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- Bottom nav (Chat active) ----
+            LobbyBottomNav(onOther = { navController.popBackStack() })
+        }
+
+        loading?.let { com.voiceludo.app.ui.common.LoadingOverlay(it) }
+    }
+
+    BackHandler(enabled = loading != null) { loading = null }
+}
+
+@Composable
+private fun EmptyRooms(text: String, buttonText: String, onButton: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        HouseIcon(110.dp, Color(0xFF2E8F78))
+        Spacer(Modifier.height(14.dp))
+        Text(text, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(22.dp))
+        Box(
+            Modifier.clip(RoundedCornerShape(14.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFFFFD84A), YellowBtn)))
+                .border(2.dp, Color(0xFFE29E00), RoundedCornerShape(14.dp))
+                .clickable { SoundManager.playClick(); onButton() }
+                .padding(horizontal = 46.dp, vertical = 16.dp)
+        ) { Text(buttonText, color = Color(0xFF9A5D00), fontSize = 22.sp, fontWeight = FontWeight.Black) }
+    }
+}
+
+@Composable
+private fun RoomRow(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x55083A30))
+            .clickable { SoundManager.playClick(); onClick() }.padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BlankAvatar(46.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(r.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (r.ownerGameId != 0L) Text("ID:${r.ownerGameId}", color = Color(0xFF9FE9D2), fontSize = 12.sp)
+        }
+        PersonIcon(18.dp, Color(0xFF9FE9D2))
+        Spacer(Modifier.width(4.dp))
+        Text("${r.members}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun LobbyBottomNav(onOther: () -> Unit) {
+    val items = listOf("Events" to "\uD83C\uDF81", "Game Hub" to "\uD83C\uDFAE", "Battle" to "\u2694\uFE0F", "Chat" to "\uD83D\uDCAC", "Social" to "\uD83D\uDC65")
+    Row(
+        Modifier.fillMaxWidth().background(Color(0x55000000)).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        items.forEach { (label, emoji) ->
+            val active = label == "Chat"
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.clickable(enabled = !active) { SoundManager.playClick(); onOther() }
+            ) {
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape)
+                        .background(if (active) Color(0xFF1FB98C) else Color(0xFF14594A))
+                        .border(2.dp, if (active) Color(0xFFFFD84A) else Color(0xFF2E8F78), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) { Text(emoji, fontSize = 26.sp) }
+                Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 2) ROOM — 5 mic seats wali screen (aap ki dusri photo jaisi)
+// ============================================================================
+@Composable
+fun PartyRoomScreen(navController: NavController) {
+    val context = LocalContext.current
+    val appCtx = context.applicationContext
+    PartyStore.ensure()
+    val st = PartyStore.state
+
+    var confirmExit by remember { mutableStateOf(false) }
+    var showInfo by remember { mutableStateOf(false) }
+    var seatMenu by remember { mutableStateOf(false) }
+    var userMicOn by remember { mutableStateOf(true) }
+    var speakerOn by remember { mutableStateOf(true) }
+    var pendingSeat by remember { mutableStateOf(-1) }
+    var leaving by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf("") }
+
+    val mySeat = st?.mySeat ?: -1
+
+    // Mic permission (seat par baithne se pehle)
+    val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        VoiceEngine.onPermissionResult(appCtx, granted)
+        VoiceEngine.setMic(false) // seat milne tak mic band; seat milte hi neeche wala effect chalu kar dega
+        if (granted) {
+            if (pendingSeat >= 0) BackendClient.partySeat(pendingSeat)
+        } else {
+            toast(context, "Mic permission do taake aap bol saken")
+        }
+        pendingSeat = -1
+    }
+
+    // Room mein aate hi voice engine chalu; bahar jate hi band + room chhodo
+    DisposableEffect(Unit) {
+        VoiceEngine.start(appCtx)
+        VoiceEngine.setMic(false) // seat par baithne tak mic band (privacy)
+        onDispose {
+            VoiceEngine.stop()
+            if (BackendClient.inParty) BackendClient.partyLeave()
+            PartyStore.reset()
+        }
+    }
+    // Mic sirf tab chalta hai jab seat par ho aur user ne mute na kiya ho
+    LaunchedEffect(mySeat, userMicOn) {
+        VoiceEngine.setMic(mySeat >= 0 && userMicOn)
+    }
+    // Room band ho gaya / connection toota -> wapis lobby
+    LaunchedEffect(st == null) {
+        if (st == null && !leaving) {
+            PartyStore.closedReason?.let { toast(context, it) }
+            navController.popBackStack()
+        }
+    }
+
+    val leave = {
+        leaving = true
+        BackendClient.partyLeave()
+        navController.popBackStack()
+    }
+    BackHandler { confirmExit = true }
+
+    val speaking = VoiceEngine.speaking
+
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(RoomTop, RoomMid, RoomBottom)))) {
+        NightSky()
+
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            // ---- Top: room name + user ID, ... , power ----
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    Modifier.weight(1f).height(66.dp).clip(RoundedCornerShape(topEnd = 33.dp, bottomEnd = 33.dp))
+                        .background(Color(0x66000000)).padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(66.dp), contentAlignment = Alignment.Center) { BlankAvatar(60.dp) }
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            st?.name ?: "", color = Color.White, fontSize = 18.sp,
+                            fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "ID:${st?.ownerGameId ?: 0}", color = Color(0xFFE0DDFF), fontSize = 15.sp,
+                            maxLines = 1
+                        )
+                    }
+                    Box(
+                        Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF5B3A12))
+                            .border(2.dp, Color(0xFFFFC857), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) { Text("\uD83D\uDC51", fontSize = 22.sp) }
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.size(44.dp).clickable { showInfo = true }, contentAlignment = Alignment.Center) {
+                    Text("\u2022\u2022\u2022", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                }
+                Box(Modifier.size(44.dp).clickable { confirmExit = true }, contentAlignment = Alignment.Center) {
+                    PowerIcon(34.dp, Color(0xFF5BC8FF))
+                }
+            }
+
+            // ---- Trophy chip + members ----
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
+                        .background(Color(0x66808090)).padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("\uD83C\uDFC6", fontSize = 26.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("0 >", color = Color(0xFF3FD3FF), fontSize = 17.sp, fontWeight = FontWeight.Black)
+                }
+                Spacer(Modifier.weight(1f))
+                BlankAvatar(52.dp)
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(Color(0xCC2A2A45)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        PersonIcon(20.dp, Color(0xFF8FD8FF))
+                        Text("${st?.members ?: 1}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // ---- 5 mic seats ----
+            Row(
+                Modifier.fillMaxWidth().padding(top = 16.dp, start = 8.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                for (i in 0 until 5) {
+                    val seat = st?.seats?.getOrNull(i)
+                    val isMe = i == mySeat
+                    val isSpeaking = (i in speaking) || (isMe && VoiceEngine.SELF_SLOT in speaking)
+                    MicSeat(
+                        index = i, name = seat?.name ?: "", avatar = seat?.avatar ?: "",
+                        taken = seat?.taken == true, mine = isMe, speaking = isSpeaking,
+                        muted = isMe && !userMicOn
+                    ) {
+                        when {
+                            isMe -> seatMenu = true
+                            seat != null && seat.taken -> toast(context, "${seat.name}  (ID:${seat.gameId})")
+                            else -> {
+                                if (VoiceEngine.hasPermission) BackendClient.partySeat(i)
+                                else { pendingSeat = i; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- Welcome + chat ----
+            Spacer(Modifier.height(14.dp))
+            val listState = rememberLazyListState()
+            val chat = PartyStore.chat
+            LaunchedEffect(chat.size) { if (chat.isNotEmpty()) listState.animateScrollToItem(chat.size - 1) }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 86.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                item {
+                    Text(
+                        PARTY_WELCOME_TEXT, color = Color(0xFF3FE0B0), fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x99101030)).padding(12.dp)
+                    )
+                }
+                items(chat.size) { idx ->
+                    val line = chat[idx]
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontWeight = FontWeight.Black))
+                            append(line.name + ": ")
+                            pop()
+                            append(line.text)
+                        },
+                        color = Color.White, fontSize = 15.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66101030)).padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            // ---- Bottom bar: speaker | Say something | game | gift ----
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(50.dp).clip(CircleShape).background(Color(0xCC2A2A45))
+                        .clickable {
+                            speakerOn = !speakerOn
+                            runCatching {
+                                val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                                am.isSpeakerphoneOn = speakerOn
+                            }
+                            toast(context, if (speakerOn) "Speaker on" else "Earpiece")
+                        },
+                    contentAlignment = Alignment.Center
+                ) { Text(if (speakerOn) "\uD83D\uDD0A" else "\uD83D\uDD08", fontSize = 24.sp) }
+                Spacer(Modifier.width(10.dp))
+                Row(
+                    Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xCC0A0A22)).border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("\u270F\uFE0F", fontSize = 20.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (draft.isEmpty()) Text("Say something", color = Color(0xFFE6E6FF), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        BasicTextField(
+                            value = draft, onValueChange = { if (it.length <= 120) draft = it },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 18.sp),
+                            cursorBrush = SolidColor(Color.White),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = {
+                                BackendClient.partyChat(draft); draft = ""
+                            }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.size(50.dp).clip(CircleShape).background(Color(0xCC2A2A45))
+                        .clickable { toast(context, "Games coming soon") },
+                    contentAlignment = Alignment.Center
+                ) { Text("\uD83C\uDFAE", fontSize = 24.sp) }
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(54.dp).clickable { toast(context, "Gifts coming soon") }, contentAlignment = Alignment.Center) {
+                    Text("\uD83C\uDF81", fontSize = 34.sp)
+                    Text(
+                        "NEW", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
+                        modifier = Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFFFF8A00)).padding(horizontal = 4.dp)
+                    )
+                }
+            }
+        }
+
+        // ---- Right side floating shortcuts (Official style) ----
+        Column(
+            Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(end = 8.dp, top = 120.dp).width(70.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SideShortcut("\uD83C\uDFB2", "Voice Ludo") { toast(context, "Ludo coming soon") }
+            SideShortcut("\uD83D\uDCFA", "Official", tag = "New") { toast(context, "Official coming soon") }
+            SideShortcut("\uD83D\uDCAC", "Messages") { toast(context, "Messages coming soon") }
+            SideShortcut("\uD83D\uDCBF", "Music") { toast(context, "Music coming soon") }
+        }
+    }
+
+    // ---- Dialogs ----
+    if (confirmExit) {
+        AlertDialog(
+            onDismissRequest = { confirmExit = false },
+            title = { Text("Leave room?", fontWeight = FontWeight.Black) },
+            text = { Text("Aap room se bahar ho jayenge.") },
+            confirmButton = { TextButton(onClick = { confirmExit = false; leave() }) { Text("Leave") } },
+            dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("Stay") } }
+        )
+    }
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(st?.name ?: "Room", fontWeight = FontWeight.Black) },
+            text = { Text("Room ID: ${st?.roomId ?: ""}\nOwner ID: ${st?.ownerGameId ?: 0}\nUsers: ${st?.members ?: 1}") },
+            confirmButton = { TextButton(onClick = { showInfo = false }) { Text("OK") } }
+        )
+    }
+    if (seatMenu) {
+        AlertDialog(
+            onDismissRequest = { seatMenu = false },
+            title = { Text("Mic ${mySeat + 1}", fontWeight = FontWeight.Black) },
+            text = { Text(if (userMicOn) "Aapka mic chalu hai." else "Aapka mic band hai.") },
+            confirmButton = {
+                TextButton(onClick = { userMicOn = !userMicOn; seatMenu = false }) {
+                    Text(if (userMicOn) "Mute" else "Unmute")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { BackendClient.partySeat(-1); seatMenu = false }) { Text("Leave mic") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MicSeat(
+    index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
+    speaking: Boolean, muted: Boolean, onClick: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(66.dp)) {
+        Box(
+            Modifier.size(64.dp).clip(CircleShape)
+                .background(if (taken) Color(0x33FFFFFF) else Color(0x55B8B8D8))
+                .border(
+                    BorderStroke(if (speaking) 3.dp else 1.dp, if (speaking) SpeakingGreen else Color(0x44FFFFFF)),
+                    CircleShape
+                )
+                .clickable { SoundManager.playClick(); onClick() },
+            contentAlignment = Alignment.Center
+        ) {
+            if (taken) {
+                AvatarImage(avatar, 56.dp)
+                if (muted) {
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape).background(Color(0xCC000000)),
+                        contentAlignment = Alignment.Center
+                    ) { MicIcon(16.dp, Color.White, slash = true) }
+                }
+            } else {
+                MicIcon(34.dp, Color(0xFFE8E8FF))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (taken) name else "${index + 1}",
+            color = if (mine) Color(0xFFFFD84A) else Color.White,
+            fontSize = if (taken) 12.sp else 18.sp, fontWeight = FontWeight.Black,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun SideShortcut(emoji: String, label: String, tag: String? = null, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onClick() }) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(emoji, fontSize = 38.sp)
+            if (tag != null) {
+                Text(
+                    tag, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp).clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFFFF8A00)).padding(horizontal = 4.dp)
+                )
+            }
+        }
+        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// Raat ka aasman + neeche shehar (aap ki photo jaisa) — design baad mein badal sakti hain
+@Composable
+private fun NightSky() {
+    val stars = remember {
+        val r = Random(7)
+        List(90) { Triple(r.nextFloat(), r.nextFloat(), r.nextFloat()) }
+    }
+    val buildings = remember {
+        val r = Random(11)
+        List(26) { Pair(r.nextFloat() * 0.9f + 0.05f, r.nextFloat() * 0.16f + 0.04f) }
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        stars.forEach { (x, y, s) ->
+            drawCircle(Color.White.copy(alpha = 0.25f + s * 0.6f), radius = 1.2f + s * 2f, center = Offset(x * w, y * h * 0.8f))
+        }
+        // shehar ki roshni
+        drawRect(
+            Brush.verticalGradient(listOf(Color.Transparent, Color(0x663A2AA8), Color(0xAA7B3FD0)), startY = h * 0.55f, endY = h),
+            topLeft = Offset(0f, h * 0.55f), size = Size(w, h * 0.45f)
+        )
+        buildings.forEach { (x, bh) ->
+            val bw = w * 0.05f
+            drawRect(Color(0xFF14123A), topLeft = Offset(x * w - bw / 2f, h * (1f - bh)), size = Size(bw, h * bh))
+        }
+        drawRect(Color(0xFF0C0B28), topLeft = Offset(0f, h * 0.965f), size = Size(w, h * 0.035f))
+    }
+}

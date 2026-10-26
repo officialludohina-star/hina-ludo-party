@@ -55,7 +55,7 @@ object VoiceEngine {
         private set
     // Abhi asal mein mic chal raha hai (permission bhi hai AUR user ne on rakha hai).
     val micEffective: Boolean get() = micOn && hasPermission
-    // Jo slots (0..3) abhi bol rahe hain; SELF_SLOT = main khud.
+    // Jo slots (0..3 game, 0..4 party seats) abhi bol rahe hain; SELF_SLOT = main khud.
     var speaking by mutableStateOf<Set<Int>>(emptySet())
         private set
 
@@ -72,7 +72,7 @@ object VoiceEngine {
     private var savedSpeaker = false
     private var changedAudioMode = false
 
-    private val players = arrayOfNulls<Player>(4)
+    private val players = arrayOfNulls<Player>(5) // 0..3 game seats, 0..4 party mic seats
 
     // ------------------------------------------------------------------
     // Start / stop
@@ -282,7 +282,7 @@ object VoiceEngine {
     fun onIncoming(data: ByteArray) {
         if (!running || data.size != 1 + PAYLOAD_SIZE) return
         val slot = data[0].toInt()
-        if (slot !in 0..3) return
+        if (slot !in 0..4) return
         val pcm = AdpcmDecoder.decode(data, 1) ?: return
         lastHeard[slot] = System.currentTimeMillis()
         val p = synchronized(players) {

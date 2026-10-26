@@ -260,6 +260,7 @@ fun runConfigAction(
         action == "openProfile" -> navController.navigate("vp_profile_edit") { launchSingleTop = true }
         action == "openModeSelect" -> navController.navigate("ludo_mode_select") { launchSingleTop = true }
         action == "openHome" -> navController.navigate("vp_home") { launchSingleTop = true }
+        action == "openParty" -> navController.navigate("vp_party") { launchSingleTop = true }
         action.startsWith("openPage:") -> {
             val id = action.removePrefix("openPage:")
             navController.navigate("vp_page/$id") { launchSingleTop = true }

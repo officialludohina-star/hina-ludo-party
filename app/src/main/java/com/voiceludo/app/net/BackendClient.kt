@@ -169,6 +169,16 @@ sealed class ServerMessage {
     // Yeh account kisi doosre phone/device par login/signup hua — bekend ne is
     // (purane) connection ko turant band kar diya hai, 1 ID = 1 device rule ke tehat.
     data class ForceLogout(val message: String) : ServerMessage()
+    // ---- Party voice room (5 mic seats) — backend party.go ----
+    data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long)
+    data class PartyState(
+        val roomId: String, val name: String, val ownerGameId: Long, val members: Int,
+        val mySeat: Int, val seats: List<PartySeatInfo>
+    ) : ServerMessage()
+    data class PartyChatMsg(val name: String, val gameId: Long, val text: String) : ServerMessage()
+    data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long)
+    data class PartyRooms(val rooms: List<PartyRoomItem>) : ServerMessage()
+    object PartyClosed : ServerMessage()
     object ConnectionOpened : ServerMessage()
     data class ConnectionClosed(val reason: String) : ServerMessage()
 }
@@ -342,6 +352,7 @@ object BackendClient {
                     socket = null
                 }
                 _state.value = ConnState.DISCONNECTED
+                inParty = false; partySeated = false // server connection ke sath party room bhi chhoot jata hai
                 notify(ServerMessage.ConnectionClosed(t.message ?: "connection failed"))
             }
 
@@ -351,6 +362,7 @@ object BackendClient {
                     socket = null
                 }
                 _state.value = ConnState.DISCONNECTED
+                inParty = false; partySeated = false // server connection ke sath party room bhi chhoot jata hai
                 notify(ServerMessage.ConnectionClosed(reason))
             }
         })
@@ -453,7 +465,8 @@ object BackendClient {
     // Live voice: mic ka ek frame (binary). Sirf tab bhejta hai jab connection login ho chuka ho
     // aur game room mein hon; warna chupchap drop (server bhi room ke bahar ki awaz drop karta hai).
     fun sendVoiceFrame(data: ByteArray) {
-        if (!authed || !inGame) return
+        // Game room mein ya party room ki mic seat par baithe hon to hi awaz jati hai.
+        if (!authed || !(inGame || (inParty && partySeated))) return
         socket?.send(data.toByteString())
     }
 
@@ -465,6 +478,34 @@ object BackendClient {
     }
 
     // Apna mic on/off status doosre players ko batata hai (taake un ki screen par icon sahi dikhe).
+    // ---- Party voice room ----
+    @Volatile var inParty = false; private set
+    @Volatile var partySeated = false; private set
+
+    fun partyCreate(name: String = "") {
+        send(JSONObject().put("type", "party_create").put("name", name))
+    }
+    fun partyJoin(roomId: String) {
+        send(JSONObject().put("type", "party_join").put("room_id", roomId))
+    }
+    fun partyList() {
+        send(JSONObject().put("type", "party_list"))
+    }
+    // seat 0..4 = us seat par baitho, -1 = seat chhodo
+    fun partySeat(seat: Int) {
+        send(JSONObject().put("type", "party_seat").put("seat", seat))
+    }
+    fun partyChat(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        send(JSONObject().put("type", "party_chat").put("text", t))
+    }
+    fun partyLeave() {
+        inParty = false
+        partySeated = false
+        send(JSONObject().put("type", "party_leave"))
+    }
+
     fun sendMicState(on: Boolean) {
         send(JSONObject().put("type", "mic").put("on", on))
     }
@@ -808,6 +849,33 @@ object BackendClient {
                     text = obj.optString("message")
                 )
                 "mic" -> ServerMessage.Mic(obj.optString("color"), obj.optBoolean("on", true))
+                "party_state" -> {
+                    val arr = obj.optJSONArray("seats")
+                    val seats = (0 until (arr?.length() ?: 0)).map { i ->
+                        val o = arr!!.getJSONObject(i)
+                        ServerMessage.PartySeatInfo(
+                            seat = o.optInt("seat", i), taken = o.optBoolean("taken"),
+                            name = o.optString("name"), avatar = o.optString("avatar"), gameId = o.optLong("game_id")
+                        )
+                    }
+                    val mySeat = obj.optInt("my_seat", -1)
+                    inParty = true
+                    partySeated = mySeat >= 0
+                    ServerMessage.PartyState(
+                        roomId = obj.optString("room_id"), name = obj.optString("name"),
+                        ownerGameId = obj.optLong("owner_game_id"), members = obj.optInt("members", 1),
+                        mySeat = mySeat, seats = seats
+                    )
+                }
+                "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"))
+                "party_rooms" -> {
+                    val arr = obj.optJSONArray("rooms")
+                    ServerMessage.PartyRooms((0 until (arr?.length() ?: 0)).map { i ->
+                        val o = arr!!.getJSONObject(i)
+                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"))
+                    })
+                }
+                "party_closed" -> { inParty = false; partySeated = false; ServerMessage.PartyClosed }
                 "autoMode" -> ServerMessage.AutoMode(obj.optString("color"), obj.optBoolean("on", false))
                 "turnTimer" -> ServerMessage.TurnTimer(obj.optString("color"), obj.optInt("seconds", 12))
                 "forceLogout" -> {
