@@ -34,6 +34,12 @@ object GameTuning {
     // Panel (Game tab) se: sab dice / sab token ka size (%), 100 = jaisa abhi hai
     val diceScalePct: Int get() = v("t_dice_scale", 100, 30, 300)
     val tokenScalePct: Int get() = v("t_token_scale", 100, 40, 250)
+    // Token jab chal raha ho to kitna bada dikhe (%) — 100 = same size. Ruk jane par wapis normal.
+    val moveScalePct: Int get() = v("t_move_scale", 120, 100, 200)
+    // Game board par player ke naam ki patti: zyada se zyada chaudai (dp) aur font (sp). Naam lamba ho to
+    // font apne aap chhota ho jata hai, patti is chaudai se bahar nahi jati.
+    val nameMaxDp: Int get() = v("t_name_max_dp", 70, 40, 120)
+    val nameSp: Int get() = v("t_name_sp", 9, 6, 14)
 
     // ---- Ek cell mein 2/3/4 token ek sath hon to (panel Game tab > "Ek jagah kai token") ----
     // Size har token ka (cell ka %). Default 74 = pehle jaisa. spread = tokens ke beech faasla (100 = pehle jaisa).
@@ -65,10 +71,12 @@ object GameTuning {
     // ---- Turn ki light (panel Game tab > "Turn ki light") — chaaron players par ek sath, har token par ek ring ----
     val lightOn: Boolean get() = v("t_light_on", 1, 0, 1) == 1
     val lightSizePct: Int get() = v("t_light_size", 110, 40, 800)     // ring ka size, token ke % mein
-    val lightMs: Int get() = v("t_light_ms", 4000, 600, 8000)         // ek ring ka poora chakkar (ms), bada = dheema
-    val lightThickDp: Dp get() = v("t_light_thick", 1, 1, 10).dp
-    // Roshni (%) — 100 = poori, 0 = bilkul nahi. Default halki (40).
-    val lightAlphaPct: Int get() = v("t_light_alpha", 40, 0, 100)
+    val lightMs: Int get() = v("t_light_ms", 2800, 600, 8000)         // ek ring ka poora chakkar (ms), bada = dheema
+    val lightThickDp: Dp get() = v("t_light_thick", 2, 1, 10).dp
+    // Roshni (%) — 100 = poori, 0 = bilkul nahi.
+    val lightAlphaPct: Int get() = v("t_light_alpha", 90, 0, 100)
+    // Ek token par ek sath kitni rings (1..3) — "Real White Light" jaisi, ek ke peeche ek nikalti hui
+    val lightRings: Int get() = v("t_light_rings", 3, 1, 3)
     val lightOffsetXPct: Int get() = v("t_light_x", 0, -100, 100)     // token par jagah theek karna
     val lightOffsetYPct: Int get() = v("t_light_y", 0, -100, 100)
     val lightColor: Color get() = parseConfigColor(AppConfigStore.setting("t_light_color", "#FFFFFF"), Color.White)

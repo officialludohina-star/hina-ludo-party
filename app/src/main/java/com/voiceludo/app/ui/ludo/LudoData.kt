@@ -150,6 +150,27 @@ const val BET_PLUS_ICON = "file:///android_asset/img/regression-coin-add-check.w
 const val COIN_ICON = "file:///android_asset/img/coin-v.png"
 const val GOLDEN_DICE_ICON = "file:///android_asset/img/icon-golden-dice.webp"
 
+// Coins/bet ko chhota karke dikhata hai: 10000 se neeche poora (500, 2000), uske baad
+// 10k, 10.2k, 250k, 1M, 2.5M ... (decimal truncate hota hai, round nahi).
+fun formatCoins(n: Long): String {
+    fun short(v: Long, div: Long, suffix: String): String {
+        val tenths = (v * 10) / div
+        val whole = tenths / 10
+        val frac = tenths % 10
+        return if (frac == 0L) "$whole$suffix" else "$whole.$frac$suffix"
+    }
+    val a = Math.abs(n)
+    val s = when {
+        a >= 1_000_000_000L -> short(a, 1_000_000_000L, "B")
+        a >= 1_000_000L -> short(a, 1_000_000L, "M")
+        a >= 10_000L -> short(a, 1_000L, "k")
+        else -> a.toString()
+    }
+    return if (n < 0) "-$s" else s
+}
+fun formatCoins(n: Int): String = formatCoins(n.toLong())
+fun formatCoins(n: Double): String = formatCoins(Math.round(n))
+
 val BET_OPTIONS = listOf(500, 2000, 10000, 20000, 50000, 100000, 200000, 250000, 500000, 1000000, 2000000, 3000000, 5000000)
 
 // Admin panel (Bets tab) ki values: settings "bets_2" (2 Player) / "bets_4" (4 Player), ya purani "bets".

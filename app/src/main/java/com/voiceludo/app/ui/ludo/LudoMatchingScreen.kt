@@ -186,8 +186,8 @@ fun LudoMatchingScreen(
             ) {
                 AsyncImage(model = COIN_ICON, contentDescription = null, modifier = Modifier.size(40.dp))
                 Column {
-                    Text("Entry Coins $bet", color = Color(0xFFffd93b), fontWeight = FontWeight.Black, fontSize = 16.sp)
-                    Text("Total Pool $totalPool", color = Color(0xFFffd93b), fontWeight = FontWeight.Black, fontSize = 14.sp)
+                    Text("Entry Coins ${formatCoins(bet)}", color = Color(0xFFffd93b), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                    Text("Total Pool ${formatCoins(totalPool)}", color = Color(0xFFffd93b), fontWeight = FontWeight.Black, fontSize = 14.sp)
                 }
             }
 

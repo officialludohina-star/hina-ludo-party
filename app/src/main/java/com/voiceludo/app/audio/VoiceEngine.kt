@@ -158,6 +158,8 @@ object VoiceEngine {
             // Headphone/Bluetooth laga ho to unhi par chalne do, warna loudspeaker.
             am.isSpeakerphoneOn = !headsetConnected(am)
             changedAudioMode = true
+            // Game ki awazein bhi ab call stream mein (call ke sath mix, dabi hui).
+            SoundManager.setCallActive(true)
         } catch (e: Exception) {
             Log.w(TAG, "routeAudio failed: ${e.message}")
         }
@@ -165,6 +167,7 @@ object VoiceEngine {
 
     private fun restoreAudio() {
         if (!changedAudioMode) return
+        SoundManager.setCallActive(false)
         try {
             audioManager?.let {
                 it.isSpeakerphoneOn = savedSpeaker

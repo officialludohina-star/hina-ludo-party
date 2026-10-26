@@ -158,7 +158,7 @@ fun LudoModeSelectScreen(navController: NavController) {
                     ) {
                         AsyncImage(model = COIN_ICON, contentDescription = null, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(bet.toString(), color = Color(0xFFffe066), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                        Text(formatCoins(bet), color = Color(0xFFffe066), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                     }
                     Spacer(Modifier.width(16.dp))
                     RemoteArt(
@@ -172,7 +172,7 @@ fun LudoModeSelectScreen(navController: NavController) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Total Pool: $totalPool", color = Color(0xFFcce6ff), fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    "Total Pool: ${formatCoins(totalPool)}", color = Color(0xFFcce6ff), fontWeight = FontWeight.Bold, fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
                 // 4-player mein 1st (60%) / 2nd (40%) prize split, rank badge icons ke sath —
@@ -187,11 +187,11 @@ fun LudoModeSelectScreen(navController: NavController) {
                         Spacer(Modifier.weight(1f))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             AsyncImage(model = RANK_1_ICON, contentDescription = "1st prize", modifier = Modifier.size(20.dp))
-                            Text((totalPool * 0.6).let { Math.round(it) }.toString(), color = Color(0xFF7fffbf), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                            Text(formatCoins(totalPool * 0.6), color = Color(0xFF7fffbf), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             AsyncImage(model = RANK_2_ICON, contentDescription = "2nd prize", modifier = Modifier.size(20.dp))
-                            Text((totalPool * 0.4).let { Math.round(it) }.toString(), color = Color(0xFFffe066), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                            Text(formatCoins(totalPool * 0.4), color = Color(0xFFffe066), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                         }
                         Spacer(Modifier.weight(1f))
                     }

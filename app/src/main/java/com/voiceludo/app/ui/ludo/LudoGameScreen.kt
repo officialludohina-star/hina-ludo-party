@@ -171,6 +171,9 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     // "wallet" event ka message (jeetne par "pot credit ho gaya", extra-roll
     // khareedne ki confirmation, waghera) — kuch second ke liye ek banner dikhata hai.
     var walletMsg by remember { mutableStateOf<String?>(null) }
+    // DP par tap: kis player ka card khula hai (server color, jaise "red") aur uska data.
+    var cardColor by remember { mutableStateOf<String?>(null) }
+    var cardData by remember { mutableStateOf<com.voiceludo.app.net.PlayerCardData?>(null) }
     // Mera seat auto par hai (server khud khel raha hai) — screen tap karne par khud control wapis.
     var autoOn by remember { mutableStateOf(false) }
     // Diamond extra-roll: apne dice ka nateeja aane ke baad window (default 3 second) ki ring (1 -> 0)
@@ -198,6 +201,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 is ServerMessage.OpponentProfile -> state.onOpponentProfile(msg.color, msg.name, msg.avatar)
                 is ServerMessage.TurnTimer -> state.onTurnTimer(msg.color, msg.seconds)
                 is ServerMessage.Wallet -> msg.message?.let { walletMsg = it }
+                is ServerMessage.PlayerCardMsg -> if (msg.color.equals(cardColor, ignoreCase = true)) cardData = msg.card
                 // Roll reject ho (jaise turn already badal chuka) to dice button
                 // hamesha ke liye disabled na reh jaye — flag wapis khol dete hain.
                 is ServerMessage.Err -> state.rollRequested.value = false
@@ -540,7 +544,18 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         micKey = gp + "Mic" + cornerKey,
                         nameKey = gp + "Name" + cornerKey,
                         chatKey = gp + "Chat",
-                        alignEnd = spec.alignEnd
+                        alignEnd = spec.alignEnd,
+                        // DP par tap -> us player ka card (bio, male/female, wins/lose, win rate).
+                        // Card foran naam/DP ke sath khulta hai; baaki data server se aate hi bhar jata hai.
+                        onAvatarClick = {
+                            SoundManager.playClick()
+                            val key = color.name.lowercase()
+                            cardColor = key
+                            cardData = com.voiceludo.app.net.PlayerCardData(
+                                name = name, avatar = avatarUrl.orEmpty(), loaded = false
+                            )
+                            BackendClient.getProfile(key)
+                        }
                     )
                 }
                 // Panel (Screens > Game board) se profile / dice ki jagah, size, animation
@@ -654,7 +669,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                                 // game-state checks hi kaafi hain.
                                 enabled = isSelf && !state.gameOver.value &&
                                     state.movable.isEmpty() && !state.isRolling.value && !state.isMoving.value &&
-                                    !state.rollRequested.value,
+                                    !state.rollRequested.value && !state.holdPass.value,
                                 onClick = { scope.launch { state.rollDice() } }
                             )
                             // Jama hue numbers ab profile ke neeche dice ki tasveer ke taur par dikhte hain
@@ -687,6 +702,9 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
 
         // Panel ke "Icons ke AAGE" wale items — board aur players ke upar
         ConfigScreenElements(gameScreenId, navController, "front")
+
+        // DP par tap karne se khulne wala player card (admin panel: Screens > Player card).
+        cardData?.let { PlayerCardDialog(it, onDismiss = { cardData = null; cardColor = null }) }
 
         // Neeche wala status/hint bar hata diya gaya hai (user ki request par) — ab board
         // par "Apki baari hai — dice roll karein" jaisa koi message nahi dikhta. Turn ka
@@ -741,7 +759,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 if (winnerC != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "+$totalPool coins won",
+                        "+${matched.poolText.ifBlank { formatCoins(totalPool) }} coins won",
                         color = Color(0xFF6EE86E),
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
@@ -770,16 +788,16 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 text = {
                     Column {
                         Text(
-                            "You played this game with a bet of ${matched.bet} coins.",
+                            "You played this game with a bet of ${matched.betText.ifBlank { formatCoins(matched.bet) }} coins.",
                             fontWeight = FontWeight.Bold, fontSize = 14.sp
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Entry Coins: ${matched.bet}",
+                            "Entry Coins: ${matched.betText.ifBlank { formatCoins(matched.bet) }}",
                             color = Color(0xFF0a7a42), fontWeight = FontWeight.Black, fontSize = 14.sp
                         )
                         Text(
-                            "Total Pool ($players players): $totalPool",
+                            "Total Pool ($players players): ${matched.poolText.ifBlank { formatCoins(totalPool) }}",
                             color = Color(0xFF0a7a42), fontWeight = FontWeight.Black, fontSize = 14.sp
                         )
                     }
@@ -968,7 +986,8 @@ private fun PlayerProfileBox(
     micKey: String = "",
     nameKey: String = "",
     chatKey: String = "",
-    alignEnd: Boolean = false
+    alignEnd: Boolean = false,
+    onAvatarClick: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier.width(66.dp),
@@ -1013,6 +1032,7 @@ private fun PlayerProfileBox(
                     .clip(CircleShape)
                     .border(if (speaking) 3.dp else 2.dp, if (speaking) Color(0xFF2ECC40) else Color.White, CircleShape)
                     .background(ludoColorOf(color))
+                    .then(if (onAvatarClick != null) Modifier.clickable { onAvatarClick() } else Modifier)
             )
             // Bolte waqt awaaz ke signal ki bars avatar ke side par (deewar ki taraf nahi, board ki taraf)
             if (speaking && GameTuning.speakFx) {
@@ -1110,14 +1130,16 @@ private fun PlayerProfileBox(
                 .width(66.dp),
             contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart
         ) {
+            // Naam ki patti chhoti aur sada: text jitni hi chaudi (min nahi), zyada se zyada nameMaxDp (panel se),
+            // lamba naam ho to patti badi nahi hoti balke font apne aap chhota ho jata hai.
             FitNameText(
                 text = name,
                 color = Color.White,
-                baseSp = 11f,
-                minSp = 6.5f,
+                baseSp = GameTuning.nameSp.toFloat(),
+                minSp = 5f,
                 modifier = Modifier
                     .wrapContentWidth(if (alignEnd) Alignment.End else Alignment.Start, unbounded = true)
-                    .widthIn(min = 66.dp, max = 100.dp)
+                    .widthIn(max = GameTuning.nameMaxDp.dp)
                     .keepInsideRoot(2.dp)
                     .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 4.dp, vertical = 1.dp)

@@ -60,6 +60,9 @@ class LudoGameState(
     // tap karne se ek se zyada "roll" request chali jati thi, jisse kabhi
     // kabhi dice ghalat/jaldi roll hone jaisa lagta tha.
     var rollRequested = mutableStateOf(false)
+    // Koi token chal nahi sakta (jaise koi token abhi bahar nahi): server turn ko diamond-reroll ki window
+    // (3 sec) tak rok leta hai taake "number galat aaya" par dobara roll mil sake. Is dauran dice band rehta hai.
+    var holdPass = mutableStateOf(false)
     var isMoving = mutableStateOf(false)
     // Jab koi token yard (ghar) se seedha path ki cell 0 par nikalta hai, is
     // "$color_$idx" key ko thori der ke liye set karte hain taake
@@ -266,10 +269,14 @@ class LudoGameState(
                 "dice" -> {
                     val c = e.color?.let { runCatching { LudoColor.valueOf(it) }.getOrNull() } ?: continue
                     rollRequested.value = false
+                    holdPass.value = false
                     isRolling.value = true
-                    // dice_roll/extra_dice sound ab yahan nahi — tap karte hi
-                    // (rollDice()/buyExtraRoll() mein) turant baj jati hai,
-                    // taake server round-trip ka intezar na karna pade.
+                    // Apni tap wali roll ki awaz tap par hi baj chuki hoti hai (rollDice()/buyExtraRoll()),
+                    // taake server round-trip ka intezar na karna pade. Lekin DUSRE player ki roll (ya
+                    // meri auto/timeout roll, jisme tap hua hi nahi) par koi awaz nahi aati thi — yahan bajti hai.
+                    if (c != myColor || android.os.SystemClock.elapsedRealtime() - lastLocalRollSoundAt > 3000L) {
+                        SoundManager.playDiceRoll()
+                    }
                     delay(GameTuning.diceRollMs.toLong())
                     isRolling.value = false
                     diceByColor[c] = e.value
@@ -288,6 +295,10 @@ class LudoGameState(
                     movable.clear()
                     movable.addAll(e.movable)
                 }
+                "noMove" -> {
+                    // Koi token nahi chal sakta — turn window (3 sec) ke baad khud agay jayegi
+                    holdPass.value = true
+                }
                 "move" -> {
                     val c = e.color?.let { runCatching { LudoColor.valueOf(it) }.getOrNull() } ?: continue
                     // kill/rocket/magic-dice/firework sounds ab yahan turant
@@ -302,6 +313,7 @@ class LudoGameState(
                     val c = e.color?.let { runCatching { LudoColor.valueOf(it) }.getOrNull() }
                     if (c != null) {
                         rollRequested.value = false
+                        holdPass.value = false
                         currentIdx.value = players.indexOf(c).coerceAtLeast(0)
                         movable.clear()
                         rollChoice.value = null
@@ -506,6 +518,7 @@ class LudoGameState(
         savedRolls.addAll(snap.savedRolls)
         movable.clear()
         movable.addAll(snap.movable)
+        holdPass.value = snap.heldPass && !snap.gameOver
 
         gameOver.value = snap.gameOver
         if (snap.gameOver && snap.winner != null && winnerText.value.isEmpty()) {
@@ -532,9 +545,12 @@ class LudoGameState(
 
     // ---- UI se call hota hai jab self diamonds se ek extra dice-roll khareedna
     // chahe (sirf current-turn player hi bhej sakta hai, cost server khud nikalta hai) ----
+    private var lastLocalRollSoundAt = 0L
+
     fun buyExtraRoll() {
         if (gameOver.value || currentColor != myColor) return
         // Turant (server ke jawab ka intezar kiye bagair) — tap karte hi awaz.
+        lastLocalRollSoundAt = android.os.SystemClock.elapsedRealtime()
         SoundManager.playExtraDice()
         rerollShownAt.value = 0L
         BackendClient.buyExtraRoll()
@@ -543,11 +559,12 @@ class LudoGameState(
     // ---- UI se call hone wale actions — sab kuch seedha bekend ko bhej dete hain ----
 
     fun rollDice() {
-        if (gameOver.value || movable.isNotEmpty() || currentColor != myColor || rollRequested.value) return
+        if (gameOver.value || movable.isNotEmpty() || currentColor != myColor || rollRequested.value || holdPass.value) return
         rollRequested.value = true
         // Turant (server ke jawab ka intezar kiye bagair) — tap karte hi awaz,
         // pehle yeh "dice" event ke server se wapis aane tak ruk jati thi jo
         // der se/lagged mehsoos hoti thi.
+        lastLocalRollSoundAt = android.os.SystemClock.elapsedRealtime()
         SoundManager.playDiceRoll()
         BackendClient.roll()
     }

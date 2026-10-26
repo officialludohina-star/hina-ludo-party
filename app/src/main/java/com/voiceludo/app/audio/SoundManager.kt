@@ -13,9 +13,24 @@ import com.voiceludo.app.R
 // sakti hain). Lobby ka background music alag se ek looping MediaPlayer se
 // (SoundPool lambi/looping cheezon ke liye theek nahi).
 object SoundManager {
-    private var soundPool: SoundPool? = null
-    private val soundIds = mutableMapOf<Int, Int>()
+    // Do pool: gamePool (alag "game" stream) aur callPool (voice-call wali stream). Voice call chalu
+    // ho (VoiceEngine MODE_IN_COMMUNICATION) to game ki awazein bhi usi call stream par chalti hain,
+    // taake call ki awaz ke sath ek hi volume/route mein mix hon aur game ki awaz akeli upar se na chade.
+    private var gamePool: SoundPool? = null
+    private var callPool: SoundPool? = null
+    private val gameIds = mutableMapOf<Int, Int>()
+    private val callIds = mutableMapOf<Int, Int>()
+    private val gameLoaded = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+    private val callLoaded = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
     private var lobbyPlayer: MediaPlayer? = null
+
+    // Voice call chal rahi ho to true (VoiceEngine set karta hai).
+    @Volatile var callActive = false
+        private set
+    // Call ke sath game ki SFX / lobby music ka volume (0..1) — call mein awaz dabi rahe, bolne walon ki
+    // awaz saaf sunai de. Zyada/kam karna ho to yahan badlo.
+    private const val CALL_SFX_GAIN = 0.55f
+    private const val CALL_MUSIC_GAIN = 0.25f
 
     // User setting se control hota hai (agar app mein "mute sounds" jaisa
     // koi toggle ho) — abhi default false (sound ON) rakha hai.
@@ -33,22 +48,46 @@ object SoundManager {
     // onCreate mein). Dobara call karne se kuch nahi hota (soundPool != null
     // guard).
     fun init(context: Context) {
-        if (soundPool != null) return
+        if (gamePool != null) return
+        val appCtx = context.applicationContext
+        gamePool = buildPool(appCtx, AudioAttributes.USAGE_GAME, gameIds, gameLoaded)
+        callPool = buildPool(appCtx, AudioAttributes.USAGE_VOICE_COMMUNICATION, callIds, callLoaded)
+    }
+
+    private fun buildPool(
+        ctx: Context, usage: Int,
+        ids: MutableMap<Int, Int>, loaded: MutableSet<Int>
+    ): SoundPool {
         val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_GAME)
+            .setUsage(usage)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        val pool = SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attrs).build()
-        soundPool = pool
-        val appCtx = context.applicationContext
-        allSfx.forEach { resId -> soundIds[resId] = pool.load(appCtx, resId, 1) }
+        val pool = SoundPool.Builder().setMaxStreams(10).setAudioAttributes(attrs).build()
+        // Sample load hone se pehle play() chup chap 0 deta hai (awaz nahi aati) — isliye load-complete
+        // track karte hain.
+        pool.setOnLoadCompleteListener { _, sampleId, status -> if (status == 0) loaded.add(sampleId) }
+        allSfx.forEach { resId -> ids[resId] = pool.load(ctx, resId, 1) }
+        return pool
     }
+
+    // VoiceEngine call shuru/khatam hone par bulata hai.
+    fun setCallActive(active: Boolean) {
+        callActive = active
+        // Chalta hua lobby music ka volume foran call ke hisaab se.
+        lobbyPlayer?.let { runCatching { val v = lobbyVolume(); it.setVolume(v, v) } }
+    }
+
+    private fun lobbyVolume() = if (callActive) CALL_MUSIC_GAIN else 0.5f
 
     private fun play(resId: Int) {
         if (muted) return
-        val pool = soundPool ?: return
-        val id = soundIds[resId] ?: return
-        pool.play(id, 1f, 1f, 1, 0, 1f)
+        val inCall = callActive
+        val pool = (if (inCall) callPool else gamePool) ?: return
+        val id = (if (inCall) callIds else gameIds)[resId] ?: return
+        val ready = if (inCall) callLoaded.contains(id) else gameLoaded.contains(id)
+        if (!ready) return
+        val g = if (inCall) CALL_SFX_GAIN else 1f
+        pool.play(id, g, g, 1, 0, 1f)
     }
 
     fun playKill() = play(R.raw.sfx_kill)
@@ -74,9 +113,17 @@ object SoundManager {
     fun startLobbyMusic(context: Context) {
         stopLobbyMusic()
         if (muted) return
-        lobbyPlayer = MediaPlayer.create(context.applicationContext, R.raw.bg_lobby)?.apply {
+        val attrs = AudioAttributes.Builder()
+            .setUsage(if (callActive) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+        lobbyPlayer = MediaPlayer.create(
+            context.applicationContext, R.raw.bg_lobby, attrs,
+            android.media.AudioManager.AUDIO_SESSION_ID_GENERATE
+        )?.apply {
             isLooping = true
-            setVolume(0.5f, 0.5f)
+            val v = lobbyVolume()
+            setVolume(v, v)
             start()
         }
     }
@@ -106,9 +153,10 @@ object SoundManager {
 
     // App band hote waqt (MainActivity onDestroy) call karna — resources free.
     fun release() {
-        soundPool?.release()
-        soundPool = null
-        soundIds.clear()
+        gamePool?.release(); gamePool = null
+        callPool?.release(); callPool = null
+        gameIds.clear(); callIds.clear()
+        gameLoaded.clear(); callLoaded.clear()
         stopLobbyMusic()
     }
 }

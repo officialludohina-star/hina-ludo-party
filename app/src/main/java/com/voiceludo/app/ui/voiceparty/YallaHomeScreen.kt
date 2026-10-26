@@ -120,7 +120,10 @@ fun YallaHomeScreen(navController: NavController) {
             }
             val p = ProfileStore.get(context)
             val avatarForBackend = p.avatarUri.takeIf { it.startsWith("http") } ?: BackendClient.myAvatar
-            BackendClient.updateProfile(p.name, avatarForBackend)
+            BackendClient.updateProfile(
+                p.name, avatarForBackend,
+                bio = p.bio, gender = p.gender, flagName = p.flagName, flagIcon = p.flagIcon
+            )
         }
     }
 
@@ -328,7 +331,7 @@ private fun TopBar(
         Box(modifier = Modifier.homeLayout("coinPill").clickable { SoundManager.playClick(); onCoinClick() }) {
             Pill(
                 iconUrl = cfgImg("coinPill", "file:///android_asset/img/coin-icon.webp"),
-                value = formatAmount(coins),
+                value = BackendClient.coinsText.ifBlank { formatAmount(coins) },
                 valueColor = Color(0xFFffd700),
                 addBg = Color.Transparent,
                 addContent = {
@@ -346,7 +349,7 @@ private fun TopBar(
         Box(modifier = Modifier.homeLayout("gemPill").clickable { SoundManager.playClick(); onGemClick() }) {
             Pill(
                 iconUrl = cfgImg("gemPill", "file:///android_asset/img/diamond.png"),
-                value = formatAmount(diamonds),
+                value = BackendClient.diamondsText.ifBlank { formatAmount(diamonds) },
                 valueColor = Color(0xFF00e5ff),
                 addBg = Color.Transparent,
                 addContent = {
@@ -547,6 +550,5 @@ private fun NavItem(iconUrl: String, label: String, active: Boolean = false, lay
     }
 }
 
-// Coins / diamonds ko hazaron ke comma ke sath dikhata hai (jaise 10000 -> "10,000").
-private fun formatAmount(n: Long): String =
-    java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(n)
+// Coins / diamonds: 10000+ par short form (10k, 10.2k, 1M).
+private fun formatAmount(n: Long): String = com.voiceludo.app.ui.ludo.formatCoins(n)

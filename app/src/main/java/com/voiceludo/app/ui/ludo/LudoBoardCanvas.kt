@@ -1,9 +1,12 @@
 package com.voiceludo.app.ui.ludo
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import com.voiceludo.app.ui.common.keepInsideRoot
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
@@ -194,7 +197,9 @@ private fun BoxTokenWithGlow(
     fxLandTick: Int = 0,
     fxKilled: Boolean = false,
     // Stack mein kai movable token hon to sirf sab se upar wala glow kare
-    showGlow: Boolean = true
+    showGlow: Boolean = true,
+    // Is color ka koi token ghar (yard) se bahar nikla hua hai? Nahi to white light nahi chalti.
+    hasTokenOut: Boolean = true
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "tokenGlow")
     val glowScale by infiniteTransition.animateFloat(
@@ -227,7 +232,14 @@ private fun BoxTokenWithGlow(
         animationSpec = infiniteRepeatable(tween(350), RepeatMode.Reverse),
         label = "tokenBounce"
     )
-    val bounceDy = if (isMovable) -(tokenSizeDp * (GameTuning.tokenBouncePct / 100f)) * bounceT else 0.dp
+    // Tap par isMovable achanak false hota hai — bounce ek dum 0 hone se token ka PEHLA step jhatke se
+    // hota tha. Ab bounce thori der mein halka halka (fade) khatam hota hai, to pehla step bhi smooth.
+    val bounceMix by animateFloatAsState(
+        targetValue = if (isMovable) 1f else 0f,
+        animationSpec = tween(140, easing = LinearEasing),
+        label = "bounceMix"
+    )
+    val bounceDy = -(tokenSizeDp * (GameTuning.tokenBouncePct / 100f)) * bounceT * bounceMix
 
     // Flame/fire trail — sirf rocket-flight ke dauran, token ke peeche 3
     // dhundhle, ghatte size ke orange-red "shoalay" jo pulse karte hain,
@@ -254,6 +266,13 @@ private fun BoxTokenWithGlow(
 
     // Panel (Game tab) ka "Token ka size %" — token apne center se chhota-bada hota hai
     val tokenScale = GameTuning.tokenScalePct / 100f
+    // Token jab chal raha ho to thora bada ho jata hai (panel: t_move_scale), jitne number hon utna chalta
+    // hai aur ruk jane par wapis apne size mein aa jata hai.
+    val moveScale by animateFloatAsState(
+        targetValue = if (fxMoving) GameTuning.moveScalePct / 100f else 1f,
+        animationSpec = tween(160, easing = FastOutSlowInEasing),
+        label = "moveScale"
+    )
 
     // ---- Token animation FX (panel Game tab > "Token animation"): "none" par kuch nahi badalta ----
     val fxColor = GameTuning.fxColor
@@ -297,8 +316,8 @@ private fun BoxTokenWithGlow(
                 y = animY + bounceDy + fxLandDy - (tokenSizeDp * 0.45f)
             )
             .graphicsLayer {
-                scaleX = popScale * tokenScale * fxPulse * fxLandScale * fxKillScale
-                scaleY = popScale * tokenScale * fxPulse * fxLandScale * fxKillScale
+                scaleX = popScale * tokenScale * moveScale * fxPulse * fxLandScale * fxKillScale
+                scaleY = popScale * tokenScale * moveScale * fxPulse * fxLandScale * fxKillScale
                 alpha = popAlpha * fxKillAlpha
                 rotationZ = fxKillRot
             },
@@ -366,7 +385,8 @@ private fun BoxTokenWithGlow(
         // Naya: jis ki bari ho uske token se white light (panel se size/speed/jagah). Chalne layak token par
         // (stack mein sirf sab se upar wale par), baaki tokens par bhi jab unki bari ho.
         // White light sirf dice roll hone ke BAAD, un tokens par jo chal sakte hain (roll se pehle koi ring nahi)
-        if (isMovable && showGlow) {
+        // Sirf tab jab is color ka koi token bahar nikla ho (sab yard mein hon to koi ring nahi)
+        if (isMovable && showGlow && hasTokenOut) {
             TurnLightRings(tokenSizeDp)
         }
         if (isRocketFlying) {
@@ -851,6 +871,7 @@ fun LudoBoardCanvas(
                         animY = animY + hopDy,
                         isMovable = isMovable,
                         showGlow = total <= 1 || topMovableOfCell[t.cellKey] == "${t.color}_${t.idx}",
+                        hasTokenOut = state.tokens.getValue(t.color).any { it in 0..55 },
                         isCurrentTurn = isCurrentTurn,
                         isRocketFlying = isRocketFlying,
                         rocketAngle = rocketAngle,
@@ -910,6 +931,7 @@ fun LudoBoardCanvas(
                         animX = animX,
                         animY = animY,
                         isMovable = isMovable,
+                        hasTokenOut = state.tokens.getValue(color).any { it in 0..55 },
                         isCurrentTurn = isCurrentTurnYard,
                         tokenColor = color,
                         imageUrl = TOKEN_IMG[color],
@@ -937,6 +959,9 @@ fun LudoBoardCanvas(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .offset(y = (-40).dp)
+                            // Token screen ke kinare par ho to number-popup (jaise 6 aur 5) kat kar chhup jata tha —
+                            // ab hamesha screen ke andar kheench leta hai
+                            .keepInsideRoot(8.dp)
                             .background(Color(0xF20A1423), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                             .border(1.5.dp, Color(0xFFFFCC33), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                             .padding(5.dp),

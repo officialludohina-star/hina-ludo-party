@@ -140,7 +140,11 @@ fun ProfileEditScreen(navController: NavController) {
         // sirf naam edit kiya ho) — is se pehle se saved DP database se mit
         // jati thi (logout/on-off ke baad "DP/naam gayab" wala bug yahi tha).
         val avatarForBackend = currentProfile.avatarUri.takeIf { it.startsWith("http") } ?: BackendClient.myAvatar
-        BackendClient.updateProfile(currentProfile.name, avatarForBackend)
+        BackendClient.updateProfile(
+            currentProfile.name, avatarForBackend,
+            bio = currentProfile.bio, gender = currentProfile.gender,
+            flagName = currentProfile.flagName, flagIcon = currentProfile.flagIcon
+        )
     }
 
     // Device ki photo picker (Android system picker — koi runtime permission nahi
@@ -473,6 +477,7 @@ fun ProfileEditScreen(navController: NavController) {
             onConfirm = { t ->
                 ProfileStore.saveBio(context, t)
                 profile = ProfileStore.get(context)
+                pushProfileToBackend(profile)
                 showBioDialog = false
             }
         )
@@ -493,6 +498,7 @@ fun ProfileEditScreen(navController: NavController) {
                                     SoundManager.playClick()
                                     ProfileStore.saveGender(context, value)
                                     profile = ProfileStore.get(context)
+                                    pushProfileToBackend(profile)
                                     showGenderDialog = false
                                 }
                                 .padding(vertical = 12.dp),
@@ -502,6 +508,7 @@ fun ProfileEditScreen(navController: NavController) {
                                 SoundManager.playClick()
                                 ProfileStore.saveGender(context, value)
                                 profile = ProfileStore.get(context)
+                                pushProfileToBackend(profile)
                                 showGenderDialog = false
                             })
                             Spacer(Modifier.width(6.dp))
@@ -525,6 +532,7 @@ fun ProfileEditScreen(navController: NavController) {
             onSelect = { icon, name ->
                 ProfileStore.saveFlag(context, name, icon)
                 profile = ProfileStore.get(context)
+                pushProfileToBackend(profile)
                 showFlagDialog = false
             }
         )

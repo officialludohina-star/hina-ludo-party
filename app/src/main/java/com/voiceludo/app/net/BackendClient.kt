@@ -37,6 +37,22 @@ internal val HTTP_BASE = WS_URL.removeSuffix("/ws").replaceFirst("wss://", "http
 // base64 nahi — README ke mutabiq).
 data class Profile(val name: String, val avatar: String)
 
+// Game mein kisi player ki DP par tap karne par server se aane wala card (profile + win/lose stats).
+// loaded=false = abhi server se aaya nahi (card khulte hi naam/DP local se dikhate hain, baaki "-").
+data class PlayerCardData(
+    val name: String = "",
+    val avatar: String = "",
+    val bio: String = "",
+    val gender: String = "male",   // male | female
+    val flagIcon: String = "",
+    val gameId: Long = 0,
+    val wins: Long = 0,
+    val losses: Long = 0,
+    val games: Long = 0,
+    val winRate: Int = 0,
+    val loaded: Boolean = true
+)
+
 data class GameEvent(
     val type: String,
     val color: String? = null,
@@ -83,7 +99,10 @@ data class GameSnapshot(
     // Har color ke liye agli extra-roll ki diamond-cost (2,4,8,10,16,24, phir har
     // baar double) — 0 ka matlab hai us player ke liye is game mein 1000-diamond
     // cap tak pahunch kar lock ho chuka.
-    val extraRollNextCost: Map<String, Long>
+    val extraRollNextCost: Map<String, Long>,
+    // Koi token chal nahi sakta aur server diamond-reroll ki window (3 sec) ke liye turn rok kar rakhta hai —
+    // is dauran dice dobara tap nahi hota, window poori hote hi turn agay chali jati hai.
+    val heldPass: Boolean = false
 )
 
 sealed class ServerMessage {
@@ -112,7 +131,9 @@ sealed class ServerMessage {
         val state: GameSnapshot,
         // color -> {name, avatar} har player ka, is se opponent ki profile
         // (naam + DP) game screen par dikhai ja sakti hai.
-        val profiles: Map<String, Profile>
+        val profiles: Map<String, Profile>,
+        val betText: String = "",
+        val poolText: String = ""
     ) : ServerMessage()
     data class Events(val events: List<GameEvent>, val state: GameSnapshot) : ServerMessage()
     // Net drop ke baad wapis connect hone par (BackendClient khud "resume" bhej
@@ -121,7 +142,9 @@ sealed class ServerMessage {
     data class Resumed(
         val roomId: String, val color: String, val players: List<String>, val mode: String,
         val bet: Int, val coins: Long, val diamonds: Long, val state: GameSnapshot,
-        val profiles: Map<String, Profile>
+        val profiles: Map<String, Profile>,
+        val betText: String = "",
+        val poolText: String = ""
     ) : ServerMessage()
     // Opponent ka connection toot gaya — bekend seconds batata hai (reconnect
     // grace window) jitni der tak wo wapis aa sakta hai bina haarne ke.
@@ -132,6 +155,8 @@ sealed class ServerMessage {
     // Kisi opponent ne mid-game apna naam/avatar badla (updateProfile bheja) —
     // isay real-time update karne ke liye.
     data class OpponentProfile(val color: String, val name: String, val avatar: String) : ServerMessage()
+    // DP par tap ka jawab: us player ka card (bio, gender, wins/losses, win rate).
+    data class PlayerCardMsg(val color: String, val card: PlayerCardData) : ServerMessage()
     // In-game chat — doosre player ne message likha, foran screen par dikhane ke liye.
     data class Chat(val color: String, val name: String, val text: String) : ServerMessage()
     // Kisi player ne apna mic on/off kiya — us ki profile par icon badalne ke liye.
@@ -179,6 +204,9 @@ object BackendClient {
     var authToken: String? = null; private set
     var coins: Long = 0; private set
     var diamonds: Long = 0; private set
+    // Backend ka banaya hua short text (10.2k, 1M) — khali ho to app khud format karti hai.
+    var coinsText: String = ""; private set
+    var diamondsText: String = ""; private set
     // Server-truth apna naam/avatar (auth response se, aur updateProfile bheje
     // jaane ke baad hum khud optimistically yahan update kar dete hain).
     var myName: String = ""; private set
@@ -518,10 +546,25 @@ object BackendClient {
     // hosted URL ke sath bhejna hai, kabhi bhi local file path/base64 nahi.
     // Optimistically apni local copy (myName/myAvatar) bhi turant update kar
     // dete hain, taake apni hi screen par turant naya naam/photo dikhe.
-    fun updateProfile(name: String, avatar: String) {
+    // bio / gender / flag optional hain (player card mein dusre players ko yehi dikhta hai) —
+    // null ya khali = server par badla nahi jata.
+    fun updateProfile(
+        name: String, avatar: String,
+        bio: String? = null, gender: String? = null,
+        flagName: String? = null, flagIcon: String? = null
+    ) {
         myName = name
         myAvatar = avatar
-        send(JSONObject().put("type", "updateProfile").put("name", name).put("avatar", avatar))
+        val m = JSONObject().put("type", "updateProfile").put("name", name).put("avatar", avatar)
+        if (bio != null) m.put("bio", bio)
+        if (!gender.isNullOrBlank()) m.put("gender", gender)
+        if (!flagName.isNullOrBlank()) m.put("flag_name", flagName).put("flag_icon", flagIcon ?: "")
+        send(m)
+    }
+
+    // Game ke andar kisi player (color = "red"/"green"/...) ki DP par tap — uska card maango.
+    fun getProfile(color: String) {
+        send(JSONObject().put("type", "getProfile").put("color", color))
     }
 
     // Profile photo upload — README ke mutabiq POST /avatar?token=<auth_token>,
@@ -599,7 +642,8 @@ object BackendClient {
             magicOn = obj.optBoolean("magicOn"),
             magicDiceCells = jsonArrayToIntList(obj.optJSONArray("magicDiceCells")),
             magicRocketCells = jsonArrayToIntList(obj.optJSONArray("magicRocketCells")),
-            extraRollNextCost = extraCost
+            extraRollNextCost = extraCost,
+            heldPass = obj.optBoolean("heldPass", false)
         )
     }
 
@@ -653,6 +697,8 @@ object BackendClient {
                     authToken = obj.optString("auth_token")
                     coins = obj.optLong("coins")
                     diamonds = obj.optLong("diamonds")
+                    coinsText = obj.optString("coinsText")
+                    diamondsText = obj.optString("diamondsText")
                     myName = obj.optString("name")
                     myAvatar = obj.optString("avatar")
                     authed = true
@@ -672,7 +718,7 @@ object BackendClient {
                 }
                 "waiting" -> ServerMessage.Waiting(obj.optString("message"))
                 "matched" -> {
-                    if (obj.has("coins")) coins = obj.optLong("coins")
+                    if (obj.has("coins")) { coins = obj.optLong("coins"); coinsText = obj.optString("coinsText") }
                     val snap = parseSnapshot(obj.optJSONObject("state")) ?: return null
                     inGame = true
                     val m = ServerMessage.Matched(
@@ -683,15 +729,17 @@ object BackendClient {
                         bet = obj.optInt("bet"),
                         coins = coins,
                         state = snap,
-                        profiles = parseProfiles(obj.optJSONObject("profiles"))
+                        profiles = parseProfiles(obj.optJSONObject("profiles")),
+                        betText = obj.optString("betText"),
+                        poolText = obj.optString("poolText")
                     )
                     lastMatch = m
                     currentMatch = m
                     m
                 }
                 "resumed" -> {
-                    if (obj.has("coins")) coins = obj.optLong("coins")
-                    if (obj.has("diamonds")) diamonds = obj.optLong("diamonds")
+                    if (obj.has("coins")) { coins = obj.optLong("coins"); coinsText = obj.optString("coinsText") }
+                    if (obj.has("diamonds")) { diamonds = obj.optLong("diamonds"); diamondsText = obj.optString("diamondsText") }
                     val snap = parseSnapshot(obj.optJSONObject("state")) ?: return null
                     inGame = true
                     authed = true
@@ -705,9 +753,11 @@ object BackendClient {
                         coins = coins,
                         diamonds = diamonds,
                         state = snap,
-                        profiles = parseProfiles(obj.optJSONObject("profiles"))
+                        profiles = parseProfiles(obj.optJSONObject("profiles")),
+                        betText = obj.optString("betText"),
+                        poolText = obj.optString("poolText")
                     )
-                    currentMatch = ServerMessage.Matched(rsm.roomId, rsm.color, rsm.players, rsm.mode, rsm.bet, rsm.coins, rsm.state, rsm.profiles)
+                    currentMatch = ServerMessage.Matched(rsm.roomId, rsm.color, rsm.players, rsm.mode, rsm.bet, rsm.coins, rsm.state, rsm.profiles, rsm.betText, rsm.poolText)
                     rsm
                 }
                 "opponentDisconnected" -> ServerMessage.OpponentDisconnected(obj.optString("color"), obj.optInt("seconds", 60))
@@ -717,8 +767,8 @@ object BackendClient {
                     ServerMessage.Events(events = parseEvents(obj.optJSONArray("events")), state = snap)
                 }
                 "wallet" -> {
-                    if (obj.has("coins")) coins = obj.optLong("coins")
-                    if (obj.has("diamonds")) diamonds = obj.optLong("diamonds")
+                    if (obj.has("coins")) { coins = obj.optLong("coins"); coinsText = obj.optString("coinsText") }
+                    if (obj.has("diamonds")) { diamonds = obj.optLong("diamonds"); diamondsText = obj.optString("diamondsText") }
                     val color = obj.optString("color")
                     val message = obj.optString("message")
                     ServerMessage.Wallet(
@@ -734,6 +784,24 @@ object BackendClient {
                     name = obj.optString("name"),
                     avatar = obj.optString("avatar")
                 )
+                "playerCard" -> {
+                    val c = obj.optJSONObject("card")
+                    if (c == null) null else ServerMessage.PlayerCardMsg(
+                        color = obj.optString("color"),
+                        card = PlayerCardData(
+                            name = c.optString("name"),
+                            avatar = c.optString("avatar"),
+                            bio = c.optString("bio"),
+                            gender = c.optString("gender", "male"),
+                            flagIcon = c.optString("flagIcon"),
+                            gameId = c.optLong("gameId"),
+                            wins = c.optLong("wins"),
+                            losses = c.optLong("losses"),
+                            games = c.optLong("games"),
+                            winRate = c.optInt("winRate")
+                        )
+                    )
+                }
                 "chat" -> ServerMessage.Chat(
                     color = obj.optString("color"),
                     name = obj.optString("name"),
