@@ -32,6 +32,7 @@ import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import com.voiceludo.app.R
 import com.voiceludo.app.net.AppConfigStore
+import com.voiceludo.app.net.HTTP_BASE
 import com.voiceludo.app.net.PlayerCardData
 import com.voiceludo.app.net.ScreenElCfg
 import com.voiceludo.app.ui.common.RemoteArt
@@ -40,7 +41,7 @@ import com.voiceludo.app.ui.common.parseConfigColor
 
 // ============================================================================
 // Player card — game ke andar kisi player ki DP par tap karne se khulta hai.
-// Card ki tasveer APK ke andar bani hui hai (res/drawable-nodpi/player_card_bg.webp); admin panel
+// Card ki tasveer server se aati hai (/admin/img/player_card_bg.webp, APK mein nahi); admin panel
 // (Screens > Player card) se alag tasveer lag sakti hai, aur har item (DP, naam, bio, wins, win rate ...)
 // ki jagah/size/rang/text badal sakte hain. Layout admin preview jaisa hi hai: 360x800 ka virtual
 // frame jo screen ki chaudai ke hisab se scale hota hai (X/Y frame ke percent, W/H dp).
@@ -64,18 +65,24 @@ private fun pcText(id: String, text: String, x: Int, y: Int, w: Int, h: Int, fs:
     rotation = 0, opacity = 100, animation = "none", action = "", visible = true, layer = ""
 )
 
-private fun pcImage(id: String, src: String, x: Int, y: Int, w: Int, h: Int) = ScreenElCfg(
+private fun pcImage(id: String, src: String, x: Int, y: Int, w: Int, h: Int, action: String = "") = ScreenElCfg(
     id = id, type = "image", src = src, text = "", color = "", fontSize = 12, x = x, y = y, w = w, h = h,
-    rotation = 0, opacity = 100, animation = "none", action = "", visible = true, layer = ""
+    rotation = 0, opacity = 100, animation = "none", action = action, visible = true, layer = ""
 )
+
+// Server se aati hui (APK mein nahi) close (X) button ki tasveer.
+private val CLOSE_ICON_URL get() = "$HTTP_BASE/admin/img/close.webp"
+// Card ki default tasveer bhi server se aati hai (panel se alag tasveer lagao to wo chalti hai).
+private val CARD_BG_URL get() = "$HTTP_BASE/admin/img/player_card_bg.webp"
 
 // Backend (appconfig.go defaultPlayerCard) jaisa hi — agar server se "playerCard" screen na aaye to yeh chalta hai.
 private fun defaultPlayerCardElements(): List<ScreenElCfg> {
     val dark = "#0B6B52"
     val mid = "#2F7F6A"
     return listOf(
-        pcImage("pc_avatar", "{avatar}", 50, 26, 64, 64),
-        pcImage("pc_gender", "{genderIcon}", 13, 32, 22, 22),
+        pcImage("pc_avatar", "{avatar}", 14, 32, 40, 40),
+        pcImage("pc_gender", "{genderIcon}", 18, 34, 16, 16),
+        pcText("pc_bio", "{bio}", 54, 27, 250, 34, 11, mid),
         pcText("pc_name", "{name}", 50, 31, 210, 20, 15, dark),
         pcText("pc_id", "ID: {id}", 50, 33, 160, 20, 10, mid),
         pcText("pc_flag", "{flag}", 88, 32, 30, 24, 18, dark),
@@ -92,7 +99,8 @@ private fun defaultPlayerCardElements(): List<ScreenElCfg> {
         pcText("pc_lost_v", "{lose}", 77, 63, 80, 34, 24, dark),
         pcText("pc_played_l", "Played", 23, 66, 80, 22, 12, mid),
         pcText("pc_won_l", "Won", 50, 66, 80, 22, 12, mid),
-        pcText("pc_lost_l", "Lost", 77, 66, 80, 22, 12, mid)
+        pcText("pc_lost_l", "Lost", 77, 66, 80, 22, 12, mid),
+        pcImage("pc_close", CLOSE_ICON_URL, 91, 22, 38, 35, action = "back")
     )
 }
 
@@ -104,6 +112,19 @@ private fun withIdElement(list: List<ScreenElCfg>): List<ScreenElCfg> {
     val x = n?.x ?: 50
     val y = ((n?.y ?: 31) + 3).coerceAtMost(98)
     return list + pcText("pc_id", "ID: {id}", x, y, 160, 20, 10, "#2F7F6A")
+}
+
+// DP, male/female icon, bio aur close button hamesha hon — purani saved layout mein na hon to default jagah par jod do
+// (chhupana ho to panel mein visible band karo). Server bhi yahi karta hai; yeh puraane server ke liye bachav hai.
+private fun withEssentials(list: List<ScreenElCfg>): List<ScreenElCfg> {
+    val d = defaultPlayerCardElements()
+    val add = ArrayList<ScreenElCfg>()
+    fun need(has: Boolean, id: String) { if (!has) d.firstOrNull { it.id == id }?.let { add.add(it) } }
+    need(list.any { it.src == "{avatar}" }, "pc_avatar")
+    need(list.any { it.src == "{genderIcon}" }, "pc_gender")
+    need(list.any { it.text.contains("{bio}") }, "pc_bio")
+    need(list.any { it.action == "back" }, "pc_close")
+    return if (add.isEmpty()) list else list + add
 }
 
 private fun fillTokens(t: String, c: PlayerCardData): String {
@@ -125,7 +146,7 @@ private fun fillTokens(t: String, c: PlayerCardData): String {
 @Composable
 fun PlayerCardDialog(card: PlayerCardData, onDismiss: () -> Unit) {
     val cfg = AppConfigStore.screen("playerCard")
-    val elements = remember(cfg) { withIdElement(cfg?.elements ?: defaultPlayerCardElements()) }
+    val elements = remember(cfg) { withEssentials(withIdElement(cfg?.elements ?: defaultPlayerCardElements())) }
     val bgUrl = cfg?.bgImage.orEmpty()
 
     Dialog(
@@ -152,16 +173,8 @@ fun PlayerCardDialog(card: PlayerCardData, onDismiss: () -> Unit) {
                         .size(CARD_W.dp, CARD_H.dp)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                 ) {
-                    if (bgUrl.isNotBlank()) {
-                        RemoteArt(bgUrl, Modifier.fillMaxSize(), ContentScale.FillBounds)
-                    } else {
-                        Image(
-                            painter = painterResource(R.drawable.player_card_bg),
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.FillBounds
-                        )
-                    }
+                    // Card ki tasveer server se (APK mein bundle nahi) — panel mein alag lagao to wahi, warna server ki default.
+                    RemoteArt(bgUrl.ifBlank { CARD_BG_URL }, Modifier.fillMaxSize(), ContentScale.FillBounds)
                 }
                 elements.filter { it.visible }.forEach { e -> CardItem(e, card, onDismiss) }
             }

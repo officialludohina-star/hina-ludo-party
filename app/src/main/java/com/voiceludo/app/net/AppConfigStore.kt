@@ -197,11 +197,13 @@ object AppConfigStore {
     }
 
     private val ASSET_PATH = Regex("^/a/[a-f0-9]{16}\\.svga?$")
+    // Server ki apni images (/admin/img/close.webp, player_card_bg.webp ...) — APK mein nahi, server se aati hain.
+    private val SERVER_IMG = Regex("^/admin/img/[a-z0-9_.-]+\\.(webp|png|jpg)$")
 
     // Image link: apni SVG ("/a/<id>.svg") to poora https link bana do, baaki sirf
     // saaf-suthre https links. Kuch bhi aur (quotes, spaces, http://) khali ho jata hai.
     private fun assetUrl(s: String): String = when {
-        ASSET_PATH.matches(s) -> "$HTTP_BASE$s"
+        ASSET_PATH.matches(s) || SERVER_IMG.matches(s) -> "$HTTP_BASE$s"
         s.startsWith("https://") && s.none { it == '\'' || it == '"' || it == '<' || it == '>' || it.isWhitespace() } -> s
         else -> ""
     }
@@ -280,7 +282,11 @@ object AppConfigStore {
                             ScreenElCfg(
                                 id = e.optString("id"),
                                 type = e.optString("type", "image"),
-                                src = assetUrl(e.optString("src", "")),
+                                // Player card ke {avatar} / {genderIcon} tokens ko assetUrl khali na kar de —
+                                // pehle yahi wajah thi ke card mein DP aur male/female icon nazar nahi aate the.
+                                src = e.optString("src", "").let { raw ->
+                                    if (id == "playerCard" && (raw == "{avatar}" || raw == "{genderIcon}")) raw else assetUrl(raw)
+                                },
                                 text = e.optString("text", ""),
                                 color = e.optString("color", ""),
                                 fontSize = e.optInt("fontSize", 18),
