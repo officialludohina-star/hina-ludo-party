@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -577,6 +580,20 @@ fun PartyRoomScreen(navController: NavController) {
 
     val mySeat = st?.mySeat ?: -1
 
+    // Keyboard khule to poori screen upar/neeche na khisake: window ko resize/pan na karo,
+    // sirf neeche ki "Say something" bar keyboard ke upar aaye (ime inset se). Room se bahar aate hi purani setting wapis.
+    // Status/navigation bar hamesha hidden (immersive) hain, un ke aane-jaane se layout na hile isliye sirf cutout + keyboard use hota hai.
+    val roomInsets = WindowInsets.displayCutout.union(WindowInsets.ime)
+    val roomActivity = LocalContext.current as? android.app.Activity
+    DisposableEffect(Unit) {
+        val win = roomActivity?.window
+        val oldMode = win?.attributes?.softInputMode
+        if (win != null && android.os.Build.VERSION.SDK_INT >= 30) {
+            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        }
+        onDispose { if (win != null && oldMode != null) win.setSoftInputMode(oldMode) }
+    }
+
     // Mic permission (seat par baithne se pehle)
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         VoiceEngine.onPermissionResult(appCtx, granted)
@@ -623,7 +640,7 @@ fun PartyRoomScreen(navController: NavController) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(RoomTop, RoomMid, RoomBottom)))) {
         NightSky()
 
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(roomInsets)) {
             // ---- Top: room name + user ID, ... , power ----
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
@@ -676,7 +693,12 @@ fun PartyRoomScreen(navController: NavController) {
                     Text("0 >", color = Color(0xFF3FD3FF), fontSize = 15.sp, fontWeight = FontWeight.Black)
                 }
                 Spacer(Modifier.weight(1f))
-                BlankAvatar(44.dp)
+                AvatarImage(
+                    BackendClient.myAvatar
+                        .ifBlank { ProfileStore.get(context).avatarUri.takeIf { it.startsWith("http") } ?: "" }
+                        .ifBlank { st?.seats?.getOrNull(mySeat)?.avatar ?: "" },
+                    44.dp
+                )
                 Spacer(Modifier.width(10.dp))
                 Box(
                     Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)),
@@ -807,12 +829,11 @@ fun PartyRoomScreen(navController: NavController) {
 
         // ---- Right side floating shortcuts (Official style) ----
         Column(
-            Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(end = 8.dp, top = 110.dp).width(62.dp),
+            Modifier.align(Alignment.BottomEnd).windowInsetsPadding(roomInsets)
+                .padding(end = 8.dp, bottom = 74.dp).width(62.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SideShortcut("\uD83C\uDFB2", "Voice Ludo") { toast(context, "Ludo coming soon") }
             SideShortcut("\uD83D\uDCAC", "Messages") { toast(context, "Messages coming soon") }
             SideShortcut("\uD83D\uDCBF", "Music") { toast(context, "Music coming soon") }
         }
