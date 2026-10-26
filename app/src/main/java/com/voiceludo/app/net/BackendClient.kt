@@ -173,11 +173,11 @@ sealed class ServerMessage {
     data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long)
     data class PartyState(
         val roomId: String, val name: String, val ownerGameId: Long, val members: Int,
-        val mySeat: Int, val seats: List<PartySeatInfo>
+        val mySeat: Int, val seats: List<PartySeatInfo>, val ownerAvatar: String = ""
     ) : ServerMessage()
     data class PartyChatMsg(val name: String, val gameId: Long, val text: String) : ServerMessage()
-    data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long)
-    data class PartyRooms(val rooms: List<PartyRoomItem>) : ServerMessage()
+    data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "")
+    data class PartyRooms(val rooms: List<PartyRoomItem>, val myRoomId: String = "", val myRoom: PartyRoomItem? = null) : ServerMessage()
     object PartyClosed : ServerMessage()
     object ConnectionOpened : ServerMessage()
     data class ConnectionClosed(val reason: String) : ServerMessage()
@@ -864,7 +864,7 @@ object BackendClient {
                     ServerMessage.PartyState(
                         roomId = obj.optString("room_id"), name = obj.optString("name"),
                         ownerGameId = obj.optLong("owner_game_id"), members = obj.optInt("members", 1),
-                        mySeat = mySeat, seats = seats
+                        mySeat = mySeat, seats = seats, ownerAvatar = obj.optString("owner_avatar")
                     )
                 }
                 "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"))
@@ -872,7 +872,9 @@ object BackendClient {
                     val arr = obj.optJSONArray("rooms")
                     ServerMessage.PartyRooms((0 until (arr?.length() ?: 0)).map { i ->
                         val o = arr!!.getJSONObject(i)
-                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"))
+                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"))
+                    }, obj.optString("my_room_id"), obj.optJSONObject("my_room")?.let { m ->
+                        ServerMessage.PartyRoomItem(m.optString("room_id"), m.optString("name"), m.optInt("members"), m.optLong("owner_game_id"), m.optString("avatar"))
                     })
                 }
                 "party_closed" -> { inParty = false; partySeated = false; ServerMessage.PartyClosed }

@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
+import com.voiceludo.app.net.AppConfigStore
+import com.voiceludo.app.ui.common.RemoteArt
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.audio.VoiceEngine
 import com.voiceludo.app.net.BackendClient
@@ -114,6 +116,12 @@ object PartyStore {
         private set
     var rooms by mutableStateOf<List<ServerMessage.PartyRoomItem>>(emptyList())
         private set
+    // Is ID ka apna permanent room (server batata hai). Khali = abhi tak room nahi banaya.
+    var myRoomId by mutableStateOf("")
+        private set
+    // Mere room ki poori detail (naam, DP, members) — lobby ke "My" card ke liye.
+    var myRoom by mutableStateOf<ServerMessage.PartyRoomItem?>(null)
+        private set
     var closedReason by mutableStateOf<String?>(null)
     val chat = mutableStateListOf<PartyChatLine>()
 
@@ -137,7 +145,7 @@ object PartyStore {
                 chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId))
                 while (chat.size > 80) chat.removeAt(0)
             }
-            is ServerMessage.PartyRooms -> rooms = msg.rooms
+            is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom }
             is ServerMessage.PartyClosed -> state = null
             is ServerMessage.ConnectionClosed -> if (state != null) {
                 state = null
@@ -297,8 +305,10 @@ fun PartyLobbyScreen(navController: NavController) {
         onDispose { BackendClient.removeListener(l) }
     }
     // Explore / Hot khulne par rooms ki list
-    LaunchedEffect(topTab) {
-        if (topTab != "My") BackendClient.partyList()
+    // Room se bahar aane par (state == null) bhi dobara mangwate hain, taake naya bana room "My room" card mein aa jaye
+    LaunchedEffect(topTab, PartyStore.state == null) {
+        // "My" par bhi list mangwate hain taake pata chale mera room pehle se bana hai ya nahi
+        BackendClient.partyList()
     }
     // Connection toot-ne ki wajah se bahar aaye ho to batao
     LaunchedEffect(PartyStore.closedReason) {
@@ -307,7 +317,7 @@ fun PartyLobbyScreen(navController: NavController) {
 
     val startCreate = {
         if (loading == null) {
-            loading = "Creating room..."
+            loading = if (PartyStore.myRoomId.isNotEmpty()) "Opening room..." else "Creating room..."
             BackendClient.partyCreate()
         }
     }
@@ -347,6 +357,33 @@ fun PartyLobbyScreen(navController: NavController) {
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { SearchIcon(30.dp, Color(0xFF3DDDB0)) }
             }
 
+            val mine = PartyStore.myRoom
+            if (mine != null) {
+                // ---- Mera room (ban chuka hai): meri DP + naam + ID. Tap par wahi room khulta hai ----
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp, start = 26.dp, end = 26.dp)
+                        .clip(RoundedCornerShape(14.dp)).background(CardMint)
+                        .clickable { SoundManager.playClick(); startCreate() }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(66.dp).clip(CircleShape).border(3.dp, Color(0xFF2FD3A0), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) { AvatarImage(BackendClient.myAvatar.ifBlank { mine.avatar }, 60.dp) }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("My room", color = Color(0xFF3F8F78), fontSize = 13.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            mine.name, color = Color(0xFF0E6B50), fontSize = 20.sp, fontWeight = FontWeight.Black,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        if (mine.ownerGameId != 0L) Text("ID:${mine.ownerGameId}", color = Color(0xFF3F8F78), fontSize = 13.sp)
+                    }
+                    PersonIcon(18.dp, Color(0xFF3F8F78))
+                    Spacer(Modifier.width(4.dp))
+                    Text("${mine.members}", color = Color(0xFF0E6B50), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
             // ---- "Create my room" card ----
             Box(Modifier.fillMaxWidth().padding(top = 10.dp, start = 26.dp, end = 26.dp)) {
                 Box(
@@ -356,7 +393,7 @@ fun PartyLobbyScreen(navController: NavController) {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "Create my room", color = Color(0xFF7FB3A2),
+                        if (PartyStore.myRoomId.isNotEmpty()) "My room" else "Create my room", color = Color(0xFF7FB3A2),
                         fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 22.dp)
                     )
                 }
@@ -367,6 +404,7 @@ fun PartyLobbyScreen(navController: NavController) {
                         .clickable { startCreate() },
                     contentAlignment = Alignment.Center
                 ) { Text("+", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black) }
+            }
             }
 
             Spacer(Modifier.height(18.dp))
@@ -463,7 +501,7 @@ private fun RoomRow(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
             .clickable { SoundManager.playClick(); onClick() }.padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BlankAvatar(46.dp)
+        AvatarImage(r.avatar, 46.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(r.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -475,26 +513,44 @@ private fun RoomRow(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
     }
 }
 
+// Home screen ke bottom nav wale WAHI icons/naam (panel se badle jayen to yahan bhi badlenge).
+// Game Hub hata diya gaya hai.
+private const val LOBBY_NAV_GLOW = "file:///android_asset/img/selected-light-green-glow-transparent.png"
+
 @Composable
 private fun LobbyBottomNav(onOther: () -> Unit) {
-    val items = listOf("Events" to "\uD83C\uDF81", "Game Hub" to "\uD83C\uDFAE", "Battle" to "\u2694\uFE0F", "Chat" to "\uD83D\uDCAC", "Social" to "\uD83D\uDC65")
+    // (config key, default icon, default label) — home ke BottomNav jaisa order
+    val items = listOf(
+        Triple("navEvents", "file:///android_asset/img/Events.png", "Events"),
+        Triple("navBattle", "file:///android_asset/img/Battle.png", "Battle"),
+        Triple("navChat", "file:///android_asset/img/Chat.png", "Chat"),
+        Triple("navSocial", "file:///android_asset/img/Social.png", "Social")
+    )
     Row(
-        Modifier.fillMaxWidth().background(Color(0x55000000)).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.35f)).padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
-        items.forEach { (label, emoji) ->
-            val active = label == "Chat"
+        items.forEach { (key, defIcon, defLabel) ->
+            val active = key == "navChat"
+            val e = AppConfigStore.element(key)
+            val icon = e.image.ifBlank { defIcon }
+            val label = e.label.ifBlank { defLabel }
+            val fontSp = (if (e.fontSize > 0) e.fontSize else 12).sp
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.clickable(enabled = !active) { SoundManager.playClick(); onOther() }
             ) {
-                Box(
-                    Modifier.size(52.dp).clip(CircleShape)
-                        .background(if (active) Color(0xFF1FB98C) else Color(0xFF14594A))
-                        .border(2.dp, if (active) Color(0xFFFFD84A) else Color(0xFF2E8F78), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) { Text(emoji, fontSize = 26.sp) }
-                Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                Box(contentAlignment = Alignment.Center) {
+                    if (active) {
+                        AsyncImage(
+                            model = LOBBY_NAV_GLOW,
+                            contentDescription = null,
+                            modifier = Modifier.size(width = 78.dp, height = 57.dp)
+                        )
+                    }
+                    RemoteArt(url = icon, contentDescription = label, modifier = Modifier.size(if (active) 56.dp else 46.dp))
+                }
+                Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp)
             }
         }
     }
@@ -574,34 +630,34 @@ fun PartyRoomScreen(navController: NavController) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    Modifier.weight(1f).height(66.dp).clip(RoundedCornerShape(topEnd = 33.dp, bottomEnd = 33.dp))
+                    Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(topEnd = 29.dp, bottomEnd = 29.dp))
                         .background(Color(0x66000000)).padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.size(66.dp), contentAlignment = Alignment.Center) { BlankAvatar(60.dp) }
+                    Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) { AvatarImage(st?.ownerAvatar ?: "", 52.dp) }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            st?.name ?: "", color = Color.White, fontSize = 18.sp,
+                            st?.name ?: "", color = Color.White, fontSize = 16.sp,
                             fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            "ID:${st?.ownerGameId ?: 0}", color = Color(0xFFE0DDFF), fontSize = 15.sp,
+                            "ID:${st?.ownerGameId ?: 0}", color = Color(0xFFE0DDFF), fontSize = 13.sp,
                             maxLines = 1
                         )
                     }
                     Box(
-                        Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF5B3A12))
+                        Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF5B3A12))
                             .border(2.dp, Color(0xFFFFC857), CircleShape),
                         contentAlignment = Alignment.Center
-                    ) { Text("\uD83D\uDC51", fontSize = 22.sp) }
+                    ) { Text("\uD83D\uDC51", fontSize = 19.sp) }
                 }
                 Spacer(Modifier.width(10.dp))
-                Box(Modifier.size(44.dp).clickable { showInfo = true }, contentAlignment = Alignment.Center) {
-                    Text("\u2022\u2022\u2022", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Box(Modifier.size(38.dp).clickable { showInfo = true }, contentAlignment = Alignment.Center) {
+                    Text("\u2022\u2022\u2022", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
                 }
-                Box(Modifier.size(44.dp).clickable { confirmExit = true }, contentAlignment = Alignment.Center) {
-                    PowerIcon(34.dp, Color(0xFF5BC8FF))
+                Box(Modifier.size(38.dp).clickable { confirmExit = true }, contentAlignment = Alignment.Center) {
+                    PowerIcon(29.dp, Color(0xFF5BC8FF))
                 }
             }
 
@@ -615,27 +671,27 @@ fun PartyRoomScreen(navController: NavController) {
                         .background(Color(0x66808090)).padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("\uD83C\uDFC6", fontSize = 26.sp)
+                    Text("\uD83C\uDFC6", fontSize = 22.sp)
                     Spacer(Modifier.width(10.dp))
-                    Text("0 >", color = Color(0xFF3FD3FF), fontSize = 17.sp, fontWeight = FontWeight.Black)
+                    Text("0 >", color = Color(0xFF3FD3FF), fontSize = 15.sp, fontWeight = FontWeight.Black)
                 }
                 Spacer(Modifier.weight(1f))
-                BlankAvatar(52.dp)
+                BlankAvatar(44.dp)
                 Spacer(Modifier.width(10.dp))
                 Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(Color(0xCC2A2A45)),
+                    Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        PersonIcon(20.dp, Color(0xFF8FD8FF))
-                        Text("${st?.members ?: 1}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        PersonIcon(17.dp, Color(0xFF8FD8FF))
+                        Text("${st?.members ?: 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
             // ---- 5 mic seats ----
             Row(
-                Modifier.fillMaxWidth().padding(top = 16.dp, start = 8.dp, end = 8.dp),
+                Modifier.fillMaxWidth().padding(top = 10.dp, start = 8.dp, end = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 for (i in 0 until 5) {
@@ -671,7 +727,7 @@ fun PartyRoomScreen(navController: NavController) {
             ) {
                 item {
                     Text(
-                        PARTY_WELCOME_TEXT, color = Color(0xFF3FE0B0), fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        PARTY_WELCOME_TEXT, color = Color(0xFF3FE0B0), fontSize = 13.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x99101030)).padding(12.dp)
                     )
                 }
@@ -684,7 +740,7 @@ fun PartyRoomScreen(navController: NavController) {
                             pop()
                             append(line.text)
                         },
-                        color = Color.White, fontSize = 15.sp,
+                        color = Color.White, fontSize = 13.sp,
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66101030)).padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
@@ -696,7 +752,7 @@ fun PartyRoomScreen(navController: NavController) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    Modifier.size(50.dp).clip(CircleShape).background(Color(0xCC2A2A45))
+                    Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45))
                         .clickable {
                             speakerOn = !speakerOn
                             runCatching {
@@ -706,22 +762,22 @@ fun PartyRoomScreen(navController: NavController) {
                             toast(context, if (speakerOn) "Speaker on" else "Earpiece")
                         },
                     contentAlignment = Alignment.Center
-                ) { Text(if (speakerOn) "\uD83D\uDD0A" else "\uD83D\uDD08", fontSize = 24.sp) }
+                ) { Text(if (speakerOn) "\uD83D\uDD0A" else "\uD83D\uDD08", fontSize = 21.sp) }
                 Spacer(Modifier.width(10.dp))
                 Row(
-                    Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(12.dp))
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp))
                         .background(Color(0xCC0A0A22)).border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("\u270F\uFE0F", fontSize = 20.sp)
+                    Text("\u270F\uFE0F", fontSize = 17.sp)
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) {
-                        if (draft.isEmpty()) Text("Say something", color = Color(0xFFE6E6FF), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        if (draft.isEmpty()) Text("Say something", color = Color(0xFFE6E6FF), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         BasicTextField(
                             value = draft, onValueChange = { if (it.length <= 120) draft = it },
                             singleLine = true,
-                            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 18.sp),
+                            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
                             cursorBrush = SolidColor(Color.White),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = {
@@ -733,13 +789,13 @@ fun PartyRoomScreen(navController: NavController) {
                 }
                 Spacer(Modifier.width(10.dp))
                 Box(
-                    Modifier.size(50.dp).clip(CircleShape).background(Color(0xCC2A2A45))
+                    Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45))
                         .clickable { toast(context, "Games coming soon") },
                     contentAlignment = Alignment.Center
-                ) { Text("\uD83C\uDFAE", fontSize = 24.sp) }
+                ) { Text("\uD83C\uDFAE", fontSize = 21.sp) }
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.size(54.dp).clickable { toast(context, "Gifts coming soon") }, contentAlignment = Alignment.Center) {
-                    Text("\uD83C\uDF81", fontSize = 34.sp)
+                Box(Modifier.size(46.dp).clickable { toast(context, "Gifts coming soon") }, contentAlignment = Alignment.Center) {
+                    Text("\uD83C\uDF81", fontSize = 29.sp)
                     Text(
                         "NEW", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
                         modifier = Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(6.dp))
@@ -752,12 +808,11 @@ fun PartyRoomScreen(navController: NavController) {
         // ---- Right side floating shortcuts (Official style) ----
         Column(
             Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(end = 8.dp, top = 120.dp).width(70.dp),
+                .padding(end = 8.dp, top = 110.dp).width(62.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SideShortcut("\uD83C\uDFB2", "Voice Ludo") { toast(context, "Ludo coming soon") }
-            SideShortcut("\uD83D\uDCFA", "Official", tag = "New") { toast(context, "Official coming soon") }
             SideShortcut("\uD83D\uDCAC", "Messages") { toast(context, "Messages coming soon") }
             SideShortcut("\uD83D\uDCBF", "Music") { toast(context, "Music coming soon") }
         }
@@ -803,9 +858,9 @@ private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
     speaking: Boolean, muted: Boolean, onClick: () -> Unit
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(66.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp)) {
         Box(
-            Modifier.size(64.dp).clip(CircleShape)
+            Modifier.size(54.dp).clip(CircleShape)
                 .background(if (taken) Color(0x33FFFFFF) else Color(0x55B8B8D8))
                 .border(
                     BorderStroke(if (speaking) 3.dp else 1.dp, if (speaking) SpeakingGreen else Color(0x44FFFFFF)),
@@ -815,22 +870,22 @@ private fun MicSeat(
             contentAlignment = Alignment.Center
         ) {
             if (taken) {
-                AvatarImage(avatar, 56.dp)
+                AvatarImage(avatar, 46.dp)
                 if (muted) {
                     Box(
-                        Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape).background(Color(0xCC000000)),
+                        Modifier.align(Alignment.BottomEnd).size(19.dp).clip(CircleShape).background(Color(0xCC000000)),
                         contentAlignment = Alignment.Center
-                    ) { MicIcon(16.dp, Color.White, slash = true) }
+                    ) { MicIcon(14.dp, Color.White, slash = true) }
                 }
             } else {
-                MicIcon(34.dp, Color(0xFFE8E8FF))
+                MicIcon(28.dp, Color(0xFFE8E8FF))
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             if (taken) name else "${index + 1}",
             color = if (mine) Color(0xFFFFD84A) else Color.White,
-            fontSize = if (taken) 12.sp else 18.sp, fontWeight = FontWeight.Black,
+            fontSize = if (taken) 11.sp else 15.sp, fontWeight = FontWeight.Black,
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
         )
     }
@@ -840,7 +895,7 @@ private fun MicSeat(
 private fun SideShortcut(emoji: String, label: String, tag: String? = null, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onClick() }) {
         Box(contentAlignment = Alignment.Center) {
-            Text(emoji, fontSize = 38.sp)
+            Text(emoji, fontSize = 32.sp)
             if (tag != null) {
                 Text(
                     tag, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
@@ -849,7 +904,7 @@ private fun SideShortcut(emoji: String, label: String, tag: String? = null, onCl
                 )
             }
         }
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
