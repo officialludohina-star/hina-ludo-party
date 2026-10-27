@@ -229,8 +229,12 @@ enum class ConnState { CONNECTING, CONNECTED, DISCONNECTED }
 
 object BackendClient {
 
+    // pingInterval: server ko har 6 sec mein ping; pong na aaye to socket ~6-12 sec mein dead -> onFailure ->
+    // foran auto-reconnect. connectTimeout: bekar attempt 5 sec se zyada nahi atakta.
     private val client = OkHttpClient.Builder()
-        .pingInterval(20, TimeUnit.SECONDS)
+        .pingInterval(6, TimeUnit.SECONDS)
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
         .build()
 
     @Volatile private var socket: WebSocket? = null
@@ -292,6 +296,60 @@ object BackendClient {
     // forceLogout par false.
     @Volatile private var inGame = false
 
+    // ======================================================================
+    // AUTO-RECONNECT ("hard level" network)
+    // Pehle socket toot'ne par sirf tab dobara jodta tha jab net "wapis aata" ya user Connect dabata.
+    // Ab har failure/close par khud: 0 ms, 200, 400, 800, 1500, 3000 ms (jitter ke sath) — jab tak jud na jaye.
+    // Background mein (aur game ke bahar) battery ke liye retry nahi; foreground par onAppForeground() jodta hai.
+    // ======================================================================
+    @Volatile private var appForeground = true
+    @Volatile private var backgroundedAt = 0L
+    @Volatile private var retryAttempt = 0
+    @Volatile private var downSince = 0L
+    private val retryTask = Runnable { ensureConnected() }
+    private const val PARTY_REJOIN_MAX_MS = 90_000L
+
+    // Party room: connection toot'ne par room se bahar nahi phenkte — wapis jud kar usi room (aur seat) mein khud lautte hain.
+    @Volatile private var partyRoomId: String? = null
+    @Volatile private var partyWantedSeat = -1
+    val partyRejoin: Boolean get() = partyRoomId != null
+    private val partyGiveUpTask = Runnable {
+        if (partyRoomId != null && !inParty) abandonParty("Could not rejoin the room")
+    }
+
+    private fun noteDown() {
+        if (downSince == 0L) downSince = System.currentTimeMillis()
+    }
+
+    private fun scheduleReconnect() {
+        if (!appForeground && !inGame) return
+        if (partyRoomId != null && downSince > 0L && System.currentTimeMillis() - downSince > PARTY_REJOIN_MAX_MS) {
+            abandonParty("Connection lost. Please try again.")
+        }
+        mainHandler.removeCallbacks(retryTask)
+        mainHandler.postDelayed(retryTask, reconnectDelayMs(retryAttempt++))
+    }
+
+    // Room wapis na mil sake (band/kick/bahut der) — local party state saaf; PartyStore ConnectionClosed se lobby bhejta hai.
+    private fun abandonParty(reason: String) {
+        partyRoomId = null
+        partyWantedSeat = -1
+        VoiceSockets.leaveRoom()
+        notify(ServerMessage.ConnectionClosed(reason))
+    }
+
+    // Naya connection authenticate ho gaya — agar hum party room mein thay to wapis join (aur seat) karo.
+    private fun rejoinPartyIfNeeded() {
+        val rid = partyRoomId ?: return
+        if (inGame) return
+        send(JSONObject().put("type", "party_join").put("room_id", rid))
+        if (partyWantedSeat >= 0) {
+            send(JSONObject().put("type", "party_seat").put("seat", partyWantedSeat))
+        }
+        mainHandler.removeCallbacks(partyGiveUpTask)
+        mainHandler.postDelayed(partyGiveUpTask, 6000)
+    }
+
     fun addListener(l: ServerListener) { listeners.add(l) }
     fun removeListener(l: ServerListener) { listeners.remove(l) }
 
@@ -344,6 +402,10 @@ object BackendClient {
         val request = Request.Builder().url(WS_URL).build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (gen != socketGen) { webSocket.cancel(); return }
+                retryAttempt = 0
+                downSince = 0L
+                mainHandler.removeCallbacks(retryTask)
                 _state.value = ConnState.CONNECTED
                 authed = false
                 // Har (re)connection par bekend ek NAYA connection object samajhta hai —
@@ -371,6 +433,7 @@ object BackendClient {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (gen != socketGen) return
                 lastRxAt = System.currentTimeMillis()
                 parse(text)?.let { notify(it) }
             }
@@ -379,7 +442,13 @@ object BackendClient {
             // [1 byte: bolne wale ka slot][payload]. Yeh seedha VoiceEngine ko jata hai.
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                 if (gen != socketGen) return
+                lastRxAt = System.currentTimeMillis()
                 com.voiceludo.app.audio.VoiceEngine.onIncoming(bytes.toByteArray())
+            }
+
+            // Server ne close frame bheja — jawab dena zaroori hai, warna onClosed kabhi nahi aata aur socket "zinda" dikhta rehta.
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -391,6 +460,8 @@ object BackendClient {
                 _state.value = ConnState.DISCONNECTED
                 inParty = false; partySeated = false // server connection ke sath party room bhi chhoot jata hai
                 notify(ServerMessage.ConnectionClosed(t.message ?: "connection failed"))
+                noteDown()
+                scheduleReconnect()
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
@@ -401,6 +472,8 @@ object BackendClient {
                 _state.value = ConnState.DISCONNECTED
                 inParty = false; partySeated = false // server connection ke sath party room bhi chhoot jata hai
                 notify(ServerMessage.ConnectionClosed(reason))
+                noteDown()
+                scheduleReconnect()
             }
         })
         }
@@ -502,6 +575,8 @@ object BackendClient {
     // Live voice: mic ka ek frame (binary). Sirf tab bhejta hai jab connection login ho chuka ho
     // aur game room mein hon; warna chupchap drop (server bhi room ke bahar ki awaz drop karta hai).
     fun sendVoiceFrame(data: ByteArray) {
+        // Party room: naya SPEAK socket (seat ki permission server har frame par check karta hai).
+        if (VoiceSockets.sendFrame(data)) return
         // Game room mein ya party room ki mic seat par baithe hon to hi awaz jati hai.
         if (!authed || !(inGame || (inParty && partySeated))) return
         socket?.send(data.toByteString())
@@ -596,6 +671,10 @@ object BackendClient {
     fun partyLeave() {
         inParty = false
         partySeated = false
+        partyRoomId = null
+        partyWantedSeat = -1
+        mainHandler.removeCallbacks(partyGiveUpTask)
+        VoiceSockets.leaveRoom()
         send(JSONObject().put("type", "party_leave"))
     }
 
@@ -621,17 +700,54 @@ object BackendClient {
         send(JSONObject().put("type", "autoOff"))
     }
 
-    fun onAppBackground() { sendAway() }
+    fun onAppBackground() {
+        appForeground = false
+        backgroundedAt = System.currentTimeMillis()
+        sendAway()
+    }
 
     // App wapis aayi: connection mara hua ho to turant naya kholo (server seat wapis de deta hai).
     fun onAppForeground() {
-        val stale = System.currentTimeMillis() - lastRxAt > 20_000
+        appForeground = true
+        retryAttempt = 0
+        val now = System.currentTimeMillis()
+        val stale = now - lastRxAt > 20_000
         if (_state.value != ConnState.CONNECTED || (inGame && stale)) reconnect() else ensureConnected()
+        // Der background rehne ke baad voice sockets bhi mare hue ho sakte hain — foran naye.
+        if (backgroundedAt > 0L && now - backgroundedAt > 5_000) VoiceSockets.kick()
+        backgroundedAt = 0L
     }
 
     // Phone ka net wapis aaya.
     fun onNetworkBack() {
+        retryAttempt = 0
         if (_state.value != ConnState.CONNECTED) reconnect()
+        VoiceSockets.kickIfDown()
+    }
+
+    // Default network badal gaya (WiFi <-> mobile data): purane network par bana socket pakka mara hua hai.
+    fun onNetworkSwitched() {
+        reconnect()
+        VoiceSockets.kick()
+    }
+
+    // Net chala gaya: ping ka intezaar kiye bagair socket foran gira do (state DISCONNECTED, retry backoff se).
+    fun onNetworkLost() {
+        var hadSocket = false
+        synchronized(socketLock) {
+            if (socket != null) {
+                hadSocket = true
+                socketGen++
+                socket?.cancel()
+                socket = null
+            }
+        }
+        if (!hadSocket) return
+        _state.value = ConnState.DISCONNECTED
+        inParty = false; partySeated = false
+        notify(ServerMessage.ConnectionClosed("network lost"))
+        noteDown()
+        scheduleReconnect()
     }
 
     // reconnect() — user "Connect" button tap kare (network wapis check karne
@@ -639,6 +755,8 @@ object BackendClient {
     // kar naya connection kholta hai — onOpen() khud "resume" bhej dega
     // (inGame abhi tak true hai to).
     fun reconnect() {
+        retryAttempt = 0
+        mainHandler.removeCallbacks(retryTask)
         synchronized(socketLock) {
             socketGen++
             socket?.cancel()
@@ -837,6 +955,8 @@ object BackendClient {
                     myAvatar = obj.optString("avatar")
                     authed = true
                     flushPending()
+                    rejoinPartyIfNeeded()
+                    VoiceSockets.kickIfDown()
                     ServerMessage.Auth(playerId!!, gameId, authToken!!, coins, diamonds, myName, myAvatar)
                 }
                 "otpSent" -> ServerMessage.OtpSent(obj.optString("message"))
@@ -954,6 +1074,13 @@ object BackendClient {
                     val mySeat = obj.optInt("my_seat", -1)
                     inParty = true
                     partySeated = mySeat >= 0
+                    val rid = obj.optString("room_id")
+                    if (rid.isNotBlank()) {
+                        partyRoomId = rid
+                        partyWantedSeat = mySeat
+                        mainHandler.removeCallbacks(partyGiveUpTask)
+                        VoiceSockets.onPartyState(rid, mySeat)
+                    }
                     ServerMessage.PartyState(
                         roomId = obj.optString("room_id"), name = obj.optString("name"),
                         ownerGameId = obj.optLong("owner_game_id"), members = obj.optInt("members", 1),
@@ -1066,7 +1193,12 @@ object BackendClient {
                     })
                 }
                 "dm_result" -> ServerMessage.DmResult(obj.optLong("game_id"), obj.optString("message"))
-                "party_closed" -> { inParty = false; partySeated = false; ServerMessage.PartyClosed }
+                "party_closed" -> {
+                    inParty = false; partySeated = false
+                    partyRoomId = null; partyWantedSeat = -1
+                    VoiceSockets.leaveRoom()
+                    ServerMessage.PartyClosed
+                }
                 "autoMode" -> ServerMessage.AutoMode(obj.optString("color"), obj.optBoolean("on", false))
                 "turnTimer" -> ServerMessage.TurnTimer(obj.optString("color"), obj.optInt("seconds", 12))
                 "forceLogout" -> {
@@ -1079,6 +1211,8 @@ object BackendClient {
                     inGame = false
                     currentMatch = null
                     authed = false
+                    partyRoomId = null; partyWantedSeat = -1
+                    VoiceSockets.leaveRoom()
                     ServerMessage.ForceLogout(obj.optString("message"))
                 }
                 // Admin panel mein Save hua — config dobara fetch karo (screens khud update hongi).

@@ -172,7 +172,8 @@ object PartyStore {
                 state = null
                 info = null
             }
-            is ServerMessage.ConnectionClosed -> if (state != null) {
+            // Reconnect + auto-rejoin chal raha ho to room se bahar nahi phenkte (BackendClient.partyRejoin).
+            is ServerMessage.ConnectionClosed -> if (state != null && !BackendClient.partyRejoin) {
                 state = null
                 closedReason = "Connection lost. Please try again."
             }

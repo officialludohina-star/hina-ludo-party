@@ -1,0 +1,175 @@
+package com.voiceludo.app.net
+
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import kotlin.random.Random
+
+// ============================================================================
+// Reconnect ka waqfa: pehli koshish FORAN (0 ms), phir 200, 400, 800, 1500, 3000 ms (max 3 sec,
+// thoda random jitter ke sath taake sab phones ek hi lamhe par server par na toot parein).
+// BackendClient (main /ws) aur VoiceSockets (listen/speak) dono yehi use karte hain.
+// ============================================================================
+private val BACKOFF_MS = longArrayOf(0, 200, 400, 800, 1500, 3000)
+
+internal fun reconnectDelayMs(attempt: Int): Long {
+    val base = BACKOFF_MS[minOf(maxOf(attempt, 0), BACKOFF_MS.size - 1)]
+    return if (attempt >= 2) base + Random.nextLong(0, 250) else base
+}
+
+// ============================================================================
+// ReconnectingSocket — ek WebSocket jo khud-b-khud zinda rehta hai:
+//   * toot jaye (failure / server close / pong na aaye) to foran dobara jodta hai
+//   * start() se chalu, stop() par band (phir koi retry nahi)
+//   * kick() = "abhi, isi lamhe naya connection kholo" (network badla / app foreground)
+//   * har connection ko "generation" milti hai — purane socket ke late callbacks ignore hote hain
+//   * server 401/403 de (token ghalat / blocked) to bekar retry nahi, kick() par dobara koshish
+// ============================================================================
+class ReconnectingSocket(
+    private val tag: String,
+    private val client: OkHttpClient,
+    private val urlProvider: () -> String?,
+    private val onBinary: (ByteArray) -> Unit = {},
+    private val onText: (String) -> Unit = {}
+) {
+    private val handler = Handler(Looper.getMainLooper())
+    private val lock = Any()
+    private var ws: WebSocket? = null
+    private var gen = 0
+    private var attempt = 0
+
+    @Volatile var wanted = false
+        private set
+    @Volatile var connected = false
+        private set
+
+    private val retryTask = Runnable { connectNow() }
+
+    fun start() {
+        synchronized(lock) {
+            if (wanted) return
+            wanted = true
+            attempt = 0
+        }
+        connectNow()
+    }
+
+    fun stop() {
+        synchronized(lock) {
+            wanted = false
+            gen++
+            connected = false
+            ws?.cancel()
+            ws = null
+        }
+        handler.removeCallbacks(retryTask)
+    }
+
+    // Network badla / app wapis aayi — purana (shayad mara hua) socket gira kar foran naya.
+    fun kick() {
+        synchronized(lock) {
+            if (!wanted) return
+            attempt = 0
+        }
+        handler.removeCallbacks(retryTask)
+        connectNow()
+    }
+
+    fun kickIfDown() {
+        if (wanted && !connected) kick()
+    }
+
+    fun send(data: ByteArray): Boolean {
+        val s = ws
+        if (!connected || s == null) return false
+        return s.send(data.toByteString())
+    }
+
+    private fun connectNow() {
+        var myGen = 0
+        synchronized(lock) {
+            if (!wanted) return
+            ws?.cancel()
+            ws = null
+            connected = false
+            gen++
+            myGen = gen
+        }
+        val url = urlProvider()
+        if (url == null) {
+            retryLater(myGen, 1000L)
+            return
+        }
+        val request = try {
+            Request.Builder().url(url).build()
+        } catch (e: Exception) {
+            Log.w(tag, "bad url: ${e.message}")
+            retryLater(myGen, 3000L)
+            return
+        }
+        client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                synchronized(lock) {
+                    if (gen != myGen || !wanted) {
+                        webSocket.cancel()
+                        return
+                    }
+                    ws = webSocket
+                    connected = true
+                    attempt = 0
+                }
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (gen != myGen) return
+                onText(text)
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                if (gen != myGen) return
+                onBinary(bytes.toByteArray())
+            }
+
+            // Server ne close frame bheja — jawab dena zaroori hai, warna onClosed kabhi nahi aata.
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                down(myGen, 0)
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                Log.w(tag, "failure: ${t.message}")
+                down(myGen, response?.code ?: 0)
+            }
+        })
+    }
+
+    private fun down(g: Int, httpCode: Int) {
+        var delay = 0L
+        synchronized(lock) {
+            if (g != gen) return
+            connected = false
+            ws = null
+            if (!wanted) return
+            // 401 token ghalat / 403 blocked: retry bekar — kick() ya naya start() hi dobara try karega.
+            if (httpCode == 401 || httpCode == 403) return
+            delay = if (httpCode == 404) 5000L else reconnectDelayMs(attempt++)
+        }
+        retryLater(g, delay)
+    }
+
+    private fun retryLater(g: Int, delayMs: Long) {
+        synchronized(lock) { if (g != gen || !wanted) return }
+        handler.removeCallbacks(retryTask)
+        handler.postDelayed(retryTask, delayMs)
+    }
+}
