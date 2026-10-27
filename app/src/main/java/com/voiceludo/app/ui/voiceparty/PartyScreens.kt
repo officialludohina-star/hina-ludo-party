@@ -9,6 +9,10 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -39,6 +43,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -120,6 +125,8 @@ const val PARTY_WELCOME_TEXT = "Welcome to Voice Ludo Party. Please respect each
 // PartyStore — backend ke party messages ek hi jagah jama karta hai (lobby aur room dono dekhte hain)
 // ============================================================================
 data class PartyChatLine(val name: String, val text: String, val mine: Boolean)
+// Koi room mein aaya -> neeche 2-3 sec ki patti par uska naam (seq har baar naya, taake wohi naam dobara aaye to bhi dikhe)
+data class PartyJoinBanner(val name: String, val seq: Long)
 
 object PartyStore {
     var state by mutableStateOf<ServerMessage.PartyState?>(null)
@@ -138,6 +145,7 @@ object PartyStore {
         private set
     // Room ke andar server se aaya notice/error (toast ke liye) — room screen dikha kar null kar deti hai.
     var notice by mutableStateOf<String?>(null)
+    var joinBanner by mutableStateOf<PartyJoinBanner?>(null)
     val chat = mutableStateListOf<PartyChatLine>()
 
     private val main = Handler(Looper.getMainLooper())
@@ -152,7 +160,7 @@ object PartyStore {
     private fun handle(msg: ServerMessage) {
         when (msg) {
             is ServerMessage.PartyState -> {
-                if (state?.roomId != msg.roomId) { chat.clear(); info = null }
+                if (state?.roomId != msg.roomId) { chat.clear(); info = null; joinBanner = null }
                 state = msg
                 closedReason = null
             }
@@ -160,6 +168,7 @@ object PartyStore {
                 chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId))
                 while (chat.size > 80) chat.removeAt(0)
             }
+            is ServerMessage.PartyJoin -> if (state != null) joinBanner = PartyJoinBanner(msg.name, System.nanoTime())
             is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom }
             is ServerMessage.PartyInfo -> {
                 info = msg
@@ -184,6 +193,7 @@ object PartyStore {
     fun reset() {
         state = null
         info = null
+        joinBanner = null
         notice = null
         chat.clear()
     }
@@ -640,6 +650,9 @@ fun PartyRoomScreen(navController: NavController) {
     var draft by remember { mutableStateOf("") }
     var showPanel by remember { mutableStateOf(false) }     // DP tap -> Profile / Members / Moments
     var showSettings by remember { mutableStateOf(false) }  // panel ya Members ke gear se -> Settings
+    var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
+    var stripName by remember { mutableStateOf("") }
+    var stripOn by remember { mutableStateOf(false) }
 
     val mySeat = st?.mySeat ?: -1
 
@@ -697,6 +710,17 @@ fun PartyRoomScreen(navController: NavController) {
         if (roomNotice != null) {
             toast(context, roomNotice)
             PartyStore.notice = null
+        }
+    }
+
+    // Koi bhi room mein aaye to 2-3 sec ke liye neeche patti par uska naam
+    val joinBanner = PartyStore.joinBanner
+    LaunchedEffect(joinBanner) {
+        if (joinBanner != null) {
+            stripName = joinBanner.name
+            stripOn = true
+            delay(2500)
+            stripOn = false
         }
     }
 
@@ -768,12 +792,27 @@ fun PartyRoomScreen(navController: NavController) {
                     Text("0 >", color = Color(0xFF3FD3FF), fontSize = 15.sp, fontWeight = FontWeight.Black)
                 }
                 Spacer(Modifier.weight(1f))
-                AvatarImage(
-                    BackendClient.myAvatar
-                        .ifBlank { ProfileStore.get(context).avatarUri.takeIf { it.startsWith("http") } ?: "" }
-                        .ifBlank { st?.seats?.getOrNull(mySeat)?.avatar ?: "" },
-                    44.dp
-                )
+                // Room mein jo log hain unki DP (3-4 tak); kisi par tap -> neeche card
+                val shownUsers = (st?.users ?: emptyList()).take(4)
+                if (shownUsers.isEmpty()) {
+                    AvatarImage(
+                        BackendClient.myAvatar
+                            .ifBlank { ProfileStore.get(context).avatarUri.takeIf { it.startsWith("http") } ?: "" }
+                            .ifBlank { st?.seats?.getOrNull(mySeat)?.avatar ?: "" },
+                        44.dp
+                    )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        shownUsers.forEach { u ->
+                            Box(
+                                Modifier.size(40.dp).clip(CircleShape)
+                                    .border(if (u.role == "owner") 2.dp else 1.dp, if (u.role == "owner") Color(0xFFFFC857) else Color(0x66FFFFFF), CircleShape)
+                                    .clickable { SoundManager.playClick(); cardUser = u },
+                                contentAlignment = Alignment.Center
+                            ) { AvatarImage(u.avatar, 36.dp) }
+                        }
+                    }
+                }
                 Spacer(Modifier.width(10.dp))
                 Box(
                     Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)),
@@ -786,26 +825,36 @@ fun PartyRoomScreen(navController: NavController) {
                 }
             }
 
-            // ---- 5 mic seats ----
-            Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp, start = 8.dp, end = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                for (i in 0 until 5) {
-                    val seat = st?.seats?.getOrNull(i)
-                    val isMe = i == mySeat
-                    val isSpeaking = (i in speaking) || (isMe && VoiceEngine.SELF_SLOT in speaking)
-                    MicSeat(
-                        index = i, name = seat?.name ?: "", avatar = seat?.avatar ?: "",
-                        taken = seat?.taken == true, mine = isMe, speaking = isSpeaking,
-                        muted = isMe && !userMicOn
-                    ) {
-                        when {
-                            isMe -> seatMenu = true
-                            seat != null && seat.taken -> toast(context, "${seat.name}  (ID:${seat.gameId})")
-                            else -> {
-                                if (VoiceEngine.hasPermission) BackendClient.partySeat(i)
-                                else { pendingSeat = i; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
+            // ---- 10 mic seats (2 line x 5). 6-10 room level kam ho to lock; tap par official error ----
+            for (rowStart in listOf(0, 5)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = if (rowStart == 0) 10.dp else 8.dp, start = 8.dp, end = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    for (i in rowStart until rowStart + 5) {
+                        val seat = st?.seats?.getOrNull(i)
+                        val locked = seat?.locked ?: (i >= 5)
+                        val isMe = i == mySeat
+                        val isSpeaking = (i in speaking) || (isMe && VoiceEngine.SELF_SLOT in speaking)
+                        MicSeat(
+                            index = i, name = seat?.name ?: "", avatar = seat?.avatar ?: "",
+                            taken = seat?.taken == true, mine = isMe, speaking = isSpeaking,
+                            muted = isMe && !userMicOn, locked = locked
+                        ) {
+                            when {
+                                locked -> toast(
+                                    context,
+                                    "Room Level ${st?.seatsUnlockLevel ?: 10} required to unlock mic seats 6 to 10."
+                                )
+                                isMe -> seatMenu = true
+                                seat != null && seat.taken -> {
+                                    cardUser = st?.users?.firstOrNull { it.gameId == seat.gameId && seat.gameId != 0L }
+                                        ?: ServerMessage.PartyUser(seat.gameId, seat.name, seat.avatar, "guest", false)
+                                }
+                                else -> {
+                                    if (VoiceEngine.hasPermission) BackendClient.partySeat(i)
+                                    else { pendingSeat = i; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
+                                }
                             }
                         }
                     }
@@ -921,6 +970,27 @@ fun PartyRoomScreen(navController: NavController) {
             SideShortcut("\uD83D\uDCBF", "Music") { toast(context, "Music coming soon") }
         }
 
+        // ---- Join patti: koi aaya to neeche 2-3 sec naam ----
+        AnimatedVisibility(
+            visible = stripOn,
+            modifier = Modifier.align(Alignment.BottomStart).windowInsetsPadding(roomInsets).padding(start = 12.dp, bottom = 70.dp),
+            enter = slideInHorizontally { -it } + fadeIn(),
+            exit = fadeOut()
+        ) {
+            Row(
+                Modifier.widthIn(max = 270.dp).clip(RoundedCornerShape(18.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xE63A2AA8), Color(0xE61FA37A))))
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    stripName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                )
+                Text("  entered", color = Color(0xFFE6FFF5), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+
         // ---- Room panel + Settings (DP par tap) ----
         if (showPanel) {
             RoomPanelOverlay(
@@ -928,6 +998,9 @@ fun PartyRoomScreen(navController: NavController) {
                 onClose = { showPanel = false },
                 onOpenSettings = { showSettings = true }
             )
+        }
+        cardUser?.let { u ->
+            RoomUserCardSheet(user = u, st = st, onDismiss = { cardUser = null })
         }
         if (showSettings) {
             RoomSettingsOverlay(
@@ -976,7 +1049,7 @@ fun PartyRoomScreen(navController: NavController) {
 @Composable
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
-    speaking: Boolean, muted: Boolean, onClick: () -> Unit
+    speaking: Boolean, muted: Boolean, locked: Boolean = false, onClick: () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp)) {
         Box(
@@ -997,6 +1070,8 @@ private fun MicSeat(
                         contentAlignment = Alignment.Center
                     ) { MicIcon(14.dp, Color.White, slash = true) }
                 }
+            } else if (locked) {
+                Text("\uD83D\uDD12", fontSize = 22.sp)
             } else {
                 MicIcon(28.dp, Color(0xFFE8E8FF))
             }

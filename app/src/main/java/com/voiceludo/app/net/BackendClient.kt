@@ -170,16 +170,22 @@ sealed class ServerMessage {
     // (purane) connection ko turant band kar diya hai, 1 ID = 1 device rule ke tehat.
     data class ForceLogout(val message: String) : ServerMessage()
     // ---- Party voice room (5 mic seats) — backend party.go ----
-    data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long)
+    data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long, val locked: Boolean = false)
+    // Room mein maujood banda (upar ki DP list + DP tap card). role: owner | admin | member | guest
+    data class PartyUser(val gameId: Long, val name: String, val avatar: String, val role: String, val banned: Boolean)
     data class PartyState(
         val roomId: String, val name: String, val ownerGameId: Long, val members: Int,
         val mySeat: Int, val seats: List<PartySeatInfo>, val ownerAvatar: String = "",
         val announcement: String = "", val micPerm: String = "all", val msgPerm: String = "all",
-        val isOwner: Boolean = false, val isAdmin: Boolean = false, val isMember: Boolean = false
+        val isOwner: Boolean = false, val isAdmin: Boolean = false, val isMember: Boolean = false,
+        val users: List<PartyUser> = emptyList(), val seatsUnlockLevel: Int = 10, val roomLevel: Long = 0L
     ) : ServerMessage()
+    // Koi room mein aaya — neeche 2-3 sec ki patti ke liye
+    data class PartyJoin(val name: String, val gameId: Long, val avatar: String) : ServerMessage()
     // Room panel (Profile / Members / Moments) + Settings — backend party.go "party_info"
     data class PartyMember(val gameId: Long, val name: String, val avatar: String, val role: String, val joinedDays: Int, val inactiveDays: Int, val online: Boolean)
-    data class PartyBlockedUser(val gameId: Long, val name: String, val avatar: String)
+    // kind: "kick" | "ban"; until = kick ki miyaad ka end (ms), 0 = hamesha
+    data class PartyBlockedUser(val gameId: Long, val name: String, val avatar: String, val kind: String = "kick", val until: Long = 0L)
     data class PartyOp(val at: Long, val text: String)
     data class PartyMoment(val id: String, val gameId: Long, val name: String, val avatar: String, val text: String, val at: Long, val canDelete: Boolean)
     data class PartyInfo(
@@ -626,6 +632,14 @@ object BackendClient {
     fun partyAdminGame(field: String, gameId: Long) {
         send(JSONObject().put("type", "party_admin").put("field", field).put("game_id", gameId))
     }
+    // Kick: duration "2h" (2 ghante) ya "1y" (1 saal) — server room se nikal deta hai aur itni der entry band.
+    fun partyKick(gameId: Long, duration: String) {
+        send(JSONObject().put("type", "party_admin").put("field", "kick").put("game_id", gameId).put("str", duration))
+    }
+    // Ban / Unban: banned banda mic par nahi aa sakta aur friend add nahi kar/ho sakta (server rule).
+    fun partyBan(gameId: Long, ban: Boolean) {
+        send(JSONObject().put("type", "party_admin").put("field", if (ban) "ban" else "unban").put("game_id", gameId))
+    }
     // field = "join" | "leave" (club membership)
     fun partyMember(field: String) {
         send(JSONObject().put("type", "party_member").put("field", field))
@@ -1068,7 +1082,16 @@ object BackendClient {
                         val o = arr!!.getJSONObject(i)
                         ServerMessage.PartySeatInfo(
                             seat = o.optInt("seat", i), taken = o.optBoolean("taken"),
-                            name = o.optString("name"), avatar = o.optString("avatar"), gameId = o.optLong("game_id")
+                            name = o.optString("name"), avatar = o.optString("avatar"), gameId = o.optLong("game_id"),
+                            locked = o.optBoolean("locked")
+                        )
+                    }
+                    val usersArr = obj.optJSONArray("users")
+                    val users = (0 until (usersArr?.length() ?: 0)).map { i ->
+                        val o = usersArr!!.getJSONObject(i)
+                        ServerMessage.PartyUser(
+                            o.optLong("game_id"), o.optString("name"), o.optString("avatar"),
+                            o.optString("role", "guest"), o.optBoolean("banned")
                         )
                     }
                     val mySeat = obj.optInt("my_seat", -1)
@@ -1089,9 +1112,11 @@ object BackendClient {
                         micPerm = obj.optString("mic_perm", "all").ifBlank { "all" },
                         msgPerm = obj.optString("msg_perm", "all").ifBlank { "all" },
                         isOwner = obj.optBoolean("is_owner"), isAdmin = obj.optBoolean("is_admin"),
-                        isMember = obj.optBoolean("is_member")
+                        isMember = obj.optBoolean("is_member"), users = users,
+                        seatsUnlockLevel = obj.optInt("seats_unlock_level", 10), roomLevel = obj.optLong("room_level")
                     )
                 }
+                "party_join" -> ServerMessage.PartyJoin(obj.optString("name"), obj.optLong("game_id"), obj.optString("avatar"))
                 "party_info" -> {
                     fun <T> arrOf(key: String, f: (JSONObject) -> T): List<T> {
                         val a = obj.optJSONArray(key) ?: return emptyList()
@@ -1114,7 +1139,12 @@ object BackendClient {
                                 o.optInt("joined_days"), o.optInt("inactive_days"), o.optBoolean("online")
                             )
                         },
-                        blocked = arrOf("blocked") { o -> ServerMessage.PartyBlockedUser(o.optLong("game_id"), o.optString("name"), o.optString("avatar")) },
+                        blocked = arrOf("blocked") { o ->
+                            ServerMessage.PartyBlockedUser(
+                                o.optLong("game_id"), o.optString("name"), o.optString("avatar"),
+                                o.optString("kind", "kick").ifBlank { "kick" }, o.optLong("until")
+                            )
+                        },
                         ops = arrOf("ops") { o -> ServerMessage.PartyOp(o.optLong("at"), o.optString("text")) },
                         moments = arrOf("moments") { o ->
                             ServerMessage.PartyMoment(
