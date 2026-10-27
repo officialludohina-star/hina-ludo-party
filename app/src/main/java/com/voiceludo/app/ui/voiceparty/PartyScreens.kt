@@ -15,6 +15,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -126,6 +133,11 @@ object PartyStore {
     var myRoom by mutableStateOf<ServerMessage.PartyRoomItem?>(null)
         private set
     var closedReason by mutableStateOf<String?>(null)
+    // Room panel / settings ka data (server "party_info") — panel khulte hi BackendClient.partyInfo() se aata hai.
+    var info by mutableStateOf<ServerMessage.PartyInfo?>(null)
+        private set
+    // Room ke andar server se aaya notice/error (toast ke liye) — room screen dikha kar null kar deti hai.
+    var notice by mutableStateOf<String?>(null)
     val chat = mutableStateListOf<PartyChatLine>()
 
     private val main = Handler(Looper.getMainLooper())
@@ -140,7 +152,7 @@ object PartyStore {
     private fun handle(msg: ServerMessage) {
         when (msg) {
             is ServerMessage.PartyState -> {
-                if (state?.roomId != msg.roomId) chat.clear()
+                if (state?.roomId != msg.roomId) { chat.clear(); info = null }
                 state = msg
                 closedReason = null
             }
@@ -149,7 +161,17 @@ object PartyStore {
                 while (chat.size > 80) chat.removeAt(0)
             }
             is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom }
-            is ServerMessage.PartyClosed -> state = null
+            is ServerMessage.PartyInfo -> {
+                info = msg
+                if (msg.notice.isNotBlank()) notice = msg.notice
+            }
+            is ServerMessage.Err -> if (state != null) notice = msg.message
+            is ServerMessage.PartyClosed -> {
+                // kick/block ki wajah (server pehle error bhejta hai) lobby par toast ke liye
+                notice?.let { closedReason = it; notice = null }
+                state = null
+                info = null
+            }
             is ServerMessage.ConnectionClosed -> if (state != null) {
                 state = null
                 closedReason = "Connection lost. Please try again."
@@ -160,6 +182,8 @@ object PartyStore {
 
     fun reset() {
         state = null
+        info = null
+        notice = null
         chat.clear()
     }
 }
@@ -556,18 +580,41 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
                 // Home ke BottomNav jaisa hi panel wala size/jagah/animation (warna Chat/Social par bataan chhote dikhte the)
                 modifier = Modifier.homeLayout(key).clickable(enabled = !isActive) { SoundManager.playClick(); onSelect(key) }
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (isActive) {
-                        AsyncImage(
-                            model = LOBBY_NAV_GLOW,
-                            contentDescription = null,
-                            modifier = Modifier.size(width = 78.dp, height = 57.dp)
-                        )
-                    }
-                    RemoteArt(url = icon, contentDescription = label, modifier = Modifier.size(if (isActive) 56.dp else 46.dp))
-                }
+                NavIconBox(icon, label, isActive)
                 Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp)
             }
+        }
+    }
+}
+
+// Bottom nav ka icon: size HAMESHA same (tap par bara/chhota nahi hota). Jo screen khuli hai us icon par
+// sirf halki animation chalti hai (glow pulse + thora sa upar-neeche), layout bilkul nahi hilta.
+// Home, Chat (room list) aur Social teeno yahi use karte hain.
+@Composable
+internal fun NavIconBox(iconUrl: String, label: String, active: Boolean) {
+    Box(Modifier.size(width = 78.dp, height = 57.dp), contentAlignment = Alignment.Center) {
+        if (active) {
+            val t = rememberInfiniteTransition(label = "navActive")
+            val pulse by t.animateFloat(
+                initialValue = 0f, targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                label = "navPulse"
+            )
+            AsyncImage(
+                model = LOBBY_NAV_GLOW,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = 0.55f + 0.45f * pulse
+                    scaleX = 0.92f + 0.14f * pulse
+                    scaleY = 0.92f + 0.14f * pulse
+                }
+            )
+            RemoteArt(
+                url = iconUrl, contentDescription = label,
+                modifier = Modifier.size(46.dp).graphicsLayer { translationY = -3.dp.toPx() * pulse }
+            )
+        } else {
+            RemoteArt(url = iconUrl, contentDescription = label, modifier = Modifier.size(46.dp))
         }
     }
 }
@@ -590,6 +637,8 @@ fun PartyRoomScreen(navController: NavController) {
     var pendingSeat by remember { mutableStateOf(-1) }
     var leaving by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
+    var showPanel by remember { mutableStateOf(false) }     // DP tap -> Profile / Members / Moments
+    var showSettings by remember { mutableStateOf(false) }  // panel ya Members ke gear se -> Settings
 
     val mySeat = st?.mySeat ?: -1
 
@@ -641,6 +690,15 @@ fun PartyRoomScreen(navController: NavController) {
         }
     }
 
+    // Server ke notice/error (Saved, mic permission, blocked word, kicked waghera) toast mein
+    val roomNotice = PartyStore.notice
+    LaunchedEffect(roomNotice) {
+        if (roomNotice != null) {
+            toast(context, roomNotice)
+            PartyStore.notice = null
+        }
+    }
+
     val leave = {
         leaving = true
         BackendClient.partyLeave()
@@ -664,9 +722,12 @@ fun PartyRoomScreen(navController: NavController) {
                         .background(Color(0x66000000)).padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) { AvatarImage(st?.ownerAvatar ?: "", 52.dp) }
+                    Box(
+                        Modifier.size(58.dp).clip(CircleShape).clickable { SoundManager.playClick(); showPanel = true },
+                        contentAlignment = Alignment.Center
+                    ) { AvatarImage(st?.ownerAvatar ?: "", 52.dp) }
                     Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).clickable { SoundManager.playClick(); showPanel = true }) {
                         Text(
                             st?.name ?: "", color = Color.White, fontSize = 16.sp,
                             fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -766,6 +827,14 @@ fun PartyRoomScreen(navController: NavController) {
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x99101030)).padding(12.dp)
                     )
                 }
+                if (!st?.announcement.isNullOrBlank()) {
+                    item {
+                        Text(
+                            "\uD83D\uDCE2 " + (st?.announcement ?: ""), color = Color(0xFFFFE08A), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x99101030)).padding(12.dp)
+                        )
+                    }
+                }
                 items(chat.size) { idx ->
                     val line = chat[idx]
                     Text(
@@ -849,6 +918,22 @@ fun PartyRoomScreen(navController: NavController) {
         ) {
             SideShortcut("\uD83D\uDCAC", "Messages") { toast(context, "Messages coming soon") }
             SideShortcut("\uD83D\uDCBF", "Music") { toast(context, "Music coming soon") }
+        }
+
+        // ---- Room panel + Settings (DP par tap) ----
+        if (showPanel) {
+            RoomPanelOverlay(
+                modifier = Modifier.windowInsetsPadding(roomInsets),
+                onClose = { showPanel = false },
+                onOpenSettings = { showSettings = true }
+            )
+        }
+        if (showSettings) {
+            RoomSettingsOverlay(
+                modifier = Modifier.windowInsetsPadding(roomInsets),
+                onClose = { showSettings = false },
+                onEditPhoto = { toast(context, "Room photo aap ki profile photo hai — Profile edit se badlo") }
+            )
         }
     }
 

@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
@@ -97,9 +99,21 @@ fun DmChatScreen(navController: NavController, gameIdArg: String) {
         }
     }
 
+    // Keyboard khule to poori screen upar na khisake (room jaisa): window ko pan/resize na karo,
+    // sirf neeche ki input bar keyboard ke upar aaye (ime inset se). Chat se bahar aate hi purani setting wapis.
+    val dmInsets = WindowInsets.displayCutout.union(WindowInsets.ime)
+    val dmActivity = LocalContext.current as? android.app.Activity
+    DisposableEffect(Unit) {
+        val win = dmActivity?.window
+        val oldMode = win?.attributes?.softInputMode
+        if (win != null && android.os.Build.VERSION.SDK_INT >= 30) {
+            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        }
+        onDispose { if (win != null && oldMode != null) win.setSoftInputMode(oldMode) }
+    }
+
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(DmTop, DmBody)))) {
-        // safeDrawing mein keyboard (ime) bhi aata hai, isliye input bar keyboard ke upar rehti hai.
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(dmInsets)) {
             // ---- Top bar ----
             Row(
                 Modifier.fillMaxWidth().background(Color(0x33000000)).padding(horizontal = 6.dp, vertical = 8.dp),

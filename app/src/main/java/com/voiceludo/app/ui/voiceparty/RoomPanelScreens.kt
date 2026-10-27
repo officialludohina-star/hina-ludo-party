@@ -1,0 +1,986 @@
+package com.voiceludo.app.ui.voiceparty
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.voiceludo.app.audio.SoundManager
+import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.net.ServerMessage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+// ============================================================================
+// Room ke DP par tap -> 2 screens (backend party.go "party_info" / "party_admin" / "party_member" / "party_moment"):
+//   1) RoomPanelOverlay    : Profile | Members | Moments (dark blue)
+//   2) RoomSettingsOverlay : Settings (mint) — Mic permission, Messaging restrictions, Keyword blocking,
+//                            Admin permission, Membership fee, Auto remove, Remove members, Blocked list, Operation records
+// Dono PartyRoomScreen ke upar overlay ki tarah khulti hain (room, mic aur voice chalte rehte hain).
+// ============================================================================
+
+// ---- Panel colors ----
+private val PnBg = Color(0xFF0D1B2A)
+private val PnBar = Color(0xFF0F2438)
+private val PnCard = Color(0xFF12263B)
+private val PnBlue = Color(0xFF2F86D6)
+private val PnHint = Color(0xFF8FA3B8)
+private val PnGold = Color(0xFFFFC21A)
+private val PnGreen = Color(0xFF2E9B52)
+
+// ---- Settings colors ----
+private val StTop = Color(0xFF0F5446)
+private val StBottom = Color(0xFF1F8A6A)
+private val StCard = Color(0xFFE3FBF3)
+private val StText = Color(0xFF2F7A62)
+private val StHint = Color(0xFF8CC4B0)
+private val StAccent = Color(0xFF4CC9A0)
+
+private fun rsToast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+
+private fun rsAgo(at: Long): String {
+    val d = (System.currentTimeMillis() - at) / 1000
+    return when {
+        d < 60 -> "just now"
+        d < 3600 -> "${d / 60}m ago"
+        d < 86400 -> "${d / 3600}h ago"
+        else -> "${d / 86400}d ago"
+    }
+}
+
+private fun rsDate(at: Long): String = SimpleDateFormat("dd MMM  HH:mm", Locale.getDefault()).format(Date(at))
+
+private fun rsPermLabel(v: String): String = when (v) {
+    "members" -> "Members"
+    "admins" -> "Admins"
+    "none" -> "Muted"
+    else -> "All"
+}
+
+@Composable
+private fun RsDivider(modifier: Modifier = Modifier, color: Color = Color(0x55FFFFFF)) {
+    Canvas(modifier.fillMaxWidth().height(1.dp)) {
+        drawLine(
+            color, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 2f,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))
+        )
+    }
+}
+
+@Composable
+private fun RsField(
+    value: String, onValue: (String) -> Unit, hint: String, modifier: Modifier = Modifier,
+    textColor: Color, hintColor: Color, bg: Color, borderColor: Color,
+    singleLine: Boolean = true, numeric: Boolean = false
+) {
+    Box(
+        modifier.clip(RoundedCornerShape(12.dp)).background(bg).border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (value.isEmpty()) Text(hint, color = hintColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        BasicTextField(
+            value = value, onValueChange = onValue, singleLine = singleLine,
+            textStyle = TextStyle(color = textColor, fontSize = 15.sp),
+            cursorBrush = SolidColor(textColor),
+            keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun RsInputDialog(
+    title: String, initial: String, hint: String, maxLen: Int,
+    multi: Boolean = false, numeric: Boolean = false,
+    onDismiss: () -> Unit, onOk: (String) -> Unit
+) {
+    var v by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Black) },
+        text = {
+            RsField(
+                v, { if (it.length <= maxLen) v = it }, hint, Modifier.fillMaxWidth(),
+                textColor = Color(0xFF111111), hintColor = Color(0xFF888888), bg = Color(0xFFF1F1F1),
+                borderColor = Color(0xFFBBBBBB), singleLine = !multi, numeric = numeric
+            )
+        },
+        confirmButton = { TextButton(onClick = { onOk(v.trim()) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun RsChoiceDialog(
+    title: String, options: List<Pair<String, String>>, selected: String,
+    onPick: (String) -> Unit, onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Black) },
+        text = {
+            Column {
+                options.forEach { (key, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(key) }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(if (key == selected) "\u25C9" else "\u25CB", fontSize = 20.sp, color = Color(0xFF1FA37A))
+                        Spacer(Modifier.width(12.dp))
+                        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
+
+@Composable
+private fun RsConfirmDialog(title: String, text: String, okLabel: String, onDismiss: () -> Unit, onOk: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Black) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onOk) { Text(okLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun RsButton(label: String, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.height(46.dp).clip(RoundedCornerShape(23.dp))
+            .background(if (filled) PnGold else Color.Transparent)
+            .border(2.dp, PnGold, RoundedCornerShape(23.dp))
+            .clickable { SoundManager.playClick(); onClick() }
+            .padding(horizontal = 22.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = if (filled) Color(0xFF3A2600) else PnGold, fontSize = 17.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+// Panel/Settings khulte hi aur room ki settings/members badalne par (kisi aur ke badlaav se bhi) taaza info mangwao.
+@Composable
+private fun RsRefreshOnRoomChange() {
+    val st = PartyStore.state
+    LaunchedEffect(st?.members, st?.announcement, st?.micPerm, st?.msgPerm, st?.isAdmin, st?.isMember, st?.name) {
+        BackendClient.partyInfo()
+    }
+}
+
+// ============================================================================
+// 1) PANEL — Profile | Members | Moments
+// ============================================================================
+@Composable
+fun RoomPanelOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onOpenSettings: () -> Unit) {
+    val info = PartyStore.info
+    var tab by remember { mutableStateOf("Profile") }
+    RsRefreshOnRoomChange()
+    BackHandler { onClose() }
+
+    Box(
+        modifier.fillMaxSize().background(Color(0x88000000))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(74.dp)) // upar room ka top bar (DP/naam) nazar aata rahe
+            Column(Modifier.weight(1f).fillMaxWidth().background(PnBg)) {
+                Row(Modifier.fillMaxWidth().height(58.dp).background(PnBar), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("Profile", "Members", "Moments").forEach { t ->
+                        val sel = tab == t
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight()
+                                .background(if (sel) Brush.verticalGradient(listOf(Color(0xFF14406E), Color(0xFF0F2D52))) else SolidColor(Color.Transparent))
+                                .clickable { SoundManager.playClick(); tab = t },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(t, color = if (sel) Color.White else PnBlue, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                    Box(
+                        Modifier.size(58.dp).clickable { SoundManager.playClick(); onClose() },
+                        contentAlignment = Alignment.Center
+                    ) { Text("\u2716", color = PnBlue, fontSize = 26.sp, fontWeight = FontWeight.Black) }
+                }
+                if (info == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Loading...", color = PnHint, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    when (tab) {
+                        "Members" -> RsMembersTab(info, onOpenSettings)
+                        "Moments" -> RsMomentsTab(info)
+                        else -> RsProfileTab(info)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RsProfileTab(info: ServerMessage.PartyInfo) {
+    val context = LocalContext.current
+    var dlg by remember { mutableStateOf("") } // name | ann | leave | join
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // ---- ID + DP + name ----
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PnCard).padding(14.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("ID: ${info.ownerGameId}", color = PnHint, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "\uD83D\uDCCB", fontSize = 19.sp,
+                        modifier = Modifier.clickable {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("room id", info.ownerGameId.toString()))
+                            rsToast(context, "ID copied")
+                        }
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                AvatarImage(info.avatar, 84.dp)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        if (info.isOwner) dlg = "name" else rsToast(context, "Only the room owner can rename the room")
+                    },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        info.name, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    )
+                    if (info.isOwner) Text("\u25B6", color = PnBlue, fontSize = 16.sp)
+                }
+                RsDivider(Modifier.padding(vertical = 12.dp))
+                Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF2F7FC9)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    Text(
+                        if (info.fee > 0) "\uD83D\uDC8E ${info.fee} to join" else "Free to join",
+                        color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black
+                    )
+                }
+            }
+        }
+
+        // ---- Room level ----
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PnCard)
+                .clickable { rsToast(context, "Chat in the room to earn room exp") }
+                .padding(horizontal = 14.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Room Level", color = PnHint, fontSize = 18.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.size(38.dp).clip(CircleShape).background(PnGreen).border(2.dp, Color(0xFFF0C040), CircleShape),
+                contentAlignment = Alignment.Center
+            ) { Text("${info.level}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black) }
+            Spacer(Modifier.width(8.dp))
+            val frac = if (info.expMax > 0) (info.exp.toFloat() / info.expMax.toFloat()).coerceIn(0f, 1f) else 0f
+            Box(Modifier.width(150.dp).height(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF0A1622))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(PnGreen))
+                Text(
+                    "${info.exp}/${info.expMax}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
+        }
+
+        // ---- Announcement ----
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PnCard)
+                .clickable {
+                    if (info.isAdmin) dlg = "ann" else rsToast(context, "Only admins can edit the announcement")
+                }
+                .padding(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Announcement", color = PnHint, fontSize = 19.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                if (info.isAdmin) Text("\u25B6", color = PnBlue, fontSize = 16.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                when {
+                    info.announcement.isNotBlank() -> info.announcement
+                    info.isAdmin -> "Add your room announcement here."
+                    else -> "No announcement yet."
+                },
+                color = if (info.announcement.isBlank()) PnHint else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold
+            )
+        }
+
+        // ---- Member club ----
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PnCard).padding(14.dp)) {
+            Text("Member Club", color = PnHint, fontSize = 19.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf(
+                    "Member" to "${info.memberCount}",
+                    "Club Name" to info.name,
+                    "Club Tier" to (if (info.level > 0) "Lv ${info.level}" else "No Data")
+                ).forEach { (label, value) ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(6.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF12253A), Color(0xFF14406E))))
+                            .padding(vertical = 18.dp, horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(label, color = PnHint, fontSize = 16.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            value, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+
+        // ---- Join / Leave club ----
+        if (!info.isMember) {
+            RsButton(
+                if (info.fee > 0) "Join Club  \uD83D\uDC8E ${info.fee}" else "Join Club (Free)", filled = true,
+                modifier = Modifier.fillMaxWidth()
+            ) { if (info.fee > 0) dlg = "join" else BackendClient.partyMember("join") }
+        } else if (!info.isOwner) {
+            RsButton("Leave Club", filled = false, modifier = Modifier.fillMaxWidth()) { dlg = "leave" }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+
+    when (dlg) {
+        "name" -> RsInputDialog("Room name", info.name, "Room name", 30, onDismiss = { dlg = "" }) {
+            if (it.isNotBlank()) BackendClient.partyAdminStr("name", it)
+            dlg = ""
+        }
+        "ann" -> RsInputDialog("Announcement", info.announcement, "Add your room announcement here.", 200, multi = true, onDismiss = { dlg = "" }) {
+            BackendClient.partyAdminStr("announcement", it)
+            dlg = ""
+        }
+        "join" -> RsConfirmDialog("Join club?", "\uD83D\uDC8E ${info.fee} diamonds will be paid to the room owner.", "Join", { dlg = "" }) {
+            BackendClient.partyMember("join")
+            dlg = ""
+        }
+        "leave" -> RsConfirmDialog("Leave club?", "You will no longer be a member of this room.", "Leave", { dlg = "" }) {
+            BackendClient.partyMember("leave")
+            dlg = ""
+        }
+    }
+}
+
+@Composable
+private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Unit) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    var help by remember { mutableStateOf(false) }
+    var pick by remember { mutableStateOf<ServerMessage.PartyMember?>(null) }
+    val q = query.trim()
+    val shown = if (q.isEmpty()) info.members else info.members.filter { it.gameId.toString().contains(q) }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Members: ${info.memberCount}/${info.memberMax}", color = PnHint, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).background(Color(0xFF2A3F55)).clickable { help = true },
+                contentAlignment = Alignment.Center
+            ) { Text("?", color = PnHint, fontSize = 18.sp, fontWeight = FontWeight.Black) }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(width = 100.dp, height = 50.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF123A5C)).border(2.dp, Color(0xFF1D86B8), RoundedCornerShape(12.dp))
+                    .clickable {
+                        SoundManager.playClick()
+                        if (info.isAdmin) onOpenSettings() else rsToast(context, "Only admins can manage the room")
+                    },
+                contentAlignment = Alignment.Center
+            ) { Text("\u2699\uFE0F", fontSize = 26.sp) }
+        }
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            RsField(
+                query, { if (it.length <= 16) query = it }, "Search by ID", Modifier.weight(1f),
+                textColor = Color.White, hintColor = Color(0xFF3F7DB8), bg = Color(0xFF10263B),
+                borderColor = Color(0xFF1D5E9A), numeric = true
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.size(50.dp).clip(CircleShape).background(Color(0xFF123A5C)).border(2.dp, Color(0xFF1D86B8), CircleShape)
+                    .clickable { SoundManager.playClick(); query = "" },
+                contentAlignment = Alignment.Center
+            ) { Text(if (q.isEmpty()) "\uD83D\uDD0D" else "\u2716", fontSize = 22.sp, color = Color.White) }
+        }
+        if (shown.isEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
+                Text(if (q.isEmpty()) "No members yet" else "No member with this ID", color = PnHint, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            items(shown) { m ->
+                val canManage = info.isAdmin && m.role != "owner" && m.gameId != BackendClient.gameId &&
+                    (info.isOwner || m.role == "member")
+                Column(Modifier.fillMaxWidth().clickable(enabled = canManage) { SoundManager.playClick(); pick = m }) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AvatarImage(m.avatar, 62.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    m.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                when (m.role) {
+                                    "owner" -> Text("\uD83D\uDC51", fontSize = 17.sp)
+                                    "admin" -> Text("\u2B50", fontSize = 17.sp)
+                                }
+                                if (m.online) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFF3DFF9A)))
+                                }
+                            }
+                            Text("Joined for ${m.joinedDays} day(s)", color = Color(0xFF5D6F82), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
+                        if (canManage) Text("\u22EE", color = PnBlue, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                    }
+                    RsDivider(color = Color(0x33FFFFFF))
+                }
+            }
+        }
+    }
+
+    if (help) {
+        AlertDialog(
+            onDismissRequest = { help = false },
+            title = { Text("Members", fontWeight = FontWeight.Black) },
+            text = {
+                Text(
+                    "Members are the people who joined this room's club. Anyone can join from the Profile tab " +
+                        "(a membership fee may apply). Owner \uD83D\uDC51 and admins \u2B50 manage the room from Settings."
+                )
+            },
+            confirmButton = { TextButton(onClick = { help = false }) { Text("OK") } }
+        )
+    }
+    pick?.let { m ->
+        AlertDialog(
+            onDismissRequest = { pick = null },
+            title = { Text("${m.name}  (ID:${m.gameId})", fontWeight = FontWeight.Black) },
+            text = {
+                Column {
+                    if (info.isOwner && m.role != "owner") {
+                        TextButton(onClick = {
+                            BackendClient.partyAdminGame(if (m.role == "admin") "admin_remove" else "admin_add", m.gameId)
+                            pick = null
+                        }) { Text(if (m.role == "admin") "Remove admin" else "Make admin") }
+                    }
+                    TextButton(onClick = { BackendClient.partyAdminGame("remove_member", m.gameId); pick = null }) { Text("Remove from club") }
+                    TextButton(onClick = { BackendClient.partyAdminGame("block_member", m.gameId); pick = null }) { Text("Block from room") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pick = null }) { Text("Close") } }
+        )
+    }
+}
+
+@Composable
+private fun RsMomentsTab(info: ServerMessage.PartyInfo) {
+    var draft by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+        if (info.isMember) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                RsField(
+                    draft, { if (it.length <= 200) draft = it }, "Share a moment...", Modifier.weight(1f),
+                    textColor = Color.White, hintColor = Color(0xFF3F7DB8), bg = Color(0xFF10263B), borderColor = Color(0xFF1D5E9A)
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.height(46.dp).clip(RoundedCornerShape(23.dp)).background(PnGold)
+                        .clickable {
+                            val t = draft.trim()
+                            if (t.isNotEmpty()) { SoundManager.playClick(); BackendClient.partyMoment("post", t); draft = "" }
+                        }
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("Post", color = Color(0xFF3A2600), fontSize = 16.sp, fontWeight = FontWeight.Black) }
+            }
+        } else {
+            Text(
+                "Join the club (Profile tab) to post moments.", color = PnHint, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(vertical = 14.dp)
+            )
+        }
+        if (info.moments.isEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
+                Text("No moments yet", color = PnHint, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(info.moments) { m ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PnCard).padding(12.dp)) {
+                    AvatarImage(m.avatar, 46.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                m.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(rsAgo(m.at), color = PnHint, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(m.text, color = Color(0xFFD8E6F5), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (m.canDelete) {
+                        Text(
+                            "\uD83D\uDDD1\uFE0F", fontSize = 22.sp,
+                            modifier = Modifier.clickable { SoundManager.playClick(); BackendClient.partyMoment("delete", m.id) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 2) SETTINGS
+// ============================================================================
+@Composable
+private fun StCard(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StCard)
+            .border(2.dp, Color(0xFFBFE9DA), RoundedCornerShape(16.dp))
+    ) { content() }
+}
+
+@Composable
+private fun StRow(title: String, hint: String? = null, value: String? = null, arrow: Boolean = true, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { SoundManager.playClick(); onClick() }.padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = StText, fontSize = 19.sp, fontWeight = FontWeight.Black)
+            if (hint != null) Text(hint, color = StHint, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        if (value != null) {
+            Text(value, color = StAccent, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.width(10.dp))
+        }
+        if (arrow) Text("\u25B6", color = StAccent, fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun StSmallButton(label: String, danger: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(if (danger) Color(0xFFE05A5A) else StAccent)
+            .clickable { SoundManager.playClick(); onClick() }.padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) { Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black) }
+}
+
+@Composable
+fun RoomSettingsOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onEditPhoto: () -> Unit) {
+    val context = LocalContext.current
+    val info = PartyStore.info
+    var page by remember { mutableStateOf("main") } // main | keywords | admins | remove | blocked | ops
+    var dlg by remember { mutableStateOf("") }      // name | ann | mic | msg | fee
+    var confirmRemove by remember { mutableStateOf<ServerMessage.PartyMember?>(null) }
+    RsRefreshOnRoomChange()
+    BackHandler { if (page != "main") page = "main" else onClose() }
+
+    Box(
+        modifier.fillMaxSize().background(Brush.verticalGradient(listOf(StTop, StBottom)))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            // ---- Header ----
+            Box(Modifier.fillMaxWidth().height(64.dp).background(Color(0x33000000))) {
+                if (page != "main") {
+                    Box(
+                        Modifier.align(Alignment.CenterStart).size(64.dp).clickable { SoundManager.playClick(); page = "main" },
+                        contentAlignment = Alignment.Center
+                    ) { Text("\u2039", color = Color(0xFF7CF0CD), fontSize = 38.sp, fontWeight = FontWeight.Black) }
+                }
+                Text(
+                    when (page) {
+                        "keywords" -> "Keyword Blocking"
+                        "admins" -> "Admin Permission"
+                        "remove" -> "Remove Members"
+                        "blocked" -> "Room Entry Blocked List"
+                        "ops" -> "Operation Records"
+                        else -> "Settings"
+                    },
+                    color = Color(0xFF7CF0CD), fontSize = 26.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+                Box(
+                    Modifier.align(Alignment.CenterEnd).size(64.dp).clickable { SoundManager.playClick(); onClose() },
+                    contentAlignment = Alignment.Center
+                ) { Text("\u2716", color = Color(0xFF7CF0CD), fontSize = 28.sp, fontWeight = FontWeight.Black) }
+            }
+
+            if (info == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Loading...", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                val needOwner: (() -> Unit) -> Unit = { block ->
+                    if (info.isOwner) block() else rsToast(context, "Only the room owner can change this")
+                }
+                val needAdmin: (() -> Unit) -> Unit = { block ->
+                    if (info.isAdmin) block() else rsToast(context, "Only admins can change this")
+                }
+
+                when (page) {
+                    "keywords" -> StKeywordsPage(info)
+                    "admins" -> StAdminsPage(info)
+                    "remove" -> StRemovePage(info) { confirmRemove = it }
+                    "blocked" -> StBlockedPage(info)
+                    "ops" -> StOpsPage(info)
+                    else -> Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // ---- Room card: DP + name + announcement ----
+                        StCard {
+                            Row(Modifier.fillMaxWidth().padding(14.dp)) {
+                                Box(Modifier.clickable { SoundManager.playClick(); onEditPhoto() }) {
+                                    AvatarImage(info.avatar, 84.dp)
+                                    Box(
+                                        Modifier.align(Alignment.BottomEnd).size(34.dp).clip(CircleShape).background(Color(0xFF3A3F42)),
+                                        contentAlignment = Alignment.Center
+                                    ) { Text("\u270F\uFE0F", fontSize = 17.sp) }
+                                }
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { needOwner { dlg = "name" } }.padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            info.name, color = StText, fontSize = 20.sp, fontWeight = FontWeight.Black,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                        )
+                                        Text("\u25B6", color = StAccent, fontSize = 16.sp)
+                                    }
+                                    RsDivider(Modifier.padding(vertical = 8.dp), color = Color(0x884CC9A0))
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { needAdmin { dlg = "ann" } },
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Text(
+                                            info.announcement.ifBlank { "Add your room announcement here." },
+                                            color = StHint, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                        )
+                                        Text("\u25B6", color = StAccent, fontSize = 16.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        // ---- Mic / Messaging / Keywords ----
+                        StCard {
+                            StRow("Mic Permission", value = rsPermLabel(info.micPerm)) { needAdmin { dlg = "mic" } }
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
+                            StRow(
+                                "Messaging Restrictions",
+                                hint = if (info.msgPerm == "all") "Set messaging restrictions for the room" else "Now: ${rsPermLabel(info.msgPerm)}"
+                            ) { needAdmin { dlg = "msg" } }
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
+                            StRow(
+                                "Keyword Blocking",
+                                hint = if (info.keywords.isEmpty()) "Messages containing blocked keywords will be hidden in the room"
+                                else "${info.keywords.size} blocked keyword(s)"
+                            ) { needAdmin { page = "keywords" } }
+                        }
+
+                        // ---- Admin / Fee ----
+                        StCard {
+                            StRow("Admin Permission") { needOwner { page = "admins" } }
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
+                            Row(
+                                Modifier.fillMaxWidth().clickable { SoundManager.playClick(); needOwner { dlg = "fee" } }
+                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Membership Fee", color = StText, fontSize = 19.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                                Text("\uD83D\uDC8E ${info.fee}", color = Color(0xFF1CA7E8), fontSize = 19.sp, fontWeight = FontWeight.Black)
+                                Spacer(Modifier.width(10.dp))
+                                Text("\u25B6", color = StAccent, fontSize = 16.sp)
+                            }
+                        }
+
+                        // ---- Members tools ----
+                        StCard {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Auto Remove Inactive Members", color = StText, fontSize = 19.sp, fontWeight = FontWeight.Black,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = info.autoRemove,
+                                    onCheckedChange = { on -> needOwner { BackendClient.partyAdminFlag("auto_remove", on) } }
+                                )
+                            }
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
+                            StRow("Remove Members") { needAdmin { page = "remove" } }
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
+                            StRow("Room Entry Blocked List") { needAdmin { page = "blocked" } }
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
+                            StRow("Operation Records") { needAdmin { page = "ops" } }
+                        }
+                        Text(
+                            "Auto remove: members inactive for 30 days are removed from the club.",
+                            color = Color(0xFFBFF3E1), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+
+                // ---- Dialogs ----
+                when (dlg) {
+                    "name" -> RsInputDialog("Room name", info.name, "Room name", 30, onDismiss = { dlg = "" }) {
+                        if (it.isNotBlank()) BackendClient.partyAdminStr("name", it)
+                        dlg = ""
+                    }
+                    "ann" -> RsInputDialog("Announcement", info.announcement, "Add your room announcement here.", 200, multi = true, onDismiss = { dlg = "" }) {
+                        BackendClient.partyAdminStr("announcement", it)
+                        dlg = ""
+                    }
+                    "fee" -> RsInputDialog("Membership fee (diamonds)", if (info.fee > 0) info.fee.toString() else "", "0 = free", 6, numeric = true, onDismiss = { dlg = "" }) {
+                        BackendClient.partyAdminAmount("fee", (it.toLongOrNull() ?: 0L).coerceIn(0L, 100000L))
+                        dlg = ""
+                    }
+                    "mic" -> RsChoiceDialog(
+                        "Mic Permission",
+                        listOf("all" to "Everyone can take a mic", "members" to "Members only", "admins" to "Admins only"),
+                        info.micPerm, onPick = { BackendClient.partyAdminStr("mic_perm", it); dlg = "" }, onDismiss = { dlg = "" }
+                    )
+                    "msg" -> RsChoiceDialog(
+                        "Messaging Restrictions",
+                        listOf("all" to "Everyone can message", "members" to "Members only", "admins" to "Admins only", "none" to "Nobody (muted for all)"),
+                        info.msgPerm, onPick = { BackendClient.partyAdminStr("msg_perm", it); dlg = "" }, onDismiss = { dlg = "" }
+                    )
+                }
+                confirmRemove?.let { m ->
+                    RsConfirmDialog("Remove ${m.name}?", "They will be removed from the club (ID:${m.gameId}).", "Remove", { confirmRemove = null }) {
+                        BackendClient.partyAdminGame("remove_member", m.gameId)
+                        confirmRemove = null
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StListRow(avatar: String, title: String, sub: String?, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            AvatarImage(avatar, 52.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = StText, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (sub != null) Text(sub, color = StHint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            content()
+        }
+        RsDivider(Modifier.padding(horizontal = 14.dp), color = Color(0x884CC9A0))
+    }
+}
+
+@Composable
+private fun StPageBox(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(14.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(StCard)) { content() }
+    }
+}
+
+@Composable
+private fun StEmpty(text: String) {
+    Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
+        Text(text, color = StHint, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun StKeywordsPage(info: ServerMessage.PartyInfo) {
+    var word by remember { mutableStateOf("") }
+    val add = {
+        val w = word.trim().lowercase()
+        if (w.isNotEmpty() && w !in info.keywords) BackendClient.partyAdminWords(info.keywords + w)
+        word = ""
+    }
+    StPageBox {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            RsField(
+                word, { if (it.length <= 20) word = it }, "Add a keyword", Modifier.weight(1f),
+                textColor = Color(0xFF14574C), hintColor = StHint, bg = Color.White, borderColor = Color(0xFFBFE9DA)
+            )
+            Spacer(Modifier.width(10.dp))
+            StSmallButton("Add") { add() }
+        }
+        Text(
+            "Messages from members containing these words are not shown in the room.",
+            color = StHint, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp)
+        )
+        if (info.keywords.isEmpty()) StEmpty("No blocked keywords")
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(info.keywords) { k ->
+                Column(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(k, color = StText, fontSize = 18.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                        StSmallButton("Delete", danger = true) { BackendClient.partyAdminWords(info.keywords.filter { it != k }) }
+                    }
+                    RsDivider(Modifier.padding(horizontal = 14.dp), color = Color(0x884CC9A0))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StAdminsPage(info: ServerMessage.PartyInfo) {
+    val list = info.members.filter { it.role != "owner" }
+    StPageBox {
+        Text(
+            "Admins can edit the announcement, mic/message rules, keywords, and remove or block members.",
+            color = StHint, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(14.dp)
+        )
+        if (list.isEmpty()) StEmpty("No members yet — members can join from the Profile tab")
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(list) { m ->
+                StListRow(m.avatar, m.name, if (m.role == "admin") "Admin \u2B50  \u2022  ID:${m.gameId}" else "ID:${m.gameId}") {
+                    if (m.role == "admin") StSmallButton("Remove admin", danger = true) { BackendClient.partyAdminGame("admin_remove", m.gameId) }
+                    else StSmallButton("Make admin") { BackendClient.partyAdminGame("admin_add", m.gameId) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StRemovePage(info: ServerMessage.PartyInfo, onPick: (ServerMessage.PartyMember) -> Unit) {
+    val list = info.members.filter { it.role != "owner" && (info.isOwner || it.role == "member") }
+    StPageBox {
+        if (list.isEmpty()) StEmpty("No members to remove")
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(list) { m ->
+                StListRow(
+                    m.avatar, m.name,
+                    "ID:${m.gameId}  \u2022  Joined ${m.joinedDays} day(s)  \u2022  Inactive ${m.inactiveDays} day(s)"
+                ) { StSmallButton("Remove", danger = true) { onPick(m) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StBlockedPage(info: ServerMessage.PartyInfo) {
+    val context = LocalContext.current
+    var idText by remember { mutableStateOf("") }
+    StPageBox {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            RsField(
+                idText, { if (it.length <= 16) idText = it }, "Block by user ID", Modifier.weight(1f),
+                textColor = Color(0xFF14574C), hintColor = StHint, bg = Color.White, borderColor = Color(0xFFBFE9DA), numeric = true
+            )
+            Spacer(Modifier.width(10.dp))
+            StSmallButton("Block", danger = true) {
+                val id = idText.trim().toLongOrNull()
+                if (id == null) rsToast(context, "Enter a valid ID") else { BackendClient.partyAdminGame("block_member", id); idText = "" }
+            }
+        }
+        if (info.blocked.isEmpty()) StEmpty("No blocked users")
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(info.blocked) { b ->
+                StListRow(b.avatar, b.name, "ID:${b.gameId}") {
+                    StSmallButton("Unblock") { BackendClient.partyAdminGame("unblock", b.gameId) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StOpsPage(info: ServerMessage.PartyInfo) {
+    StPageBox {
+        if (info.ops.isEmpty()) StEmpty("No records yet")
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(info.ops) { o ->
+                Column(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(o.text, color = StText, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                        Text(rsDate(o.at), color = StHint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    RsDivider(Modifier.padding(horizontal = 14.dp), color = Color(0x884CC9A0))
+                }
+            }
+        }
+    }
+}

@@ -46,7 +46,6 @@ import com.voiceludo.app.net.SessionStore
 // league-rank locked cards, mode grid (2&4 Players / Team), bottom nav (Events/Battle/Chat/Social).
 // Sab image assets wahi postimg.cc links hain jo index.html mein the, taake look bilkul match kare.
 private const val HOME_BG_IMG = "file:///android_asset/img/lobby_bg.png"
-private const val NAV_GLOW_IMG = "file:///android_asset/img/selected-light-green-glow-transparent.png"
 private const val PILL_BG_IMG = "file:///android_asset/img/bg-add-coin.png"
 
 // Home screen ka layout ab server (admin panel) se aata hai — AppConfigStore.
@@ -543,16 +542,7 @@ private fun BottomNav(tap: (String, () -> Unit) -> Unit, onChat: () -> Unit = {}
 @Composable
 private fun NavItem(iconUrl: String, label: String, active: Boolean = false, layoutModifier: Modifier = Modifier, fontSp: androidx.compose.ui.unit.TextUnit = 12.sp, onClick: () -> Unit = {}) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = layoutModifier.clickable { SoundManager.playClick(); onClick() }) {
-        Box(contentAlignment = Alignment.Center) {
-            if (active) {
-                AsyncImage(
-                    model = NAV_GLOW_IMG,
-                    contentDescription = null,
-                    modifier = Modifier.size(width = 78.dp, height = 57.dp)
-                )
-            }
-            RemoteArt(url = iconUrl, contentDescription = label, modifier = Modifier.size(if (active) 56.dp else 46.dp))
-        }
+        NavIconBox(iconUrl, label, active)
         Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp)
     }
 }
