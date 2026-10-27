@@ -168,7 +168,7 @@ object PartyStore {
 // Chhote drawn icons (koi extra library / image nahi chahiye)
 // ============================================================================
 @Composable
-private fun BlankAvatar(size: Dp, bg: Color = Color(0xFFDADADA), fg: Color = Color(0xFFB4B4B4)) {
+internal fun BlankAvatar(size: Dp, bg: Color = Color(0xFFDADADA), fg: Color = Color(0xFFB4B4B4)) {
     Canvas(modifier = Modifier.size(size).clip(CircleShape).background(bg)) {
         val w = this.size.width
         val h = this.size.height
@@ -178,7 +178,7 @@ private fun BlankAvatar(size: Dp, bg: Color = Color(0xFFDADADA), fg: Color = Col
 }
 
 @Composable
-private fun AvatarImage(url: String, size: Dp) {
+internal fun AvatarImage(url: String, size: Dp) {
     if (url.isBlank()) {
         BlankAvatar(size)
     } else {
@@ -357,7 +357,11 @@ fun PartyLobbyScreen(navController: NavController) {
                         )
                     }
                 }
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { SearchIcon(30.dp, Color(0xFF3DDDB0)) }
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape)
+                        .clickable { SoundManager.playClick(); navController.navigate("vp_search") { launchSingleTop = true } },
+                    contentAlignment = Alignment.Center
+                ) { SearchIcon(30.dp, Color(0xFF3DDDB0)) }
             }
 
             val mine = PartyStore.myRoom
@@ -468,7 +472,15 @@ fun PartyLobbyScreen(navController: NavController) {
             }
 
             // ---- Bottom nav (Chat active) ----
-            LobbyBottomNav(onOther = { navController.popBackStack() })
+            LobbyBottomNav(active = "navChat", onSelect = { key ->
+                if (key == "navSocial") {
+                    if (!navController.popBackStack("vp_social", false)) {
+                        navController.navigate("vp_social") { launchSingleTop = true }
+                    }
+                } else {
+                    navController.popBackStack()
+                }
+            })
         }
 
         loading?.let { com.voiceludo.app.ui.common.LoadingOverlay(it) }
@@ -521,7 +533,7 @@ private fun RoomRow(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
 private const val LOBBY_NAV_GLOW = "file:///android_asset/img/selected-light-green-glow-transparent.png"
 
 @Composable
-private fun LobbyBottomNav(onOther: () -> Unit) {
+internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Unit) {
     // (config key, default icon, default label) — home ke BottomNav jaisa order
     val items = listOf(
         Triple("navEvents", "file:///android_asset/img/Events.png", "Events"),
@@ -534,24 +546,24 @@ private fun LobbyBottomNav(onOther: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         items.forEach { (key, defIcon, defLabel) ->
-            val active = key == "navChat"
+            val isActive = key == active
             val e = AppConfigStore.element(key)
             val icon = e.image.ifBlank { defIcon }
             val label = e.label.ifBlank { defLabel }
             val fontSp = (if (e.fontSize > 0) e.fontSize else 12).sp
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable(enabled = !active) { SoundManager.playClick(); onOther() }
+                modifier = Modifier.clickable(enabled = !isActive) { SoundManager.playClick(); onSelect(key) }
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (active) {
+                    if (isActive) {
                         AsyncImage(
                             model = LOBBY_NAV_GLOW,
                             contentDescription = null,
                             modifier = Modifier.size(width = 78.dp, height = 57.dp)
                         )
                     }
-                    RemoteArt(url = icon, contentDescription = label, modifier = Modifier.size(if (active) 56.dp else 46.dp))
+                    RemoteArt(url = icon, contentDescription = label, modifier = Modifier.size(if (isActive) 56.dp else 46.dp))
                 }
                 Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp)
             }

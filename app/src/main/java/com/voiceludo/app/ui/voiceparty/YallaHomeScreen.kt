@@ -181,7 +181,11 @@ fun YallaHomeScreen(navController: NavController) {
                 Spacer(Modifier.height(28.dp))
                 ModeGrid(tap = { key, fallback -> tap(key, fallback) }, navController = navController)
             }
-            BottomNav(tap = tap, onChat = { navController.navigate("vp_party") { launchSingleTop = true } })
+            BottomNav(
+                tap = tap,
+                onChat = { navController.navigate("vp_party") { launchSingleTop = true } },
+                onSocial = { navController.navigate("vp_social") { launchSingleTop = true } }
+            )
         }
         // Admin panel (Screens > Home) ke extra icons / SVG / text / buttons
         ConfigScreenElements("home", navController, "front")
@@ -515,7 +519,7 @@ private fun ModeCard(
 }
 
 @Composable
-private fun BottomNav(tap: (String, () -> Unit) -> Unit, onChat: () -> Unit = {}) {
+private fun BottomNav(tap: (String, () -> Unit) -> Unit, onChat: () -> Unit = {}, onSocial: () -> Unit = {}) {
     var active by remember { mutableStateOf("Events") }
     // Panel mein icon par "Tap par kaam" (jaise Page kholo) set ho to wohi chalta hai.
     val go: (String) -> Unit = { key -> tap(key) { } }
@@ -529,7 +533,7 @@ private fun BottomNav(tap: (String, () -> Unit) -> Unit, onChat: () -> Unit = {}
         NavItem(cfgImg("navEvents", "file:///android_asset/img/Events.png"), cfgLabel("navEvents", "Events"), active == "Events", Modifier.homeLayout("navEvents"), cfgFont("navEvents", 12)) { active = "Events"; go("navEvents") }
         NavItem(cfgImg("navBattle", "file:///android_asset/img/Battle.png"), cfgLabel("navBattle", "Battle"), active == "Battle", Modifier.homeLayout("navBattle"), cfgFont("navBattle", 12)) { active = "Battle"; go("navBattle") }
         NavItem(cfgImg("navChat", "file:///android_asset/img/Chat.png"), cfgLabel("navChat", "Chat"), active == "Chat", Modifier.homeLayout("navChat"), cfgFont("navChat", 12)) { active = "Chat"; tap("navChat") { onChat() } }
-        NavItem(cfgImg("navSocial", "file:///android_asset/img/Social.png"), cfgLabel("navSocial", "Social"), active == "Social", Modifier.homeLayout("navSocial"), cfgFont("navSocial", 12)) { active = "Social"; go("navSocial") }
+        NavItem(cfgImg("navSocial", "file:///android_asset/img/Social.png"), cfgLabel("navSocial", "Social"), active == "Social", Modifier.homeLayout("navSocial"), cfgFont("navSocial", 12)) { active = "Social"; tap("navSocial") { onSocial() } }
     }
 }
 

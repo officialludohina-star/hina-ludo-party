@@ -52,6 +52,9 @@ import com.voiceludo.app.ui.voiceparty.YallaHomeScreen
 import com.voiceludo.app.ui.voiceparty.PartyLobbyScreen
 import com.voiceludo.app.ui.voiceparty.PartyRoomScreen
 import com.voiceludo.app.ui.voiceparty.ProfileEditScreen
+import com.voiceludo.app.ui.voiceparty.SearchScreen
+import com.voiceludo.app.ui.voiceparty.UserProfileScreen
+import com.voiceludo.app.ui.voiceparty.SocialScreen
 import com.voiceludo.app.ui.voiceparty.AccountStore
 import com.voiceludo.app.ui.voiceparty.SplashAutoLoginScreen
 import com.voiceludo.app.net.BackendClient
@@ -247,6 +250,12 @@ class MainActivity : ComponentActivity() {
                             composable("vp_home") { YallaHomeScreen(navController) }
                             composable("vp_party") { PartyLobbyScreen(navController) }
                             composable("vp_party_room") { PartyRoomScreen(navController) }
+                            // Search (ID se user/room), kisi user ka profile, aur Social (friends/messages)
+                            composable("vp_search") { SearchScreen(navController) }
+                            composable("vp_user/{gameId}") { entry ->
+                                UserProfileScreen(navController, entry.arguments?.getString("gameId") ?: "")
+                            }
+                            composable("vp_social") { SocialScreen(navController) }
                             // Admin panel se banaye gaye naye pages
                             composable("vp_page/{id}") { entry ->
                                 ConfigPageScreen(navController, entry.arguments?.getString("id") ?: "")

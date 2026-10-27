@@ -179,6 +179,14 @@ sealed class ServerMessage {
     data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "")
     data class PartyRooms(val rooms: List<PartyRoomItem>, val myRoomId: String = "", val myRoom: PartyRoomItem? = null) : ServerMessage()
     object PartyClosed : ServerMessage()
+    // Search screen: numeric Game ID dhoondne ka jawab (backend usersearch.go).
+    // found=false -> is ID ka koi user nahi. room=null -> user hai lekin usne room nahi banaya.
+    data class UserSearch(
+        val query: String,
+        val found: Boolean,
+        val card: PlayerCardData? = null,
+        val room: PartyRoomItem? = null
+    ) : ServerMessage()
     object ConnectionOpened : ServerMessage()
     data class ConnectionClosed(val reason: String) : ServerMessage()
 }
@@ -499,6 +507,10 @@ object BackendClient {
         val t = text.trim()
         if (t.isEmpty()) return
         send(JSONObject().put("type", "party_chat").put("text", t))
+    }
+    // Search screen / user profile: numeric Game ID se user (+ uska room) dhoondo -> ServerMessage.UserSearch
+    fun searchUser(query: String) {
+        send(JSONObject().put("type", "search_user").put("query", query.trim()))
     }
     fun partyLeave() {
         inParty = false
@@ -876,6 +888,34 @@ object BackendClient {
                     }, obj.optString("my_room_id"), obj.optJSONObject("my_room")?.let { m ->
                         ServerMessage.PartyRoomItem(m.optString("room_id"), m.optString("name"), m.optInt("members"), m.optLong("owner_game_id"), m.optString("avatar"))
                     })
+                }
+                "user_search" -> {
+                    val c = obj.optJSONObject("card")
+                    val r = obj.optJSONObject("room")
+                    ServerMessage.UserSearch(
+                        query = obj.optString("query"),
+                        found = obj.optBoolean("found", false),
+                        card = c?.let {
+                            PlayerCardData(
+                                name = it.optString("name"),
+                                avatar = it.optString("avatar"),
+                                bio = it.optString("bio"),
+                                gender = it.optString("gender", "male"),
+                                flagIcon = it.optString("flagIcon"),
+                                gameId = it.optLong("gameId"),
+                                wins = it.optLong("wins"),
+                                losses = it.optLong("losses"),
+                                games = it.optLong("games"),
+                                winRate = it.optInt("winRate")
+                            )
+                        },
+                        room = r?.let {
+                            ServerMessage.PartyRoomItem(
+                                it.optString("room_id"), it.optString("name"), it.optInt("members"),
+                                it.optLong("owner_game_id"), it.optString("avatar")
+                            )
+                        }
+                    )
                 }
                 "party_closed" -> { inParty = false; partySeated = false; ServerMessage.PartyClosed }
                 "autoMode" -> ServerMessage.AutoMode(obj.optString("color"), obj.optBoolean("on", false))
