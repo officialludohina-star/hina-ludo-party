@@ -555,15 +555,28 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
     var result by remember { mutableStateOf<ServerMessage.UserSearch?>(null) }
     var errorText by remember { mutableStateOf("") }
     var attempt by remember { mutableStateOf(0) }
+    // Add Friend: self | friend | pending_out | pending_in | none ("" = abhi pata nahi / purana server)
+    var relation by remember { mutableStateOf("") }
+    var friendBusy by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
+        FriendsStore.ensure(context)
         val main = Handler(Looper.getMainLooper())
         val l: (ServerMessage) -> Unit = { m ->
             main.post {
                 when (m) {
                     is ServerMessage.UserSearch -> if (m.query == gameId) {
                         result = m
+                        relation = m.relation
                         phase = "done"
+                    }
+                    is ServerMessage.FriendResult -> {
+                        val shownId = result?.card?.gameId ?: 0L
+                        if (m.gameId.toString() == gameId || (shownId != 0L && m.gameId == shownId)) {
+                            friendBusy = false
+                            if (m.relation.isNotBlank()) relation = m.relation
+                            srToast(context, m.message)
+                        }
                     }
                     is ServerMessage.Err -> if (phase == "loading") {
                         errorText = m.message
@@ -575,6 +588,13 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
         }
         BackendClient.addListener(l)
         onDispose { BackendClient.removeListener(l) }
+    }
+    // Server jawab na de to button hamesha ke liye "busy" na rahe
+    LaunchedEffect(friendBusy) {
+        if (friendBusy) {
+            delay(8_000)
+            friendBusy = false
+        }
     }
     // Screen khulte hi (ya Retry par) profile mangwao
     LaunchedEffect(gameId, attempt) {
@@ -732,6 +752,26 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
                             }
                         }
                     }
+
+                    // ---- Add Friend / Request Sent / Accept / Message ----
+                    val targetId = if (card.gameId != 0L) card.gameId else (gameId.toLongOrNull() ?: 0L)
+                    if (relation != "self" && targetId != 0L) {
+                        Spacer(Modifier.height(22.dp))
+                        val (label, enabled) = when (relation) {
+                            "pending_out" -> "Request Sent" to false
+                            "pending_in" -> "Accept Friend Request" to true
+                            "friend" -> "Message" to true
+                            else -> "Add Friend" to true
+                        }
+                        SrFriendButton(label, enabled && !friendBusy, friendBusy) {
+                            SoundManager.playClick()
+                            when (relation) {
+                                "pending_in" -> { friendBusy = true; FriendsStore.accept(targetId) }
+                                "friend" -> navController.navigate("vp_dm/$targetId") { launchSingleTop = true }
+                                else -> { friendBusy = true; BackendClient.sendFriendRequest(targetId) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -746,6 +786,29 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
         ) { SrCloseIcon(28.dp, Color.White) }
 
         if (joiner.joining) com.voiceludo.app.ui.common.LoadingOverlay("Joining room...")
+    }
+}
+
+// Profile ke neeche ka bada peela button (Go Find Rooms jaisa) — Add Friend / Request Sent / Accept / Message.
+@Composable
+private fun SrFriendButton(label: String, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val bg = if (enabled || busy) Brush.verticalGradient(listOf(Color(0xFFFFD84A), Color(0xFFFFC21A)))
+    else Brush.verticalGradient(listOf(Color(0xFFC9D8D2), Color(0xFFB4C5BD)))
+    Box(
+        Modifier.fillMaxWidth(0.78f).height(58.dp).clip(shape).background(bg)
+            .border(2.dp, if (enabled || busy) Color(0xFFD9A100) else Color(0xFF9DB1A8), shape)
+            .clickable(enabled = enabled) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        if (busy) {
+            CircularProgressIndicator(color = Color(0xFF9A5B00), strokeWidth = 3.dp, modifier = Modifier.size(26.dp))
+        } else {
+            Text(
+                label, color = if (enabled) Color(0xFF9A5B00) else Color(0xFF6F8279),
+                fontSize = 22.sp, fontWeight = FontWeight.Black, maxLines = 1
+            )
+        }
     }
 }
 

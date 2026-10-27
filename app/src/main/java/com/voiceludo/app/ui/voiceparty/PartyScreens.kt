@@ -553,7 +553,8 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
             val fontSp = (if (e.fontSize > 0) e.fontSize else 12).sp
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable(enabled = !isActive) { SoundManager.playClick(); onSelect(key) }
+                // Home ke BottomNav jaisa hi panel wala size/jagah/animation (warna Chat/Social par bataan chhote dikhte the)
+                modifier = Modifier.homeLayout(key).clickable(enabled = !isActive) { SoundManager.playClick(); onSelect(key) }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (isActive) {

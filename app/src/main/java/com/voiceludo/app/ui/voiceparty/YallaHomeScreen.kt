@@ -64,7 +64,7 @@ private fun cfgFont(key: String, default: Int): androidx.compose.ui.unit.TextUni
 // Kisi bhi icon/card par lagao — panel ke mutabiq offset, size, dikhna/chhupna
 // aur animation apply hota hai.
 @Composable
-private fun Modifier.homeLayout(key: String): Modifier {
+internal fun Modifier.homeLayout(key: String): Modifier {
     val e = AppConfigStore.element(key)
     return this
         .offset(x = e.x.dp, y = e.y.dp)
@@ -91,6 +91,9 @@ fun YallaHomeScreen(navController: NavController) {
         com.voiceludo.app.audio.SoundManager.startLobbyMusic(context)
         onDispose { com.voiceludo.app.audio.SoundManager.stopLobbyMusic() }
     }
+
+    // Friend request / DM kisi bhi screen par aaye to pakadne ke liye (FriendsStore ek dafa listener lagata hai).
+    androidx.compose.runtime.LaunchedEffect(Unit) { FriendsStore.ensure(context) }
 
     // Home khulte hi apna on-device saved naam/avatar (agar avatar pehle se
     // upload ho kar hosted URL ban chuka ho) ek dafa bekend ko sync kar dete

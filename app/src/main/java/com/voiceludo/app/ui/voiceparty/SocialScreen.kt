@@ -20,10 +20,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,16 +48,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.voiceludo.app.audio.SoundManager
+import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.net.ServerMessage
 
 // ============================================================================
 // Social screen (bottom nav ka "Social" button) — friends / messages.
 //
 //   Tabs: Facebook Friends | Game Friends | Messages | Recent
 //
-// Abhi backend mein dost (friends) ka system nahi hai, isliye friends/recent tabs khali
-// ("No friends" / "No records") dikhte hain; Messages tab mein System / Activity /
-// Friend Requests ki rows hain. Upar wala search box aur "+" button Search screen
-// (numeric ID se user/room dhoondna) kholte hain.
+// Game Friends: dosto ki list (naam + DP + ID), tap par DM chat (DmChatScreen).
+// Messages: System / Activity / Friend Requests (aayi hui requests: naam + DP + Accept/Reject)
+// aur jin dosto se baat hui unki rows. Data FriendsStore se aata hai (backend friends.go).
+// Upar wala search box aur "+" button Search screen (numeric ID se user/room dhoondna) kholte hain.
 // ============================================================================
 
 private val SoBgTop = Color(0xFF14574C)
@@ -105,6 +110,17 @@ private fun SoSearchIcon(size: Dp, color: Color) {
 fun SocialScreen(navController: NavController) {
     val context = LocalContext.current
     var tab by remember { mutableStateOf("Game Friends") }
+    var showRequests by remember { mutableStateOf(false) }
+
+    // Screen khulte hi dost + requests taza karo (naye push FriendsStore khud pakadta hai).
+    LaunchedEffect(Unit) {
+        FriendsStore.ensure(context)
+        BackendClient.requestFriendList()
+    }
+    androidx.activity.compose.BackHandler(enabled = showRequests) { showRequests = false }
+    val openChat: (Long) -> Unit = { gid ->
+        navController.navigate("vp_dm/$gid") { launchSingleTop = true }
+    }
 
     val openSearch = {
         SoundManager.playClick()
@@ -145,7 +161,7 @@ fun SocialScreen(navController: NavController) {
                         Modifier.weight(1f).fillMaxHeight()
                             .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
                             .background(if (sel) SoTabOn else SoTabOff)
-                            .clickable { SoundManager.playClick(); tab = t },
+                            .clickable { SoundManager.playClick(); showRequests = false; tab = t },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -164,9 +180,15 @@ fun SocialScreen(navController: NavController) {
                     .clip(RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp))
                     .background(Color(0xFF218B6C))
             ) {
-                when (tab) {
-                    "Messages" -> SoMessages(onToast = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() })
-                    "Recent" -> SoEmpty("No records")
+                when {
+                    showRequests -> SoRequests(onBack = { showRequests = false })
+                    tab == "Messages" -> SoMessages(
+                        onToast = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
+                        onOpenRequests = { showRequests = true },
+                        onOpenChat = openChat
+                    )
+                    tab == "Recent" -> SoEmpty("No records")
+                    tab == "Game Friends" -> SoFriends(onOpenChat = openChat)
                     else -> SoEmpty("No friends")
                 }
             }
@@ -207,16 +229,135 @@ private fun SoEmpty(text: String) {
 }
 
 @Composable
-private fun SoMessages(onToast: (String) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SoMessageRow("\uD83D\uDD14", Color(0xFFFFC21A), "System", PARTY_WELCOME_TEXT) { onToast("No new system messages.") }
-        SoMessageRow("\uD83C\uDF81", Color(0xFFF2874B), "Activity", "No new activity.") { onToast("No new activity.") }
-        SoMessageRow("\uD83D\uDC65", Color(0xFF2D9CFF), "Friend Requests", "") { onToast("No new friend requests.") }
+private fun SoFriends(onOpenChat: (Long) -> Unit) {
+    val list = FriendsStore.friends
+    if (list.isEmpty()) {
+        SoEmpty(if (FriendsStore.loaded) "No friends" else "Loading...")
+    } else {
+        LazyColumn(
+            Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(list, key = { it.gameId }) { f ->
+                SoPersonRow(f, "ID:${f.gameId}", showDot = true, onClick = { onOpenChat(f.gameId) }) {
+                    SoBadge(FriendsStore.unreadOf(f.gameId))
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun SoMessageRow(emoji: String, iconBg: Color, title: String, subtitle: String, onClick: () -> Unit) {
+private fun SoRequests(onBack: () -> Unit) {
+    val reqs = FriendsStore.requests
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().clickable { SoundManager.playClick(); onBack() }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("\u2039", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.width(10.dp))
+            Text("Friend Requests", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+        }
+        if (reqs.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { SoEmpty("No requests") }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(reqs, key = { it.gameId }) { r ->
+                    SoPersonRow(r, "ID:${r.gameId}", showDot = false, onClick = null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SoSmallBtn("Reject", Color(0xFF1A6E58), Color(0xFFBFF3E1)) { FriendsStore.reject(r.gameId) }
+                            Spacer(Modifier.width(6.dp))
+                            SoSmallBtn("Accept", Color(0xFFFFC21A), Color(0xFF7A4A00)) { FriendsStore.accept(r.gameId) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoSmallBtn(label: String, bg: Color, fg: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(10.dp)).background(bg)
+            .clickable { SoundManager.playClick(); onClick() }
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) { Text(label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1) }
+}
+
+@Composable
+private fun SoBadge(count: Int) {
+    if (count > 0) {
+        Box(Modifier.size(26.dp).clip(CircleShape).background(Color(0xFFE53935)), contentAlignment = Alignment.Center) {
+            Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+        }
+    }
+}
+
+@Composable
+private fun SoMessages(onToast: (String) -> Unit, onOpenRequests: () -> Unit, onOpenChat: (Long) -> Unit) {
+    val reqCount = FriendsStore.requests.size
+    val chats = FriendsStore.chatPeers()
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { SoMessageRow("\uD83D\uDD14", Color(0xFFFFC21A), "System", PARTY_WELCOME_TEXT) { onToast("No new system messages.") } }
+        item { SoMessageRow("\uD83C\uDF81", Color(0xFFF2874B), "Activity", "No new activity.") { onToast("No new activity.") } }
+        item {
+            SoMessageRow(
+                "\uD83D\uDC65", Color(0xFF2D9CFF), "Friend Requests",
+                if (reqCount > 0) "$reqCount new request" + (if (reqCount > 1) "s" else "") else "",
+                badge = reqCount
+            ) { if (reqCount > 0) onOpenRequests() else onToast("No new friend requests.") }
+        }
+        items(chats, key = { it.gameId }) { p ->
+            SoPersonRow(p, FriendsStore.lastText(p.gameId), showDot = true, onClick = { onOpenChat(p.gameId) }) {
+                SoBadge(FriendsStore.unreadOf(p.gameId))
+            }
+        }
+    }
+}
+
+// Ek dost / request ki row: DP + naam + niche chhota text (ID ya aakhri message) + right side par kuch bhi (badge/buttons).
+@Composable
+private fun SoPersonRow(
+    item: ServerMessage.FriendItem, subtitle: String, showDot: Boolean, onClick: (() -> Unit)?,
+    trailing: @Composable () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF2FB88C), Color(0xFF1F9473))))
+            .border(1.dp, Color(0xFF52D6AC), RoundedCornerShape(8.dp))
+            .then(if (onClick != null) Modifier.clickable { SoundManager.playClick(); onClick() } else Modifier)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box {
+            AvatarImage(item.avatar, 54.dp)
+            if (showDot && item.online) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(15.dp).clip(CircleShape)
+                        .background(Color(0xFF3DFF8F)).border(2.dp, Color.White, CircleShape)
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, color = Color(0xFFD3F7E9), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        trailing()
+    }
+}
+
+@Composable
+private fun SoMessageRow(emoji: String, iconBg: Color, title: String, subtitle: String, badge: Int = 0, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF2FB88C), Color(0xFF1F9473))))
@@ -234,5 +375,6 @@ private fun SoMessageRow(emoji: String, iconBg: Color, title: String, subtitle: 
                 Text(subtitle, color = Color(0xFFD3F7E9), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        SoBadge(badge)
     }
 }

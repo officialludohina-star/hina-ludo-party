@@ -185,8 +185,22 @@ sealed class ServerMessage {
         val query: String,
         val found: Boolean,
         val card: PlayerCardData? = null,
-        val room: PartyRoomItem? = null
+        val room: PartyRoomItem? = null,
+        // self | friend | pending_out | pending_in | none ("" = purana server, friends.go nahi)
+        val relation: String = ""
     ) : ServerMessage()
+
+    // ---- Friends + DM (backend friends.go) ----
+    data class FriendItem(val gameId: Long, val name: String, val avatar: String, val online: Boolean = false, val at: Long = 0L)
+    data class DmLine(val fromMe: Boolean, val text: String, val at: Long)
+    // action = "request" (Add Friend) | "respond" (Accept/Reject); relation = friend | pending_out | none ...
+    data class FriendResult(val action: String, val ok: Boolean, val message: String, val gameId: Long, val relation: String) : ServerMessage()
+    data class FriendList(val friends: List<FriendItem>, val requests: List<FriendItem>) : ServerMessage()
+    data class FriendRequestIn(val gameId: Long, val name: String, val avatar: String, val at: Long) : ServerMessage()
+    data class FriendAccepted(val gameId: Long, val name: String, val avatar: String) : ServerMessage()
+    data class DmIn(val gameId: Long, val name: String, val avatar: String, val text: String, val at: Long) : ServerMessage()
+    data class DmHistory(val gameId: Long, val messages: List<DmLine>) : ServerMessage()
+    data class DmResult(val gameId: Long, val message: String) : ServerMessage()
     object ConnectionOpened : ServerMessage()
     data class ConnectionClosed(val reason: String) : ServerMessage()
 }
@@ -511,6 +525,31 @@ object BackendClient {
     // Search screen / user profile: numeric Game ID se user (+ uska room) dhoondo -> ServerMessage.UserSearch
     fun searchUser(query: String) {
         send(JSONObject().put("type", "search_user").put("query", query.trim()))
+    }
+
+    // ---- Friends + DM (backend friends.go) ----
+    // Add Friend: samne wale ko request jati hai -> ServerMessage.FriendResult (action="request")
+    fun sendFriendRequest(gameId: Long) {
+        send(JSONObject().put("type", "friend_request").put("game_id", gameId))
+    }
+
+    // Aayi hui request par Accept (true) / Reject (false) -> FriendResult (action="respond")
+    fun respondFriend(gameId: Long, accept: Boolean) {
+        send(JSONObject().put("type", "friend_respond").put("game_id", gameId).put("accept", accept))
+    }
+
+    fun requestFriendList() {
+        send(JSONObject().put("type", "friend_list"))
+    }
+
+    fun sendDm(gameId: Long, text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        send(JSONObject().put("type", "dm_send").put("game_id", gameId).put("text", t))
+    }
+
+    fun requestDmHistory(gameId: Long) {
+        send(JSONObject().put("type", "dm_history").put("game_id", gameId))
     }
     fun partyLeave() {
         inParty = false
@@ -914,9 +953,39 @@ object BackendClient {
                                 it.optString("room_id"), it.optString("name"), it.optInt("members"),
                                 it.optLong("owner_game_id"), it.optString("avatar")
                             )
-                        }
+                        },
+                        relation = obj.optString("relation")
                     )
                 }
+                "friend_result" -> ServerMessage.FriendResult(
+                    obj.optString("action"), obj.optBoolean("ok", false), obj.optString("message"),
+                    obj.optLong("game_id"), obj.optString("relation")
+                )
+                "friend_list" -> {
+                    fun items(key: String): List<ServerMessage.FriendItem> {
+                        val arr = obj.optJSONArray(key)
+                        return (0 until (arr?.length() ?: 0)).map { i ->
+                            val o = arr!!.getJSONObject(i)
+                            ServerMessage.FriendItem(o.optLong("game_id"), o.optString("name"), o.optString("avatar"), o.optBoolean("online", false), o.optLong("at"))
+                        }
+                    }
+                    ServerMessage.FriendList(items("friends"), items("requests"))
+                }
+                "friend_request_in" -> ServerMessage.FriendRequestIn(
+                    obj.optLong("game_id"), obj.optString("name"), obj.optString("avatar"), obj.optLong("at")
+                )
+                "friend_accepted" -> ServerMessage.FriendAccepted(obj.optLong("game_id"), obj.optString("name"), obj.optString("avatar"))
+                "dm_in" -> ServerMessage.DmIn(
+                    obj.optLong("game_id"), obj.optString("name"), obj.optString("avatar"), obj.optString("text"), obj.optLong("at")
+                )
+                "dm_history" -> {
+                    val arr = obj.optJSONArray("messages")
+                    ServerMessage.DmHistory(obj.optLong("game_id"), (0 until (arr?.length() ?: 0)).map { i ->
+                        val o = arr!!.getJSONObject(i)
+                        ServerMessage.DmLine(o.optBoolean("from_me", false), o.optString("text"), o.optLong("at"))
+                    })
+                }
+                "dm_result" -> ServerMessage.DmResult(obj.optLong("game_id"), obj.optString("message"))
                 "party_closed" -> { inParty = false; partySeated = false; ServerMessage.PartyClosed }
                 "autoMode" -> ServerMessage.AutoMode(obj.optString("color"), obj.optBoolean("on", false))
                 "turnTimer" -> ServerMessage.TurnTimer(obj.optString("color"), obj.optInt("seconds", 12))

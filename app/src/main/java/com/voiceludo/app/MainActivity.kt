@@ -55,6 +55,7 @@ import com.voiceludo.app.ui.voiceparty.ProfileEditScreen
 import com.voiceludo.app.ui.voiceparty.SearchScreen
 import com.voiceludo.app.ui.voiceparty.UserProfileScreen
 import com.voiceludo.app.ui.voiceparty.SocialScreen
+import com.voiceludo.app.ui.voiceparty.DmChatScreen
 import com.voiceludo.app.ui.voiceparty.AccountStore
 import com.voiceludo.app.ui.voiceparty.SplashAutoLoginScreen
 import com.voiceludo.app.net.BackendClient
@@ -256,6 +257,10 @@ class MainActivity : ComponentActivity() {
                                 UserProfileScreen(navController, entry.arguments?.getString("gameId") ?: "")
                             }
                             composable("vp_social") { SocialScreen(navController) }
+                            // Dost ke saath private chat (Game Friends / Messages / profile ka "Message" button)
+                            composable("vp_dm/{gameId}") { entry ->
+                                DmChatScreen(navController, entry.arguments?.getString("gameId") ?: "")
+                            }
                             // Admin panel se banaye gaye naye pages
                             composable("vp_page/{id}") { entry ->
                                 ConfigPageScreen(navController, entry.arguments?.getString("id") ?: "")
