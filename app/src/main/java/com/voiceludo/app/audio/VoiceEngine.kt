@@ -53,6 +53,9 @@ object VoiceEngine {
     // RECORD_AUDIO permission mili hui hai ya nahi.
     var hasPermission by mutableStateOf(false)
         private set
+    // Room ki awaz band (speaker icon) — aane wali awaz drop hoti hai, apna mic is se alag hai.
+    var roomMuted by mutableStateOf(false)
+
     // Abhi asal mein mic chal raha hai (permission bhi hai AUR user ne on rakha hai).
     val micEffective: Boolean get() = micOn && hasPermission
     // Jo slots (0..3 game, 0..9 party seats) abhi bol rahe hain; SELF_SLOT = main khud.
@@ -83,6 +86,7 @@ object VoiceEngine {
                 PackageManager.PERMISSION_GRANTED
         if (!running) {
             running = true
+            roomMuted = false
             muted = !micOn
             routeAudio(app)
             main.post(sweeper)
@@ -280,7 +284,7 @@ object VoiceEngine {
     // ------------------------------------------------------------------
     // BackendClient ke binary callback se: [slot][payload].
     fun onIncoming(data: ByteArray) {
-        if (!running || data.size != 1 + PAYLOAD_SIZE) return
+        if (!running || roomMuted || data.size != 1 + PAYLOAD_SIZE) return
         val slot = data[0].toInt()
         if (slot !in 0..9) return
         val pcm = AdpcmDecoder.decode(data, 1) ?: return

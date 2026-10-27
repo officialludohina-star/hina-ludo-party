@@ -67,7 +67,7 @@ private val DmBody = Color(0xFF1F8A6A)
 private const val DM_MAX_CHARS = 500
 
 @Composable
-fun DmChatScreen(navController: NavController, gameIdArg: String) {
+fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val gid = gameIdArg.toLongOrNull() ?: 0L
     var draft by remember { mutableStateOf("") }
@@ -120,7 +120,7 @@ fun DmChatScreen(navController: NavController, gameIdArg: String) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape).clickable { SoundManager.playClick(); navController.popBackStack() },
+                    Modifier.size(44.dp).clip(CircleShape).clickable { SoundManager.playClick(); if (onBack != null) onBack() else navController.popBackStack() },
                     contentAlignment = Alignment.Center
                 ) { Text("\u2039", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black) }
                 AvatarImage(peer?.avatar ?: "", 42.dp)

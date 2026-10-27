@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -265,6 +266,17 @@ fun runConfigAction(
             val id = action.removePrefix("openPage:")
             navController.navigate("vp_page/$id") { launchSingleTop = true }
         }
+        // Room / Add friend: admin panel se "Tap par kaam" mein chune ja sakte hain
+        action == "openSearch" -> navController.navigate("vp_search") { launchSingleTop = true }
+        action == "addOwnerFriend" -> {
+            val owner = com.voiceludo.app.ui.voiceparty.PartyStore.state?.ownerGameId ?: 0L
+            if (owner != 0L) {
+                com.voiceludo.app.net.BackendClient.sendFriendRequest(owner)
+                Toast.makeText(context, "Friend request bhej di", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Room owner nahi mila", Toast.LENGTH_SHORT).show()
+            }
+        }
         action.startsWith("startMode:") -> navController.navigate("ludo_mode_select")
         action.startsWith("url:https://") -> runCatching {
             context.startActivity(
@@ -482,4 +494,52 @@ fun GiftsDialog(onDismiss: () -> Unit) {
             }
         }
     )
+}
+
+
+// ---------------- Room ke built-in items (admin se badlne wale) ----------------
+
+// Tap par kaam: admin mein action set ho to wahi chalega, warna screen ka default (onTap).
+// Chhupa (visible = false) ho to tap bhi nahi hota.
+@Composable
+fun Modifier.cfgTap(
+    key: String,
+    navController: NavController,
+    onOpenGifts: () -> Unit = {},
+    onTap: () -> Unit
+): Modifier {
+    val e = AppConfigStore.element(key)
+    val context = LocalContext.current
+    return if (!e.visible) {
+        this.cfgElement(key)
+    } else {
+        this.cfgElement(key).clickable {
+            if (e.action.isNotBlank()) runConfigAction(e.action, navController, context, onOpenGifts = onOpenGifts) else onTap()
+        }
+    }
+}
+
+// Built-in item jiska image bhi admin se badla ja sakta hai (khali = screen ka apna default).
+@Composable
+fun CfgSlot(
+    key: String,
+    w: Dp,
+    h: Dp,
+    navController: NavController,
+    onTap: (() -> Unit)? = null,
+    onOpenGifts: () -> Unit = {},
+    content: @Composable (com.voiceludo.app.net.ElementCfg) -> Unit
+) {
+    val e = AppConfigStore.element(key)
+    if (!e.visible) return
+    val context = LocalContext.current
+    val tap = when {
+        e.action.isNotBlank() -> Modifier.clickable { runConfigAction(e.action, navController, context, onOpenGifts = onOpenGifts) }
+        onTap != null -> Modifier.clickable { onTap() }
+        else -> Modifier
+    }
+    Box(Modifier.size(w, h).cfgElement(key).then(tap), contentAlignment = Alignment.Center) {
+        if (e.image.isNotBlank()) RemoteArt(e.image, Modifier.fillMaxSize(), ContentScale.Fit)
+        else content(e)
+    }
 }

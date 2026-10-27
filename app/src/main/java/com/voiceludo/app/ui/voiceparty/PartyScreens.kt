@@ -8,11 +8,16 @@ import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.voiceludo.app.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -87,9 +92,15 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.ui.common.RemoteArt
+import com.voiceludo.app.ui.common.ConfigScreenBackground
+import com.voiceludo.app.ui.common.ConfigScreenElements
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.audio.VoiceEngine
 import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.ui.common.CfgSlot
+import com.voiceludo.app.ui.common.cfgElement
+import com.voiceludo.app.ui.common.cfgTap
+import com.voiceludo.app.ui.common.GiftsDialog
 import com.voiceludo.app.net.ServerMessage
 import kotlinx.coroutines.delay
 import kotlin.random.Random
@@ -125,8 +136,8 @@ const val PARTY_WELCOME_TEXT = "Welcome to Voice Ludo Party. Please respect each
 // PartyStore — backend ke party messages ek hi jagah jama karta hai (lobby aur room dono dekhte hain)
 // ============================================================================
 data class PartyChatLine(val name: String, val text: String, val mine: Boolean)
-// Koi room mein aaya -> neeche 2-3 sec ki patti par uska naam (seq har baar naya, taake wohi naam dobara aaye to bhi dikhe)
-data class PartyJoinBanner(val name: String, val seq: Long)
+// Koi room mein aaya -> chat ke upar 3 sec "entered the room" effect (DP + role + naam). seq har baar naya, taake wohi banda dobara aaye to bhi dikhe.
+data class PartyJoinBanner(val name: String, val avatar: String, val role: String, val seq: Long)
 
 object PartyStore {
     var state by mutableStateOf<ServerMessage.PartyState?>(null)
@@ -168,7 +179,7 @@ object PartyStore {
                 chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId))
                 while (chat.size > 80) chat.removeAt(0)
             }
-            is ServerMessage.PartyJoin -> if (state != null) joinBanner = PartyJoinBanner(msg.name, System.nanoTime())
+            is ServerMessage.PartyJoin -> if (state != null) joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime())
             is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom }
             is ServerMessage.PartyInfo -> {
                 info = msg
@@ -411,7 +422,7 @@ fun PartyLobbyScreen(navController: NavController) {
                     Box(
                         Modifier.size(66.dp).clip(CircleShape).border(3.dp, Color(0xFF2FD3A0), CircleShape),
                         contentAlignment = Alignment.Center
-                    ) { AvatarImage(BackendClient.myAvatar.ifBlank { mine.avatar }, 60.dp) }
+                    ) { AvatarImage(mine.avatar.ifBlank { BackendClient.myAvatar }, 60.dp) }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text("My room", color = Color(0xFF3F8F78), fontSize = 13.sp, fontWeight = FontWeight.Black)
@@ -644,14 +655,15 @@ fun PartyRoomScreen(navController: NavController) {
     var showInfo by remember { mutableStateOf(false) }
     var seatMenu by remember { mutableStateOf(false) }
     var userMicOn by remember { mutableStateOf(true) }
-    var speakerOn by remember { mutableStateOf(true) }
+    var dmWith by remember { mutableStateOf(0L) }            // user card se Message -> room ke andar hi DM chat
     var pendingSeat by remember { mutableStateOf(-1) }
     var leaving by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var showPanel by remember { mutableStateOf(false) }     // DP tap -> Profile / Members / Moments
     var showSettings by remember { mutableStateOf(false) }  // panel ya Members ke gear se -> Settings
+    var showGifts by remember { mutableStateOf(false) }     // gift icon -> asli Gifts dialog (admin ke Gifts tab wale)
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
-    var stripName by remember { mutableStateOf("") }
+    var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
 
     val mySeat = st?.mySeat ?: -1
@@ -670,6 +682,14 @@ fun PartyRoomScreen(navController: NavController) {
         onDispose { if (win != null && oldMode != null) win.setSoftInputMode(oldMode) }
     }
 
+    // Room mein screen apne aap band / lock na ho: jab tak user room mein hai, screen on rahe.
+    // (Pehle sirf touch karne se screen wapis chalti thi — ab screen timeout is par lagu nahi hota.)
+    DisposableEffect(Unit) {
+        val keepWin = roomActivity?.window
+        keepWin?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { keepWin?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+
     // Mic permission (seat par baithne se pehle)
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         VoiceEngine.onPermissionResult(appCtx, granted)
@@ -680,6 +700,27 @@ fun PartyRoomScreen(navController: NavController) {
             toast(context, "Mic permission do taake aap bol saken")
         }
         pendingSeat = -1
+    }
+
+    // Room ki apni DP (owner ki profile DP se alag): photo chuno -> /avatar par upload -> room ki DP set
+    val pickRoomPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            try {
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes == null) {
+                    toast(context, "Couldn't read the photo")
+                } else {
+                    toast(context, "Uploading room photo...")
+                    BackendClient.uploadAvatar(bytes, mime) { url, err ->
+                        if (url != null) BackendClient.partyRoomAvatar(url)
+                        else toast(context, err ?: "Couldn't upload the photo. Please try again.")
+                    }
+                }
+            } catch (_: Exception) {
+                toast(context, "Couldn't read the photo")
+            }
+        }
     }
 
     // Room mein aate hi voice engine chalu; bahar jate hi band + room chhodo
@@ -695,6 +736,7 @@ fun PartyRoomScreen(navController: NavController) {
     // Mic sirf tab chalta hai jab seat par ho aur user ne mute na kiya ho
     LaunchedEffect(mySeat, userMicOn) {
         VoiceEngine.setMic(mySeat >= 0 && userMicOn)
+        if (mySeat >= 0) BackendClient.partyMic(userMicOn) // baqi sab ki screen par seat ka icon (on / off) badle
     }
     // Room band ho gaya / connection toota -> wapis lobby
     LaunchedEffect(st == null) {
@@ -713,13 +755,13 @@ fun PartyRoomScreen(navController: NavController) {
         }
     }
 
-    // Koi bhi room mein aaye to 2-3 sec ke liye neeche patti par uska naam
+    // Koi bhi room mein aaye to 3 sec ke liye chat ke upar "entered the room" effect
     val joinBanner = PartyStore.joinBanner
     LaunchedEffect(joinBanner) {
         if (joinBanner != null) {
-            stripName = joinBanner.name
+            stripBanner = joinBanner
             stripOn = true
-            delay(2500)
+            delay(3000)
             stripOn = false
         }
     }
@@ -730,10 +772,15 @@ fun PartyRoomScreen(navController: NavController) {
         navController.popBackStack()
     }
     BackHandler { confirmExit = true }
+    // DM khuli ho to back sirf DM band kare (room se bahar na nikle)
+    BackHandler(enabled = dmWith != 0L) { dmWith = 0L }
 
     val speaking = VoiceEngine.speaking
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(RoomTop, RoomMid, RoomBottom)))) {
+        // Admin panel ki "Voice Party room" screen: wallpaper + peeche wale items (agar set hon)
+        ConfigScreenBackground("room")
+        ConfigScreenElements("room", navController, "back")
         NightSky()
 
         Column(Modifier.fillMaxSize().windowInsetsPadding(roomInsets)) {
@@ -747,10 +794,11 @@ fun PartyRoomScreen(navController: NavController) {
                         .background(Color(0x66000000)).padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier.size(58.dp).clip(CircleShape).clickable { SoundManager.playClick(); showPanel = true },
-                        contentAlignment = Alignment.Center
-                    ) { AvatarImage(st?.ownerAvatar ?: "", 52.dp) }
+                    CfgSlot("rmAvatar", 58.dp, 58.dp, navController, onTap = { SoundManager.playClick(); showPanel = true }) {
+                        Box(Modifier.size(58.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                            AvatarImage((st?.roomAvatar ?: "").ifBlank { st?.ownerAvatar ?: "" }, 52.dp)
+                        }
+                    }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f).clickable { SoundManager.playClick(); showPanel = true }) {
                         Text(
@@ -769,10 +817,12 @@ fun PartyRoomScreen(navController: NavController) {
                     ) { Text("\uD83D\uDC51", fontSize = 19.sp) }
                 }
                 Spacer(Modifier.width(10.dp))
-                Box(Modifier.size(38.dp).clickable { showInfo = true }, contentAlignment = Alignment.Center) {
+                CfgSlot("rmMore", 38.dp, 38.dp, navController, onTap = { showInfo = true }) {
+                    Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
                     Text("\u2022\u2022\u2022", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                    }
                 }
-                Box(Modifier.size(38.dp).clickable { confirmExit = true }, contentAlignment = Alignment.Center) {
+                CfgSlot("rmPower", 38.dp, 38.dp, navController, onTap = { confirmExit = true }) {
                     PowerIcon(29.dp, Color(0xFF5BC8FF))
                 }
             }
@@ -783,7 +833,7 @@ fun PartyRoomScreen(navController: NavController) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    Modifier.clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
+                    Modifier.cfgElement("rmTrophy").clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
                         .background(Color(0x66808090)).padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -804,18 +854,21 @@ fun PartyRoomScreen(navController: NavController) {
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                         shownUsers.forEach { u ->
-                            Box(
-                                Modifier.size(40.dp).clip(CircleShape)
-                                    .border(if (u.role == "owner") 2.dp else 1.dp, if (u.role == "owner") Color(0xFFFFC857) else Color(0x66FFFFFF), CircleShape)
-                                    .clickable { SoundManager.playClick(); cardUser = u },
-                                contentAlignment = Alignment.Center
-                            ) { AvatarImage(u.avatar, 36.dp) }
+                            Box(contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier.size(40.dp).clip(CircleShape)
+                                        .border(if (u.role == "owner") 2.dp else 1.dp, if (u.role == "owner") Color(0xFFFFC857) else Color(0x66FFFFFF), CircleShape)
+                                        .clickable { SoundManager.playClick(); cardUser = u },
+                                    contentAlignment = Alignment.Center
+                                ) { AvatarImage(u.avatar, 36.dp) }
+                                if (u.banned) BanBadge(17.dp, Modifier.align(Alignment.TopEnd))
+                            }
                         }
                     }
                 }
                 Spacer(Modifier.width(10.dp))
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)),
+                    Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)).cfgElement("rmMembers"),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -826,7 +879,8 @@ fun PartyRoomScreen(navController: NavController) {
             }
 
             // ---- 10 mic seats (2 line x 5). 6-10 room level kam ho to lock; tap par official error ----
-            for (rowStart in listOf(0, 5)) {
+            val seatsShown = st?.seatsShown ?: 10
+            for (rowStart in if (seatsShown >= 10) listOf(0, 5) else listOf(0)) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = if (rowStart == 0) 10.dp else 8.dp, start = 8.dp, end = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -839,12 +893,13 @@ fun PartyRoomScreen(navController: NavController) {
                         MicSeat(
                             index = i, name = seat?.name ?: "", avatar = seat?.avatar ?: "",
                             taken = seat?.taken == true, mine = isMe, speaking = isSpeaking,
-                            muted = isMe && !userMicOn, locked = locked
+                            muted = (isMe && !userMicOn) || (seat?.muted == true), locked = locked
                         ) {
                             when {
                                 locked -> toast(
                                     context,
-                                    "Room Level ${st?.seatsUnlockLevel ?: 10} required to unlock mic seats 6 to 10."
+                                    if (st?.seats10Available == true) "This room is set to 5 mic. Owner can change it in Settings > Mic Settings."
+                                    else "Room Level ${st?.seatsUnlockLevel ?: 10} required to unlock mic seats 6 to 10."
                                 )
                                 isMe -> seatMenu = true
                                 seat != null && seat.taken -> {
@@ -866,9 +921,10 @@ fun PartyRoomScreen(navController: NavController) {
             val listState = rememberLazyListState()
             val chat = PartyStore.chat
             LaunchedEffect(chat.size) { if (chat.isNotEmpty()) listState.animateScrollToItem(chat.size - 1) }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 86.dp),
+                modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 86.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 item {
@@ -899,35 +955,61 @@ fun PartyRoomScreen(navController: NavController) {
                     )
                 }
             }
+            // ---- "<role> / <naam> entered the room" effect (jab bhi koi aaye) ----
+            androidx.compose.animation.AnimatedVisibility(
+                visible = stripOn,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 4.dp),
+                enter = slideInHorizontally { it } + fadeIn(),
+                exit = slideOutHorizontally { -it } + fadeOut()
+            ) {
+                stripBanner?.let { JoinEnterEffect(it) }
+            }
+            }
 
             // ---- Bottom bar: speaker | Say something | game | gift ----
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45))
-                        .clickable {
-                            speakerOn = !speakerOn
-                            runCatching {
-                                val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                                am.isSpeakerphoneOn = speakerOn
-                            }
-                            toast(context, if (speakerOn) "Speaker on" else "Earpiece")
-                        },
-                    contentAlignment = Alignment.Center
-                ) { Text(if (speakerOn) "\uD83D\uDD0A" else "\uD83D\uDD08", fontSize = 21.sp) }
-                Spacer(Modifier.width(10.dp))
+                // Room mute / unmute (speaker): band hone par room ki awaz aani band, dobara dabane par wapas
+                val roomMuted = VoiceEngine.roomMuted
+                CfgSlot("rmSpeaker", 40.dp, 40.dp, navController, onTap = {
+                    SoundManager.playClick()
+                    VoiceEngine.roomMuted = !roomMuted
+                    toast(context, if (VoiceEngine.roomMuted) "Room muted" else "Room unmuted")
+                }) {
+                    Image(
+                        painter = painterResource(if (roomMuted) R.drawable.room_ic_input_sound_off_diamond else R.drawable.room_ic_input_sound_diamond),
+                        contentDescription = if (roomMuted) "Unmute room" else "Mute room",
+                        modifier = Modifier.size(40.dp).clip(CircleShape)
+                    )
+                }
+                // Apna mic (sirf mic seat par baithe ho to): neela (firozi) icon — on = mic khula, off = slash wala. Sab ke liye same.
+                if (mySeat >= 0) {
+                    val micRes = if (userMicOn) R.drawable.room_ic_input_mic_blue else R.drawable.room_ic_input_mic_off_blue
+                    Spacer(Modifier.width(6.dp))
+                    CfgSlot("rmMic", 40.dp, 40.dp, navController, onTap = { SoundManager.playClick(); userMicOn = !userMicOn }) {
+                        Image(
+                            painter = painterResource(micRes),
+                            contentDescription = if (userMicOn) "Mute mic" else "Unmute mic",
+                            modifier = Modifier.size(40.dp).clip(CircleShape)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
                 Row(
-                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp))
+                    Modifier.weight(1f).cfgElement("rmChatBar").height(44.dp).clip(RoundedCornerShape(12.dp))
                         .background(Color(0xCC0A0A22)).border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("\u270F\uFE0F", fontSize = 17.sp)
-                    Spacer(Modifier.width(8.dp))
+                    Text("\u270F\uFE0F", fontSize = 14.sp)
+                    Spacer(Modifier.width(5.dp))
                     Box(Modifier.weight(1f)) {
-                        if (draft.isEmpty()) Text("Say something", color = Color(0xFFE6E6FF), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        if (draft.isEmpty()) Text(
+                            "Say something", color = Color(0xFFE6E6FF), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
+                        )
                         BasicTextField(
                             value = draft, onValueChange = { if (it.length <= 120) draft = it },
                             singleLine = true,
@@ -942,19 +1024,21 @@ fun PartyRoomScreen(navController: NavController) {
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45))
-                        .clickable { toast(context, "Games coming soon") },
-                    contentAlignment = Alignment.Center
-                ) { Text("\uD83C\uDFAE", fontSize = 21.sp) }
+                CfgSlot("rmGame", 44.dp, 44.dp, navController, onTap = { toast(context, "Games coming soon") }) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)), contentAlignment = Alignment.Center) {
+                        Text("\uD83C\uDFAE", fontSize = 21.sp)
+                    }
+                }
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.size(46.dp).clickable { toast(context, "Gifts coming soon") }, contentAlignment = Alignment.Center) {
+                CfgSlot("rmGift", 46.dp, 46.dp, navController, onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
+                    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
                     Text("\uD83C\uDF81", fontSize = 29.sp)
                     Text(
                         "NEW", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
                         modifier = Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(6.dp))
                             .background(Color(0xFFFF8A00)).padding(horizontal = 4.dp)
                     )
+                    }
                 }
             }
         }
@@ -966,29 +1050,8 @@ fun PartyRoomScreen(navController: NavController) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SideShortcut("\uD83D\uDCAC", "Messages") { toast(context, "Messages coming soon") }
-            SideShortcut("\uD83D\uDCBF", "Music") { toast(context, "Music coming soon") }
-        }
-
-        // ---- Join patti: koi aaya to neeche 2-3 sec naam ----
-        AnimatedVisibility(
-            visible = stripOn,
-            modifier = Modifier.align(Alignment.BottomStart).windowInsetsPadding(roomInsets).padding(start = 12.dp, bottom = 70.dp),
-            enter = slideInHorizontally { -it } + fadeIn(),
-            exit = fadeOut()
-        ) {
-            Row(
-                Modifier.widthIn(max = 270.dp).clip(RoundedCornerShape(18.dp))
-                    .background(Brush.horizontalGradient(listOf(Color(0xE63A2AA8), Color(0xE61FA37A))))
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stripName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                )
-                Text("  entered", color = Color(0xFFE6FFF5), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
+            SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages") { toast(context, "Messages coming soon") }
+            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music") { toast(context, "Music coming soon") }
         }
 
         // ---- Room panel + Settings (DP par tap) ----
@@ -1000,18 +1063,34 @@ fun PartyRoomScreen(navController: NavController) {
             )
         }
         cardUser?.let { u ->
-            RoomUserCardSheet(user = u, st = st, onDismiss = { cardUser = null })
+            RoomUserCardSheet(user = u, st = st, onDismiss = { cardUser = null }, onMessage = { gid -> dmWith = gid })
         }
         if (showSettings) {
             RoomSettingsOverlay(
                 modifier = Modifier.windowInsetsPadding(roomInsets),
                 onClose = { showSettings = false },
-                onEditPhoto = { toast(context, "Room photo aap ki profile photo hai — Profile edit se badlo") }
+                onEditPhoto = {
+                    if (st?.isOwner == true) {
+                        pickRoomPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    } else {
+                        toast(context, "Only the room owner can change the room photo")
+                    }
+                }
             )
         }
+        // Message: room chhode bagair DM chat (back = sirf DM band)
+        if (dmWith != 0L) {
+            Box(Modifier.fillMaxSize()) {
+                DmChatScreen(navController, dmWith.toString(), onBack = { dmWith = 0L })
+            }
+        }
+        // Admin panel ke aage / sabse upar wale items (icons, GIF, text, buttons)
+        ConfigScreenElements("room", navController, "front")
+        ConfigScreenElements("room", navController, "top")
     }
 
     // ---- Dialogs ----
+    if (showGifts) GiftsDialog(onDismiss = { showGifts = false })
     if (confirmExit) {
         AlertDialog(
             onDismissRequest = { confirmExit = false },
@@ -1046,12 +1125,47 @@ fun PartyRoomScreen(navController: NavController) {
     }
 }
 
+// Room mein koi aaye to dikhne wala effect: [DP]  Owner / <naam> entered the room  (role ke hisab se rang)
+@Composable
+private fun JoinEnterEffect(b: PartyJoinBanner) {
+    val (c1, c2) = when (b.role) {
+        "owner" -> Color(0xFFB14DFF) to Color(0xFF3B2A9A)
+        "admin" -> Color(0xFF2FA8FF) to Color(0xFF2A3F9A)
+        "member" -> Color(0xFF2FD3A0) to Color(0xFF2A5A9A)
+        else -> Color(0xFF6C5CE7) to Color(0xFF2A2A6A)
+    }
+    val roleText = when (b.role) { "owner" -> "Owner"; "admin" -> "Admin"; "member" -> "Member"; else -> "" }
+    Box(Modifier.widthIn(max = 300.dp)) {
+        Column(
+            Modifier.padding(start = 24.dp).clip(RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp, topStart = 12.dp, bottomStart = 12.dp))
+                .background(Brush.horizontalGradient(listOf(c1, c2)))
+                .padding(start = 32.dp, end = 14.dp, top = 5.dp, bottom = 7.dp)
+        ) {
+            if (roleText.isNotEmpty()) {
+                Text(roleText, color = Color(0xFFEBDDFF), fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    b.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                )
+                Text("  entered the room", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            }
+        }
+        Box(
+            Modifier.align(Alignment.CenterStart).size(50.dp).clip(CircleShape)
+                .background(Color(0xFF1B1038)).border(2.dp, Color.White, CircleShape),
+            contentAlignment = Alignment.Center
+        ) { AvatarImage(b.avatar, 44.dp) }
+    }
+}
+
 @Composable
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
     speaking: Boolean, muted: Boolean, locked: Boolean = false, onClick: () -> Unit
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(56.dp)) {
         Box(
             Modifier.size(54.dp).clip(CircleShape)
                 .background(if (taken) Color(0x33FFFFFF) else Color(0x55B8B8D8))
@@ -1062,18 +1176,26 @@ private fun MicSeat(
                 .clickable { SoundManager.playClick(); onClick() },
             contentAlignment = Alignment.Center
         ) {
+            AppConfigStore.element("rmSeat").image.takeIf { it.isNotBlank() }?.let {
+                RemoteArt(it, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Crop)
+            }
             if (taken) {
                 AvatarImage(avatar, 46.dp)
                 if (muted) {
-                    Box(
-                        Modifier.align(Alignment.BottomEnd).size(19.dp).clip(CircleShape).background(Color(0xCC000000)),
-                        contentAlignment = Alignment.Center
-                    ) { MicIcon(14.dp, Color.White, slash = true) }
+                    // Mic band: peela "mic off" icon
+                    Image(
+                        painter = painterResource(R.drawable.room_ic_input_mic_off_fame), contentDescription = "Mic off",
+                        modifier = Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
+                    )
                 }
             } else if (locked) {
                 Text("\uD83D\uDD12", fontSize = 22.sp)
             } else {
-                MicIcon(28.dp, Color(0xFFE8E8FF))
+                // Khuli (unlock) seat: peela mic icon
+                Image(
+                    painter = painterResource(R.drawable.room_ic_input_mic_fame), contentDescription = "Mic ${index + 1}",
+                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                )
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -1087,10 +1209,11 @@ private fun MicSeat(
 }
 
 @Composable
-private fun SideShortcut(emoji: String, label: String, tag: String? = null, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onClick() }) {
+private fun SideShortcut(key: String, navController: NavController, emoji: String, label: String, tag: String? = null, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgTap(key, navController, onTap = onClick)) {
         Box(contentAlignment = Alignment.Center) {
-            Text(emoji, fontSize = 32.sp)
+            val shortcutImg = AppConfigStore.element(key).image
+            if (shortcutImg.isNotBlank()) RemoteArt(shortcutImg, Modifier.size(58.dp), ContentScale.Fit) else Text(emoji, fontSize = 32.sp)
             if (tag != null) {
                 Text(
                     tag, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
@@ -1099,7 +1222,7 @@ private fun SideShortcut(emoji: String, label: String, tag: String? = null, onCl
                 )
             }
         }
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(AppConfigStore.element(key).label.ifBlank { label }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

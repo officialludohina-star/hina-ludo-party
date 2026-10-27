@@ -611,7 +611,7 @@ fun RoomSettingsOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onEd
     val context = LocalContext.current
     val info = PartyStore.info
     var page by remember { mutableStateOf("main") } // main | keywords | admins | remove | blocked | ops
-    var dlg by remember { mutableStateOf("") }      // name | ann | mic | msg | fee
+    var dlg by remember { mutableStateOf("") }      // name | ann | mic | seats | msg | fee
     var confirmRemove by remember { mutableStateOf<ServerMessage.PartyMember?>(null) }
     RsRefreshOnRoomChange()
     BackHandler { if (page != "main") page = "main" else onClose() }
@@ -705,9 +705,11 @@ fun RoomSettingsOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onEd
                             }
                         }
 
-                        // ---- Mic Permission ----
+                        // ---- Mic Permission (+ Mic Settings: sirf un rooms mein jin ke liye 10 mic available hain) ----
                         StCard {
                             StRow("Mic Permission", value = rsPermLabel(info.micPerm)) { needAdmin { dlg = "mic" } }
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
+                            StRow("Mic Settings", value = if (info.seatsShown >= 10) "10 Mic" else "5 Mic") { needOwner { dlg = "seats" } }
                         }
 
                         // ---- Admin / Fee ----
@@ -752,6 +754,12 @@ fun RoomSettingsOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onEd
                         BackendClient.partyAdminAmount("fee", (it.toLongOrNull() ?: 0L).coerceIn(0L, 100000L))
                         dlg = ""
                     }
+                    "seats" -> RsChoiceDialog(
+                        "Mic Settings",
+                        listOf("5" to "5 Mic  (hide the locked mics)", "10" to "10 Mic"),
+                        if (info.seatsShown >= 10) "10" else "5",
+                        onPick = { BackendClient.partySetSeatMode(it.toInt()); dlg = "" }, onDismiss = { dlg = "" }
+                    )
                     "mic" -> RsChoiceDialog(
                         "Mic Permission",
                         listOf("all" to "Everyone can take a mic", "members" to "Members only", "admins" to "Admins only"),

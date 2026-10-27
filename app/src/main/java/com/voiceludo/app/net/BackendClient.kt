@@ -170,7 +170,7 @@ sealed class ServerMessage {
     // (purane) connection ko turant band kar diya hai, 1 ID = 1 device rule ke tehat.
     data class ForceLogout(val message: String) : ServerMessage()
     // ---- Party voice room (5 mic seats) — backend party.go ----
-    data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long, val locked: Boolean = false)
+    data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long, val locked: Boolean = false, val muted: Boolean = false)
     // Room mein maujood banda (upar ki DP list + DP tap card). role: owner | admin | member | guest
     data class PartyUser(val gameId: Long, val name: String, val avatar: String, val role: String, val banned: Boolean)
     data class PartyState(
@@ -178,10 +178,16 @@ sealed class ServerMessage {
         val mySeat: Int, val seats: List<PartySeatInfo>, val ownerAvatar: String = "",
         val announcement: String = "", val micPerm: String = "all", val msgPerm: String = "all",
         val isOwner: Boolean = false, val isAdmin: Boolean = false, val isMember: Boolean = false,
-        val users: List<PartyUser> = emptyList(), val seatsUnlockLevel: Int = 10, val roomLevel: Long = 0L
+        val users: List<PartyUser> = emptyList(), val seatsUnlockLevel: Int = 10, val roomLevel: Long = 0L,
+        // Is room ke liye 10 mic available hain (level kaafi)? Mic Settings button isi par dikhta hai.
+        val seats10Available: Boolean = false, val seatsOpen: Int = 5,
+        // Screen par kitni seats dikhani hain: 5 (owner ne neeche wale chhupa diye) ya 10
+        val seatsShown: Int = 10,
+        // ROOM ki apni DP (owner ki profile DP se alag); khali = owner ki DP
+        val roomAvatar: String = ""
     ) : ServerMessage()
     // Koi room mein aaya — neeche 2-3 sec ki patti ke liye
-    data class PartyJoin(val name: String, val gameId: Long, val avatar: String) : ServerMessage()
+    data class PartyJoin(val name: String, val gameId: Long, val avatar: String, val role: String = "guest") : ServerMessage()
     // Room panel (Profile / Members / Moments) + Settings — backend party.go "party_info"
     data class PartyMember(val gameId: Long, val name: String, val avatar: String, val role: String, val joinedDays: Int, val inactiveDays: Int, val online: Boolean)
     // kind: "kick" | "ban"; until = kick ki miyaad ka end (ms), 0 = hamesha
@@ -194,7 +200,8 @@ sealed class ServerMessage {
         val keywords: List<String>, val fee: Long, val autoRemove: Boolean, val memberCount: Int, val memberMax: Int,
         val isOwner: Boolean, val isAdmin: Boolean, val isMember: Boolean,
         val members: List<PartyMember>, val blocked: List<PartyBlockedUser>, val ops: List<PartyOp>,
-        val moments: List<PartyMoment>, val notice: String
+        val moments: List<PartyMoment>, val notice: String,
+        val seatsOpen: Int = 5, val seats10Available: Boolean = false, val seatsShown: Int = 10
     ) : ServerMessage()
     data class PartyChatMsg(val name: String, val gameId: Long, val text: String) : ServerMessage()
     data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "")
@@ -633,6 +640,17 @@ object BackendClient {
         send(JSONObject().put("type", "party_admin").put("field", field).put("game_id", gameId))
     }
     // Kick: duration "2h" (2 ghante) ya "1y" (1 saal) — server room se nikal deta hai aur itni der entry band.
+    // Mic Settings: 5 ya 10 mic (10 sirf tab jab room ke liye available ho — server bhi check karta hai)
+    fun partySetSeatMode(seats: Int) = partyAdminAmount("seat_mode", seats.toLong())
+
+    // Room ki apni DP: pehle uploadAvatar() se hosted URL lo, phir yeh (sirf owner). Khali = owner ki DP par wapas.
+    fun partyRoomAvatar(url: String) = partyAdminStr("room_avatar", url)
+
+    // Seat par baithe ho to apna mic on/off sab ko batao (seat ka icon badalta hai)
+    fun partyMic(on: Boolean) {
+        send(JSONObject().put("type", "party_mic").put("flag", on))
+    }
+
     fun partyKick(gameId: Long, duration: String) {
         send(JSONObject().put("type", "party_admin").put("field", "kick").put("game_id", gameId).put("str", duration))
     }
@@ -1083,7 +1101,7 @@ object BackendClient {
                         ServerMessage.PartySeatInfo(
                             seat = o.optInt("seat", i), taken = o.optBoolean("taken"),
                             name = o.optString("name"), avatar = o.optString("avatar"), gameId = o.optLong("game_id"),
-                            locked = o.optBoolean("locked")
+                            locked = o.optBoolean("locked"), muted = o.optBoolean("muted")
                         )
                     }
                     val usersArr = obj.optJSONArray("users")
@@ -1113,10 +1131,13 @@ object BackendClient {
                         msgPerm = obj.optString("msg_perm", "all").ifBlank { "all" },
                         isOwner = obj.optBoolean("is_owner"), isAdmin = obj.optBoolean("is_admin"),
                         isMember = obj.optBoolean("is_member"), users = users,
-                        seatsUnlockLevel = obj.optInt("seats_unlock_level", 10), roomLevel = obj.optLong("room_level")
+                        seatsUnlockLevel = obj.optInt("seats_unlock_level", 10), roomLevel = obj.optLong("room_level"),
+                        seats10Available = obj.optBoolean("seats10_available"), seatsOpen = obj.optInt("seats_open", 5),
+                        seatsShown = obj.optInt("seats_shown", 10),
+                        roomAvatar = obj.optString("room_avatar")
                     )
                 }
-                "party_join" -> ServerMessage.PartyJoin(obj.optString("name"), obj.optLong("game_id"), obj.optString("avatar"))
+                "party_join" -> ServerMessage.PartyJoin(obj.optString("name"), obj.optLong("game_id"), obj.optString("avatar"), obj.optString("role", "guest").ifBlank { "guest" })
                 "party_info" -> {
                     fun <T> arrOf(key: String, f: (JSONObject) -> T): List<T> {
                         val a = obj.optJSONArray(key) ?: return emptyList()
@@ -1131,6 +1152,8 @@ object BackendClient {
                         msgPerm = obj.optString("msg_perm", "all").ifBlank { "all" },
                         keywords = if (kw == null) emptyList() else (0 until kw.length()).map { kw.optString(it) },
                         fee = obj.optLong("fee"), autoRemove = obj.optBoolean("auto_remove"),
+                        seatsOpen = obj.optInt("seats_open", 5), seats10Available = obj.optBoolean("seats10_available"),
+                        seatsShown = obj.optInt("seats_shown", 10),
                         memberCount = obj.optInt("member_count"), memberMax = obj.optInt("member_max", 1000),
                         isOwner = obj.optBoolean("is_owner"), isAdmin = obj.optBoolean("is_admin"), isMember = obj.optBoolean("is_member"),
                         members = arrOf("members") { o ->
