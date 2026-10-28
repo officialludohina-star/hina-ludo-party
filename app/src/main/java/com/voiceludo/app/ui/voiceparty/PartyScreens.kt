@@ -6,7 +6,8 @@ import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import androidx.core.content.ContextCompat
-import com.voiceludo.app.audio.MusicShare
+import com.voiceludo.app.audio.MusicLibrary
+import com.voiceludo.app.audio.MusicPlayer
 import com.voiceludo.app.audio.VoiceService
 import com.voiceludo.app.net.HTTP_BASE
 import androidx.compose.animation.core.LinearEasing
@@ -347,7 +348,7 @@ fun PartyLobbyScreen(navController: NavController) {
             delay(20_000)
             if (loading != null) {
                 loading = null
-                toast(context, "Network slow hai, dobara try karein")
+                toast(context, "Your connection is slow. Please try again.")
             }
         }
     }
@@ -677,7 +678,7 @@ fun PartyRoomScreen(navController: NavController) {
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
-    var showMusic by remember { mutableStateOf(false) }     // Music icon -> phone ka music room ko sunwana (start / stop)
+    var showMusic by remember { mutableStateOf(false) }     // Music icon -> Local Music / My Playlist screen
 
     val mySeat = st?.mySeat ?: -1
 
@@ -710,7 +711,7 @@ fun PartyRoomScreen(navController: NavController) {
         if (granted) {
             if (pendingSeat >= 0) BackendClient.partySeat(pendingSeat)
         } else {
-            toast(context, "Mic permission do taake aap bol saken")
+            toast(context, "Microphone permission is required so that you can speak.")
         }
         pendingSeat = -1
     }
@@ -736,24 +737,11 @@ fun PartyRoomScreen(navController: NavController) {
         }
     }
 
-    // ---- Phone ka music: "screen capture" permission (MediaProjection) -> saari phone audio room mein ----
-    val projLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val d = r.data
-        if (r.resultCode == Activity.RESULT_OK && d != null) {
-            VoiceService.startMusic(appCtx, r.resultCode, d)
-        } else {
-            toast(context, "Phone ka music sunwane ke liye screen capture Allow karna zaroori hai")
-        }
-    }
-    DisposableEffect(Unit) {
-        MusicShare.onStarted = { toast(context, "Music shuru — ab room ke sab log sun rahe hain \uD83C\uDFB5") }
-        MusicShare.onStopped = { toast(context, "Music band ho gaya") }
-        MusicShare.onFailed = { m -> toast(context, m) }
-        onDispose { MusicShare.onStarted = null; MusicShare.onStopped = null; MusicShare.onFailed = null }
-    }
+    // ---- Music: phone ke gaane (in-app player). Screen capture ki permission nahi maangi jati. ----
+    LaunchedEffect(Unit) { MusicLibrary.load(context) }
     // Seat chhodte hi music bhi band (server frames waise bhi seat ke bagair drop karta hai)
     LaunchedEffect(mySeat) {
-        if (mySeat < 0 && VoiceEngine.musicOn) VoiceService.stopMusic(appCtx)
+        if (mySeat < 0 && MusicPlayer.current != null) MusicPlayer.stop()
     }
 
     // Notification (foreground service ki) + bluetooth headphone ki permission — ek hi dafa maangi jati hai
@@ -781,6 +769,7 @@ fun PartyRoomScreen(navController: NavController) {
         VoiceEngine.start(appCtx)
         VoiceEngine.setMic(false) // seat par baithne tak mic band (privacy)
         onDispose {
+            MusicPlayer.stop()
             VoiceEngine.stop()
             if (BackendClient.inParty) BackendClient.partyLeave()
             PartyStore.reset()
@@ -1112,44 +1101,15 @@ fun PartyRoomScreen(navController: NavController) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages") { toast(context, "Messages coming soon") }
-            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music") {
-                when {
-                    Build.VERSION.SDK_INT < 29 -> toast(context, "Phone ka music sunwane ke liye Android 10 ya naya chahiye")
-                    mySeat < 0 -> toast(context, "Music chalane ke liye pehle mic seat par baithein")
-                    !VoiceEngine.hasPermission -> toast(context, "Mic permission do, phir Music chalayein")
-                    else -> showMusic = true
-                }
-            }
+            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music") { showMusic = true }
         }
 
-        // ---- Music: phone ka music room ko sunwana ----
+        // ---- Music: Local Music / My Playlist / Local Upload ----
         if (showMusic) {
-            val on = VoiceEngine.musicOn
-            AlertDialog(
-                onDismissRequest = { showMusic = false },
-                title = { Text(if (on) "\uD83C\uDFB5 Music chal raha hai" else "\uD83C\uDFB5 Phone ka music room ko sunwayein", fontWeight = FontWeight.Black) },
-                text = {
-                    Text(
-                        if (on) "Room ke sab log aap ke phone ka music sun rahe hain. Band karna ho to Stop dabayein."
-                        else "Agle step mein Android \"screen capture\" ki permission maangega — Allow karein. Phir aap ke phone mein jo bhi music/video chale (YouTube, Spotify, gallery...) wo room ke sab logon ko sunai dega. Aap mic par bol bhi sakte hain."
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showMusic = false
-                        if (on) {
-                            VoiceService.stopMusic(appCtx)
-                        } else {
-                            try {
-                                val mpm = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                                projLauncher.launch(mpm.createScreenCaptureIntent())
-                            } catch (_: Exception) {
-                                toast(context, "Is phone par screen capture nahi khul saka")
-                            }
-                        }
-                    }) { Text(if (on) "Stop" else "Allow & Start") }
-                },
-                dismissButton = { TextButton(onClick = { showMusic = false }) { Text("Cancel") } }
+            MusicOverlay(
+                canPlay = mySeat >= 0,
+                onClose = { showMusic = false },
+                modifier = Modifier.windowInsetsPadding(roomInsets)
             )
         }
 
@@ -1211,7 +1171,7 @@ fun PartyRoomScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { seatMenu = false },
             title = { Text("Mic ${mySeat + 1}", fontWeight = FontWeight.Black) },
-            text = { Text(if (userMicOn) "Aapka mic chalu hai." else "Aapka mic band hai.") },
+            text = { Text(if (userMicOn) "Your microphone is on." else "Your microphone is off.") },
             confirmButton = {
                 TextButton(onClick = { userMicOn = !userMicOn; seatMenu = false }) {
                     Text(if (userMicOn) "Mute" else "Unmute")

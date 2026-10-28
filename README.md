@@ -45,7 +45,7 @@ add karta jaunga.
   "Nearby devices" (BLUETOOTH_CONNECT) permission room mein aate waqt maangi jati hai.
 * **Background mic**: `audio/VoiceService.kt` foreground service (type microphone) — app background / screen off hone
   par bhi mic aur awaz chalti rehti hai (notification dikhti hai). Room chhodte hi service band.
-* **Phone ka music**: room mein side par Music icon -> Android "screen capture" permission (MediaProjection) ->
-  phone ki playback audio mic ke sath mix hokar room mein jati hai (Android 10+, sirf mic seat par baithe user ke liye).
-  Jo apps audio capture block karti hain (kuch DRM/streaming apps) unka music capture nahi hoga.
-  Music chalte waqt us seat ki profile se music-notes nikalte hain (server `party_music`).
+* **Phone ka music (in-app player)**: room mein side par Music icon -> audio permission (READ_MEDIA_AUDIO) -> Local Music / My Playlist screen.
+  "Local Upload" -> Scan -> sirf wo folders jin mein music hai -> folder kholo, Select All -> Add. Gaana mic seat par baithe user ke liye bajta hai:
+  `audio/MusicPlayer.kt` file decode karke apne phone par bajata hai aur 16 kHz frames mic ke sath mix hokar room mein bhejta hai
+  (screen capture / MediaProjection ki ab zaroorat nahi). Music chalte waqt us seat ki profile se music-notes nikalte hain (server `party_music`).

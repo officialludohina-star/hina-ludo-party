@@ -528,7 +528,7 @@ fun CfgSlot(
     navController: NavController,
     onTap: (() -> Unit)? = null,
     onOpenGifts: () -> Unit = {},
-    // true = admin ki image content ko replace nahi karti, uske UPAR frame ki tarah lagti hai
+    // true = admin ki image content ko replace nahi karti, uske PEECHE frame ki tarah lagti hai
     // (jaise room ki DP: DP hamesha nazar aaye, admin ka frame uske upar).
     imageAsOverlay: Boolean = false,
     content: @Composable (com.voiceludo.app.net.ElementCfg) -> Unit
@@ -543,8 +543,9 @@ fun CfgSlot(
     }
     Box(Modifier.size(w, h).cfgElement(key).then(tap), contentAlignment = Alignment.Center) {
         if (imageAsOverlay) {
-            content(e)
+            // Admin ki image peeche (frame / background), content (DP) hamesha uske UPAR — DP kabhi chhupti nahi.
             if (e.image.isNotBlank()) RemoteArt(e.image, Modifier.fillMaxSize(), ContentScale.Fit)
+            content(e)
         } else if (e.image.isNotBlank()) RemoteArt(e.image, Modifier.fillMaxSize(), ContentScale.Fit)
         else content(e)
     }
