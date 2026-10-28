@@ -129,8 +129,9 @@ object MusicPlayer {
 
             var sr = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var ch = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
-            track = buildTrack(sr, ch)
-            track.play()
+            var cur: AudioTrack = buildTrack(sr, ch)
+            track = cur
+            cur.play()
 
             val info = MediaCodec.BufferInfo()
             val frame = ShortArray(ROOM_FRAME)
@@ -146,11 +147,11 @@ object MusicPlayer {
 
             while (!outputDone && gen == generation) {
                 if (pausedFlag) {
-                    if (!trackPaused) { track.pause(); trackPaused = true }
+                    if (!trackPaused) { cur.pause(); trackPaused = true }
                     Thread.sleep(60)
                     continue
                 } else if (trackPaused) {
-                    track.play(); trackPaused = false
+                    cur.play(); trackPaused = false
                 }
 
                 if (!inputDone) {
@@ -174,10 +175,11 @@ object MusicPlayer {
                     val nsr = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                     val nch = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
                     if (nsr != sr || nch != ch) {
-                        track.stop(); track.release()
+                        cur.stop(); cur.release()
                         sr = nsr; ch = nch
-                        track = buildTrack(sr, ch)
-                        track.play()
+                        cur = buildTrack(sr, ch)
+                        track = cur
+                        cur.play()
                         step = sr / ROOM_RATE
                         acc = 0.0; sum = 0.0; cnt = 0
                     }
@@ -194,7 +196,7 @@ object MusicPlayer {
                             val frames = pcm.size / ch
                             ShortArray(frames * 2) { k -> pcm[(k / 2) * ch + (k % 2)] }
                         }
-                        track.write(local, 0, local.size)
+                        cur.write(local, 0, local.size)
 
                         // ---- 2) room ke liye 16 kHz mono frames ----
                         val frames = pcm.size / ch
