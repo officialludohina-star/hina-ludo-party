@@ -91,7 +91,7 @@ class VoiceService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL_ID) == null) {
             val ch = NotificationChannel(CHANNEL_ID, "Voice room", NotificationManager.IMPORTANCE_LOW)
-            ch.description = "Room mein mic aur awaz chalti rehti hai"
+            ch.description = "Keeps your mic and room audio running"
             ch.setShowBadge(false)
             nm.createNotificationChannel(ch)
         }
@@ -100,7 +100,7 @@ class VoiceService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val text = if (withProjection) "Voice room + phone music live hai" else "Voice room live hai (mic / awaz chal rahi hai)"
+        val text = if (withProjection) "Voice room and music are live" else "Voice room is live"
         val n: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("VOICE LUDO PARTY")

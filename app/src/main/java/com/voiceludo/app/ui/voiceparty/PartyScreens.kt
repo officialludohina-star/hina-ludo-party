@@ -6,7 +6,8 @@ import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import androidx.core.content.ContextCompat
-import com.voiceludo.app.audio.MusicShare
+import com.voiceludo.app.audio.MusicLibrary
+import com.voiceludo.app.audio.RoomMusicPlayer
 import com.voiceludo.app.audio.VoiceService
 import com.voiceludo.app.net.HTTP_BASE
 import androidx.compose.animation.core.LinearEasing
@@ -677,7 +678,7 @@ fun PartyRoomScreen(navController: NavController) {
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
-    var showMusic by remember { mutableStateOf(false) }     // Music icon -> phone ka music room ko sunwana (start / stop)
+    var showMusic by remember { mutableStateOf(false) }     // Music icon -> Local Music page (songs from the phone)
 
     val mySeat = st?.mySeat ?: -1
 
@@ -736,24 +737,19 @@ fun PartyRoomScreen(navController: NavController) {
         }
     }
 
-    // ---- Phone ka music: "screen capture" permission (MediaProjection) -> saari phone audio room mein ----
-    val projLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val d = r.data
-        if (r.resultCode == Activity.RESULT_OK && d != null) {
-            VoiceService.startMusic(appCtx, r.resultCode, d)
-        } else {
-            toast(context, "Phone ka music sunwane ke liye screen capture Allow karna zaroori hai")
-        }
+    // ---- Music: songs from the phone. Only the standard "music and audio" permission is needed (no screen capture). ----
+    val audioPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) showMusic = true
+        else toast(context, "Permission denied. Allow access to music and audio files to play songs in the room.")
     }
     DisposableEffect(Unit) {
-        MusicShare.onStarted = { toast(context, "Music shuru — ab room ke sab log sun rahe hain \uD83C\uDFB5") }
-        MusicShare.onStopped = { toast(context, "Music band ho gaya") }
-        MusicShare.onFailed = { m -> toast(context, m) }
-        onDispose { MusicShare.onStarted = null; MusicShare.onStopped = null; MusicShare.onFailed = null }
+        RoomMusicPlayer.onStarted = { toast(context, "Music is playing. Everyone in the room can hear it.") }
+        RoomMusicPlayer.onError = { m -> toast(context, m) }
+        onDispose { RoomMusicPlayer.onStarted = null; RoomMusicPlayer.onError = null }
     }
-    // Seat chhodte hi music bhi band (server frames waise bhi seat ke bagair drop karta hai)
+    // Leaving the mic seat stops the music (the server drops frames from users without a seat anyway)
     LaunchedEffect(mySeat) {
-        if (mySeat < 0 && VoiceEngine.musicOn) VoiceService.stopMusic(appCtx)
+        if (mySeat < 0 && RoomMusicPlayer.current != null) RoomMusicPlayer.stop()
     }
 
     // Notification (foreground service ki) + bluetooth headphone ki permission — ek hi dafa maangi jati hai
@@ -1125,42 +1121,19 @@ fun PartyRoomScreen(navController: NavController) {
             SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages") { toast(context, "Messages coming soon") }
             SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music") {
                 when {
-                    Build.VERSION.SDK_INT < 29 -> toast(context, "Phone ka music sunwane ke liye Android 10 ya naya chahiye")
-                    mySeat < 0 -> toast(context, "Music chalane ke liye pehle mic seat par baithein")
-                    !VoiceEngine.hasPermission -> toast(context, "Mic permission do, phir Music chalayein")
+                    mySeat < 0 -> toast(context, "Take a mic seat first to play music.")
+                    !VoiceEngine.hasPermission -> toast(context, "Allow microphone access first to play music in the room.")
+                    !MusicLibrary.hasPermission(context) -> audioPerm.launch(MusicLibrary.permissionName())
                     else -> showMusic = true
                 }
             }
         }
 
-        // ---- Music: phone ka music room ko sunwana ----
+        // ---- Music page: Local Music list, Local Upload (folder scan) and the player ----
         if (showMusic) {
-            val on = VoiceEngine.musicOn
-            AlertDialog(
-                onDismissRequest = { showMusic = false },
-                title = { Text(if (on) "\uD83C\uDFB5 Music chal raha hai" else "\uD83C\uDFB5 Phone ka music room ko sunwayein", fontWeight = FontWeight.Black) },
-                text = {
-                    Text(
-                        if (on) "Room ke sab log aap ke phone ka music sun rahe hain. Band karna ho to Stop dabayein."
-                        else "Agle step mein Android \"screen capture\" ki permission maangega — Allow karein. Phir aap ke phone mein jo bhi music/video chale (YouTube, Spotify, gallery...) wo room ke sab logon ko sunai dega. Aap mic par bol bhi sakte hain."
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showMusic = false
-                        if (on) {
-                            VoiceService.stopMusic(appCtx)
-                        } else {
-                            try {
-                                val mpm = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                                projLauncher.launch(mpm.createScreenCaptureIntent())
-                            } catch (_: Exception) {
-                                toast(context, "Is phone par screen capture nahi khul saka")
-                            }
-                        }
-                    }) { Text(if (on) "Stop" else "Allow & Start") }
-                },
-                dismissButton = { TextButton(onClick = { showMusic = false }) { Text("Cancel") } }
+            RoomMusicOverlay(
+                modifier = Modifier.windowInsetsPadding(roomInsets),
+                onClose = { showMusic = false }
             )
         }
 

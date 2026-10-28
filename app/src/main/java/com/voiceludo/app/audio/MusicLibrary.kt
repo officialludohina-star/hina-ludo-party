@@ -4,39 +4,40 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-// ============================================================================
-// Phone ke gaane: permission, folders scan, "Local Music" list aur "My Playlist".
-//  - Permission: Android 13+ READ_MEDIA_AUDIO, usse purane phones par READ_EXTERNAL_STORAGE
-//  - scanFolders(): sirf wo folders jin mein audio files hain (song count ke sath)
-//  - library  = user ne "Local Upload" se jo gaane add kiye (Local Music tab)
-//  - playlist = library mein se user ke chune hue gaane (My Playlist tab)
-// ============================================================================
+// One song on the phone (MediaStore audio row).
 data class MusicSong(
-    val uri: String,
+    val id: Long,
     val title: String,
     val artist: String,
-    val folderPath: String,
-    val durationMs: Long
-)
+    val durationMs: Long,
+    val path: String
+) {
+    val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+}
 
+// A folder on the phone that contains at least one song.
 data class MusicFolder(val path: String, val name: String, val songs: List<MusicSong>)
 
+// Songs the user added for the room ("Local Music") + the scanner behind "Local Upload".
 object MusicLibrary {
-    private const val PREFS = "music_prefs"
-    private const val KEY_LIBRARY = "library"
-    private const val KEY_PLAYLIST = "playlist"
-    private const val MIN_DURATION_MS = 5_000L // ringtone / notification jaisi chhoti awazein na aayein
+    private const val PREFS = "room_music"
+    private const val KEY = "songs"
+    private const val MIN_DURATION_MS = 20_000L
 
-    val library = mutableStateListOf<MusicSong>()
-    val playlist = mutableStateListOf<String>() // song uri
+    var songs by mutableStateOf<List<MusicSong>>(emptyList())
+        private set
+
     private var loaded = false
 
     fun permissionName(): String =
@@ -49,103 +50,89 @@ object MusicLibrary {
     fun load(ctx: Context) {
         if (loaded) return
         loaded = true
-        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return
         try {
-            val arr = JSONArray(sp.getString(KEY_LIBRARY, "[]"))
-            library.clear()
+            val arr = JSONArray(raw)
+            val out = ArrayList<MusicSong>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                library.add(
+                out.add(
                     MusicSong(
-                        o.getString("uri"), o.optString("title"), o.optString("artist"),
-                        o.optString("folder"), o.optLong("dur")
+                        o.getLong("id"), o.optString("title"), o.optString("artist"),
+                        o.optLong("dur"), o.optString("path")
                     )
                 )
             }
-            val pl = JSONArray(sp.getString(KEY_PLAYLIST, "[]"))
-            playlist.clear()
-            for (i in 0 until pl.length()) playlist.add(pl.getString(i))
+            songs = out
         } catch (_: Exception) {
-            library.clear(); playlist.clear()
         }
     }
 
     private fun save(ctx: Context) {
         val arr = JSONArray()
-        library.forEach { s ->
+        for (s in songs) {
             arr.put(
-                JSONObject().put("uri", s.uri).put("title", s.title).put("artist", s.artist)
-                    .put("folder", s.folderPath).put("dur", s.durationMs)
+                JSONObject().put("id", s.id).put("title", s.title).put("artist", s.artist)
+                    .put("dur", s.durationMs).put("path", s.path)
             )
         }
-        val pl = JSONArray()
-        playlist.forEach { pl.put(it) }
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_LIBRARY, arr.toString()).putString(KEY_PLAYLIST, pl.toString()).apply()
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, arr.toString()).apply()
     }
 
-    /** Phone ke saare audio, folder ke hisaab se. Sirf wo folders jin mein kam se kam ek gaana ho. */
-    @Suppress("DEPRECATION")
-    fun scanFolders(ctx: Context): List<MusicFolder> {
-        if (!hasPermission(ctx)) return emptyList()
-        val all = ArrayList<MusicSong>()
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.DATA, MediaStore.Audio.Media.DURATION
-        )
-        val selection = "${MediaStore.Audio.Media.IS_RINGTONE}=0 AND ${MediaStore.Audio.Media.IS_NOTIFICATION}=0 " +
-            "AND ${MediaStore.Audio.Media.IS_ALARM}=0 AND ${MediaStore.Audio.Media.DURATION}>=$MIN_DURATION_MS"
-        try {
-            ctx.contentResolver.query(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection, selection, null,
-                "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
-            )?.use { c ->
-                val iId = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                val iTitle = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-                val iArtist = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                val iData = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
-                val iDur = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-                while (c.moveToNext()) {
-                    val path = c.getString(iData) ?: ""
-                    val artist = c.getString(iArtist)?.takeUnless { it == "<unknown>" } ?: ""
-                    val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, c.getLong(iId)).toString()
-                    val title = c.getString(iTitle)?.takeIf { it.isNotBlank() } ?: File(path).nameWithoutExtension
-                    all.add(MusicSong(uri, title, artist, File(path).parent ?: "", c.getLong(iDur)))
-                }
-            }
-        } catch (_: Exception) {
-            return emptyList()
-        }
-        return all.groupBy { it.folderPath }
-            .filter { it.value.isNotEmpty() }
-            .map { (p, songs) -> MusicFolder(p, File(p).name.ifBlank { p }, songs) }
-            .sortedByDescending { it.songs.size }
-    }
-
-    /** Chune hue gaane Local Music mein jodta hai (pehle se maujood dobara nahi judte). Naye gaano ki ginti lautata hai. */
-    fun addSongs(ctx: Context, songs: List<MusicSong>): Int {
-        val have = library.map { it.uri }.toHashSet()
-        val fresh = songs.filter { have.add(it.uri) }
-        library.addAll(fresh)
+    // Returns how many new songs were added (already-added songs are skipped).
+    fun addSongs(ctx: Context, list: List<MusicSong>): Int {
+        val have = songs.map { it.id }.toHashSet()
+        val fresh = list.filter { it.id !in have }
+        if (fresh.isEmpty()) return 0
+        songs = songs + fresh
         save(ctx)
         return fresh.size
     }
 
-    fun deleteSongs(ctx: Context, uris: Set<String>) {
-        library.removeAll { it.uri in uris }
-        playlist.removeAll { it in uris }
+    fun remove(ctx: Context, song: MusicSong) {
+        songs = songs.filter { it.id != song.id }
         save(ctx)
     }
 
-    fun addToPlaylist(ctx: Context, uris: Set<String>): Int {
-        var n = 0
-        library.filter { it.uri in uris }.forEach { if (it.uri !in playlist) { playlist.add(it.uri); n++ } }
-        save(ctx)
-        return n
-    }
-
-    fun removeFromPlaylist(ctx: Context, uris: Set<String>) {
-        playlist.removeAll { it in uris }
-        save(ctx)
+    // Finds every folder that has music in it. Blocking: call from a background thread.
+    fun scanFolders(ctx: Context): List<MusicFolder> {
+        val result = LinkedHashMap<String, MutableList<MusicSong>>()
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DATA
+        )
+        val selection = "${MediaStore.Audio.Media.DURATION} >= ? AND " +
+            "${MediaStore.Audio.Media.IS_RINGTONE} = 0 AND " +
+            "${MediaStore.Audio.Media.IS_NOTIFICATION} = 0 AND " +
+            "${MediaStore.Audio.Media.IS_ALARM} = 0"
+        try {
+            ctx.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection, selection,
+                arrayOf(MIN_DURATION_MS.toString()), "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+            )?.use { c ->
+                val iId = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val iTitle = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                val iArtist = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                val iDur = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                val iData = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+                while (c.moveToNext()) {
+                    val path = c.getString(iData) ?: continue
+                    val dir = File(path).parent ?: continue
+                    var artist = c.getString(iArtist) ?: ""
+                    if (artist == "<unknown>") artist = ""
+                    val title = (c.getString(iTitle) ?: "").ifBlank { File(path).nameWithoutExtension }
+                    result.getOrPut(dir) { ArrayList() }
+                        .add(MusicSong(c.getLong(iId), title, artist, c.getLong(iDur), path))
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return result.entries
+            .map { (dir, list) -> MusicFolder(dir, File(dir).name, list.sortedBy { it.title.lowercase() }) }
+            .sortedByDescending { it.songs.size }
     }
 }
