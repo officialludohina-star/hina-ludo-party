@@ -1,6 +1,15 @@
 package com.voiceludo.app.ui.voiceparty
 
 import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.voiceludo.app.audio.MusicShare
+import com.voiceludo.app.audio.VoiceService
+import com.voiceludo.app.net.HTTP_BASE
+import androidx.compose.animation.core.LinearEasing
 import android.content.Context
 import android.media.AudioManager
 import android.os.Handler
@@ -222,6 +231,9 @@ internal fun BlankAvatar(size: Dp, bg: Color = Color(0xFFDADADA), fg: Color = Co
         drawCircle(fg, radius = w * 0.36f, center = Offset(w / 2f, h * 1.02f))
     }
 }
+
+// Server kabhi relative path ("/a/xyz.jpg") bhejta hai to Coil use nahi kholta — pura URL bana do.
+internal fun absAvatarUrl(u: String): String = if (u.startsWith("/")) HTTP_BASE + u else u
 
 @Composable
 internal fun AvatarImage(url: String, size: Dp) {
@@ -665,6 +677,7 @@ fun PartyRoomScreen(navController: NavController) {
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
+    var showMusic by remember { mutableStateOf(false) }     // Music icon -> phone ka music room ko sunwana (start / stop)
 
     val mySeat = st?.mySeat ?: -1
 
@@ -721,6 +734,46 @@ fun PartyRoomScreen(navController: NavController) {
                 toast(context, "Couldn't read the photo")
             }
         }
+    }
+
+    // ---- Phone ka music: "screen capture" permission (MediaProjection) -> saari phone audio room mein ----
+    val projLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data
+        if (r.resultCode == Activity.RESULT_OK && d != null) {
+            VoiceService.startMusic(appCtx, r.resultCode, d)
+        } else {
+            toast(context, "Phone ka music sunwane ke liye screen capture Allow karna zaroori hai")
+        }
+    }
+    DisposableEffect(Unit) {
+        MusicShare.onStarted = { toast(context, "Music shuru — ab room ke sab log sun rahe hain \uD83C\uDFB5") }
+        MusicShare.onStopped = { toast(context, "Music band ho gaya") }
+        MusicShare.onFailed = { m -> toast(context, m) }
+        onDispose { MusicShare.onStarted = null; MusicShare.onStopped = null; MusicShare.onFailed = null }
+    }
+    // Seat chhodte hi music bhi band (server frames waise bhi seat ke bagair drop karta hai)
+    LaunchedEffect(mySeat) {
+        if (mySeat < 0 && VoiceEngine.musicOn) VoiceService.stopMusic(appCtx)
+    }
+
+    // Notification (foreground service ki) + bluetooth headphone ki permission — ek hi dafa maangi jati hai
+    val extraPerms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        VoiceEngine.onBluetoothPermissionResult()
+    }
+    LaunchedEffect(Unit) {
+        val need = mutableListOf<String>()
+        val sp = context.getSharedPreferences("voice_prefs", Context.MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 33 && !sp.getBoolean("asked_notif", false) &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            need += Manifest.permission.POST_NOTIFICATIONS
+            sp.edit().putBoolean("asked_notif", true).apply()
+        }
+        if (Build.VERSION.SDK_INT >= 31 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED &&
+            VoiceEngine.bluetoothOutputPresent(appCtx)
+        ) need += Manifest.permission.BLUETOOTH_CONNECT
+        if (need.isNotEmpty()) extraPerms.launch(need.toTypedArray())
     }
 
     // Room mein aate hi voice engine chalu; bahar jate hi band + room chhodo
@@ -794,9 +847,16 @@ fun PartyRoomScreen(navController: NavController) {
                         .background(Color(0x66000000)).padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    CfgSlot("rmAvatar", 58.dp, 58.dp, navController, onTap = { SoundManager.playClick(); showPanel = true }) {
+                    // Room ki DP: room ki apni photo -> owner ki DP -> (owner main hoon to meri DP / room mein owner ki DP).
+                    // Pehle server se DP khali aati to upar blank dikhta tha.
+                    val roomDpUrl = absAvatarUrl(
+                        (st?.roomAvatar ?: "").ifBlank { st?.ownerAvatar ?: "" }
+                            .ifBlank { if (st?.isOwner == true) BackendClient.myAvatar else "" }
+                            .ifBlank { st?.users?.firstOrNull { it.role == "owner" || ((st?.ownerGameId ?: 0L) != 0L && it.gameId == st?.ownerGameId) }?.avatar ?: "" }
+                    )
+                    CfgSlot("rmAvatar", 58.dp, 58.dp, navController, onTap = { SoundManager.playClick(); showPanel = true }, imageAsOverlay = true) {
                         Box(Modifier.size(58.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
-                            AvatarImage((st?.roomAvatar ?: "").ifBlank { st?.ownerAvatar ?: "" }, 52.dp)
+                            AvatarImage(roomDpUrl, 52.dp)
                         }
                     }
                     Spacer(Modifier.width(8.dp))
@@ -893,7 +953,8 @@ fun PartyRoomScreen(navController: NavController) {
                         MicSeat(
                             index = i, name = seat?.name ?: "", avatar = seat?.avatar ?: "",
                             taken = seat?.taken == true, mine = isMe, speaking = isSpeaking,
-                            muted = (isMe && !userMicOn) || (seat?.muted == true), locked = locked
+                            muted = (isMe && !userMicOn) || (seat?.muted == true), locked = locked,
+                            music = (seat?.music == true) || (isMe && VoiceEngine.musicOn)
                         ) {
                             when {
                                 locked -> toast(
@@ -1051,7 +1112,45 @@ fun PartyRoomScreen(navController: NavController) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages") { toast(context, "Messages coming soon") }
-            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music") { toast(context, "Music coming soon") }
+            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music") {
+                when {
+                    Build.VERSION.SDK_INT < 29 -> toast(context, "Phone ka music sunwane ke liye Android 10 ya naya chahiye")
+                    mySeat < 0 -> toast(context, "Music chalane ke liye pehle mic seat par baithein")
+                    !VoiceEngine.hasPermission -> toast(context, "Mic permission do, phir Music chalayein")
+                    else -> showMusic = true
+                }
+            }
+        }
+
+        // ---- Music: phone ka music room ko sunwana ----
+        if (showMusic) {
+            val on = VoiceEngine.musicOn
+            AlertDialog(
+                onDismissRequest = { showMusic = false },
+                title = { Text(if (on) "\uD83C\uDFB5 Music chal raha hai" else "\uD83C\uDFB5 Phone ka music room ko sunwayein", fontWeight = FontWeight.Black) },
+                text = {
+                    Text(
+                        if (on) "Room ke sab log aap ke phone ka music sun rahe hain. Band karna ho to Stop dabayein."
+                        else "Agle step mein Android \"screen capture\" ki permission maangega — Allow karein. Phir aap ke phone mein jo bhi music/video chale (YouTube, Spotify, gallery...) wo room ke sab logon ko sunai dega. Aap mic par bol bhi sakte hain."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showMusic = false
+                        if (on) {
+                            VoiceService.stopMusic(appCtx)
+                        } else {
+                            try {
+                                val mpm = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                projLauncher.launch(mpm.createScreenCaptureIntent())
+                            } catch (_: Exception) {
+                                toast(context, "Is phone par screen capture nahi khul saka")
+                            }
+                        }
+                    }) { Text(if (on) "Stop" else "Allow & Start") }
+                },
+                dismissButton = { TextButton(onClick = { showMusic = false }) { Text("Cancel") } }
+            )
         }
 
         // ---- Room panel + Settings (DP par tap) ----
@@ -1163,9 +1262,10 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
 @Composable
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
-    speaking: Boolean, muted: Boolean, locked: Boolean = false, onClick: () -> Unit
+    speaking: Boolean, muted: Boolean, locked: Boolean = false, music: Boolean = false, onClick: () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(56.dp)) {
+        Box(contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(54.dp).clip(CircleShape)
                 .background(if (taken) Color(0x33FFFFFF) else Color(0x55B8B8D8))
@@ -1197,6 +1297,9 @@ private fun MicSeat(
                     modifier = Modifier.fillMaxSize().clip(CircleShape)
                 )
             }
+        }
+            // Music chal raha ho to profile se music-notes upar uthte hue (clip ke bahar, taake poore nazar aayein)
+            if (music && taken) MusicNotes(Modifier.align(Alignment.TopCenter))
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -1253,5 +1356,37 @@ private fun NightSky() {
             drawRect(Color(0xFF14123A), topLeft = Offset(x * w - bw / 2f, h * (1f - bh)), size = Size(bw, h * bh))
         }
         drawRect(Color(0xFF0C0B28), topLeft = Offset(0f, h * 0.965f), size = Size(w, h * 0.035f))
+    }
+}
+
+
+// Profile se song ke notes (♪ ♫) nikalte hue — seat par music chal raha ho to.
+@Composable
+private fun MusicNotes(modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "notes")
+    val notes = listOf("\u266A", "\u266B", "\u266A")
+    val colors = listOf(Color(0xFFFF7AD9), Color(0xFF7AE7FF), Color(0xFFFFE27A))
+    Box(modifier.size(54.dp)) {
+        for (i in 0 until 3) {
+            val prog by t.animateFloat(
+                initialValue = 0f, targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1800, delayMillis = i * 600, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "note$i"
+            )
+            val sway = when (i) { 0 -> -14f; 1 -> 6f; else -> 16f }
+            Text(
+                notes[i], color = colors[i], fontSize = (15 + i * 2).sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.align(Alignment.TopCenter).graphicsLayer {
+                    translationY = -prog * 34.dp.toPx() - 4.dp.toPx()
+                    translationX = (sway + kotlin.math.sin(prog * 6.28f) * 5f) * density * (0.6f + prog * 0.6f)
+                    alpha = (1f - prog).coerceIn(0f, 1f)
+                    scaleX = 0.8f + prog * 0.5f
+                    scaleY = 0.8f + prog * 0.5f
+                }
+            )
+        }
     }
 }

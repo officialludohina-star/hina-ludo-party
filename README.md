@@ -36,3 +36,16 @@ Asal `index.html` mein 15+ screens hain — yeh sab abhi tak native nahi hue:
 
 Yeh sab batayen ke kis tarteeb mein chahiye, mai unhe isi project mein
 add karta jaunga.
+
+
+## Voice room: headphone, background mic, phone music
+
+* **Headphone / Bluetooth**: `VoiceEngine.applyRoute()` ab device lagte/nikalte hi (AudioDeviceCallback) rasta badalta hai —
+  wired/USB/Bluetooth headphone lagao to awaz usi mein, nikalo to speaker. Android 12+ par Bluetooth ke liye
+  "Nearby devices" (BLUETOOTH_CONNECT) permission room mein aate waqt maangi jati hai.
+* **Background mic**: `audio/VoiceService.kt` foreground service (type microphone) — app background / screen off hone
+  par bhi mic aur awaz chalti rehti hai (notification dikhti hai). Room chhodte hi service band.
+* **Phone ka music**: room mein side par Music icon -> Android "screen capture" permission (MediaProjection) ->
+  phone ki playback audio mic ke sath mix hokar room mein jati hai (Android 10+, sirf mic seat par baithe user ke liye).
+  Jo apps audio capture block karti hain (kuch DRM/streaming apps) unka music capture nahi hoga.
+  Music chalte waqt us seat ki profile se music-notes nikalte hain (server `party_music`).

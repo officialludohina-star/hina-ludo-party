@@ -7,6 +7,8 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioDeviceCallback
+import android.os.Build
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
@@ -74,6 +76,16 @@ object VoiceEngine {
     private var savedMode = AudioManager.MODE_NORMAL
     private var savedSpeaker = false
     private var changedAudioMode = false
+    private var appContext: Context? = null
+    // Abhi kaun si output device (headphone / bluetooth / usb) chuni gayi — null = phone ka speaker.
+    @Volatile private var currentOut: AudioDeviceInfo? = null
+    private var deviceCallback: AudioDeviceCallback? = null
+
+    // ---- Phone ka music room ko sunana (MusicShare / VoiceService se frames aate hain) ----
+    // true = music share chal raha hai (UI mein music-notes, mic mute ho tab bhi frames jate hain).
+    var musicOn by mutableStateOf(false)
+        private set
+    private val musicQueue = ArrayBlockingQueue<ShortArray>(12) // ~240 ms se zyada jama nahi hota
 
     private val players = arrayOfNulls<Player>(10) // 0..3 game seats, 0..9 party mic seats
 
@@ -82,6 +94,7 @@ object VoiceEngine {
     // ------------------------------------------------------------------
     fun start(context: Context) {
         val app = context.applicationContext
+        appContext = app
         hasPermission = ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
         if (!running) {
@@ -92,6 +105,8 @@ object VoiceEngine {
             main.post(sweeper)
         }
         if (hasPermission) startCapture()
+        // Foreground service: app background/screen off hone par bhi mic aur awaz chalti rahe.
+        VoiceService.ensureRunning(app)
     }
 
     // Runtime permission dialog ka natija.
@@ -101,6 +116,8 @@ object VoiceEngine {
             micOn = true
             muted = false
             startCapture()
+            // Permission ab mili hai: service ko microphone type ke sath dobara declare karo.
+            VoiceService.ensureRunning(context.applicationContext)
         }
     }
 
@@ -119,8 +136,10 @@ object VoiceEngine {
             }
         }
         lastHeard.clear()
+        stopMusic()
         restoreAudio()
         speaking = emptySet()
+        appContext?.let { VoiceService.stopService(it) }
     }
 
     // Mic on/off. Naya effective status wapis deta hai (permission na ho to false).
@@ -134,21 +153,90 @@ object VoiceEngine {
     fun toggleMic(): Boolean = setMic(!micOn)
 
     // ------------------------------------------------------------------
-    // Awaz ka rasta (speaker/earpiece)
+    // Awaz ka rasta (headphone / bluetooth / speaker)
+    // Pehle yeh sirf room mein aate waqt ek baar chalta tha, isliye headphone baad mein lagane par
+    // (ya bluetooth par, jo MODE_IN_COMMUNICATION mein SCO maangta hai) awaz speaker se hi aati rehti thi.
+    // Ab device ke aane-jaane par (AudioDeviceCallback) har baar dobara rasta chuna jata hai.
     // ------------------------------------------------------------------
-    private fun headsetConnected(am: AudioManager): Boolean {
+    private fun isWired(t: Int) = t == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+            t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || t == AudioDeviceInfo.TYPE_USB_HEADSET ||
+            t == AudioDeviceInfo.TYPE_USB_DEVICE
+    private fun isBluetooth(t: Int) = t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+            (Build.VERSION.SDK_INT >= 31 && (t == AudioDeviceInfo.TYPE_BLE_HEADSET || t == AudioDeviceInfo.TYPE_BLE_SPEAKER)) ||
+            t == AudioDeviceInfo.TYPE_HEARING_AID
+
+    // Headphone ho to wohi (wired > usb > bluetooth), warna null (= phone ka speaker).
+    private fun pickHeadset(am: AudioManager): AudioDeviceInfo? {
         return try {
-            am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-                when (it.type) {
-                    AudioDeviceInfo.TYPE_WIRED_HEADSET,
-                    AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-                    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-                    AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-                    AudioDeviceInfo.TYPE_USB_HEADSET -> true
-                    else -> false
+            val outs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+            outs.firstOrNull { it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES }
+                ?: outs.firstOrNull { it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_DEVICE }
+                ?: outs.firstOrNull { isBluetooth(it.type) }
+        } catch (_: Exception) { null }
+    }
+
+    // Bluetooth headphone abhi connected hai? (Android 12+ par uske liye "Nearby devices" permission chahiye.)
+    fun bluetoothOutputPresent(context: Context): Boolean = try {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { isBluetooth(it.type) }
+    } catch (_: Exception) { false }
+
+    // Room screen ne BLUETOOTH_CONNECT permission le li — rasta dobara chuno.
+    fun onBluetoothPermissionResult() { if (running) main.post { applyRoute() } }
+
+    private fun applyRoute() {
+        val am = audioManager ?: return
+        try {
+            val head = pickHeadset(am)
+            currentOut = head
+            if (Build.VERSION.SDK_INT >= 31) {
+                val target: AudioDeviceInfo? = if (head == null) {
+                    am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                } else {
+                    // Bluetooth A2DP communication device nahi hota — us ke liye SCO / BLE headset chuno.
+                    am.availableCommunicationDevices.firstOrNull { it.id == head.id }
+                        ?: am.availableCommunicationDevices.firstOrNull { d ->
+                            when {
+                                isWired(head.type) -> isWired(d.type)
+                                else -> d.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                                        d.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                                        d.type == AudioDeviceInfo.TYPE_HEARING_AID
+                            }
+                        }
+                }
+                if (target != null) {
+                    if (!am.setCommunicationDevice(target)) Log.w(TAG, "setCommunicationDevice refused (${target.type})")
+                } else {
+                    am.clearCommunicationDevice()
+                    am.isSpeakerphoneOn = head == null
+                }
+            } else {
+                when {
+                    head == null -> {
+                        try { am.stopBluetoothSco() } catch (_: Exception) {}
+                        am.isBluetoothScoOn = false
+                        am.isSpeakerphoneOn = true
+                    }
+                    isWired(head.type) -> {
+                        try { am.stopBluetoothSco() } catch (_: Exception) {}
+                        am.isBluetoothScoOn = false
+                        am.isSpeakerphoneOn = false
+                    }
+                    else -> { // bluetooth: call-mode mein SCO chalana padta hai
+                        am.isSpeakerphoneOn = false
+                        try { am.startBluetoothSco(); am.isBluetoothScoOn = true } catch (_: Exception) {}
+                    }
                 }
             }
-        } catch (_: Exception) { false }
+            // Chalte hue players ko bhi seedha is device par lagao (kuch phones mode ke bawajood speaker lete hain).
+            val prefer = if (head != null && !isBluetooth(head.type)) head else if (head != null && head.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) head else null
+            synchronized(players) {
+                for (pl in players) pl?.setPreferred(prefer)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "applyRoute failed: ${e.message}")
+        }
     }
 
     private fun routeAudio(app: Context) {
@@ -159,9 +247,15 @@ object VoiceEngine {
             savedSpeaker = am.isSpeakerphoneOn
             // MODE_IN_COMMUNICATION se phone ka echo-canceller sahi kaam karta hai.
             am.mode = AudioManager.MODE_IN_COMMUNICATION
-            // Headphone/Bluetooth laga ho to unhi par chalne do, warna loudspeaker.
-            am.isSpeakerphoneOn = !headsetConnected(am)
             changedAudioMode = true
+            applyRoute()
+            // Headphone / bluetooth baad mein lagao ya nikalo — foran rasta badlo.
+            val cb = object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) { applyRoute() }
+                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) { applyRoute() }
+            }
+            deviceCallback = cb
+            am.registerAudioDeviceCallback(cb, main)
             // Game ki awazein bhi ab call stream mein (call ke sath mix, dabi hui).
             SoundManager.setCallActive(true)
         } catch (e: Exception) {
@@ -174,11 +268,37 @@ object VoiceEngine {
         SoundManager.setCallActive(false)
         try {
             audioManager?.let {
+                deviceCallback?.let { cb -> it.unregisterAudioDeviceCallback(cb) }
+                if (Build.VERSION.SDK_INT >= 31) it.clearCommunicationDevice()
+                try { it.stopBluetoothSco() } catch (_: Exception) {}
+                it.isBluetoothScoOn = false
                 it.isSpeakerphoneOn = savedSpeaker
                 it.mode = savedMode
             }
         } catch (_: Exception) {}
+        deviceCallback = null
+        currentOut = null
         changedAudioMode = false
+    }
+
+    // ------------------------------------------------------------------
+    // Phone ka music (MediaProjection playback-capture) -> mic ke sath mix hokar room mein
+    // ------------------------------------------------------------------
+    // VoiceService ka capture thread har 20 ms ka 320-sample frame yahan deta hai.
+    fun pushMusicFrame(pcm: ShortArray) {
+        if (!musicOn) return
+        if (!musicQueue.offer(pcm)) { musicQueue.poll(); musicQueue.offer(pcm) }
+    }
+
+    fun startMusic() {
+        musicQueue.clear()
+        musicOn = true
+        startCapture() // mic mute ho tab bhi frames bhejne wala loop chalna chahiye
+    }
+
+    fun stopMusic() {
+        musicOn = false
+        musicQueue.clear()
     }
 
     // ------------------------------------------------------------------
@@ -234,6 +354,15 @@ object VoiceEngine {
                         try { rec.stop() } catch (_: Exception) {}
                         recording = false
                     }
+                    if (musicOn) {
+                        // Mic band hai par music chal raha hai: sirf music frames (music ki apni ghadi se).
+                        val m = try { musicQueue.poll(40, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { break }
+                        if (m != null) {
+                            BackendClient.sendVoiceFrame(enc.encode(m, seq))
+                            seq = (seq + 1) and 0xFFFF
+                        }
+                        continue
+                    }
                     try { Thread.sleep(60) } catch (_: InterruptedException) { break }
                     continue
                 }
@@ -265,6 +394,16 @@ object VoiceEngine {
                 for (s in pcm) sum += abs(s.toInt())
                 if (sum / FRAME_SAMPLES > 450) selfLevelUntil = System.currentTimeMillis() + 350L
 
+                // music chal raha ho to mic ki awaz ke sath mix (music thora dabaya hua, taake bolna saaf rahe)
+                if (musicOn) {
+                    val m = musicQueue.poll()
+                    if (m != null) {
+                        for (i in 0 until FRAME_SAMPLES) {
+                            val v = pcm[i] + (m[i] * 0.8f).toInt()
+                            pcm[i] = (if (v > 32767) 32767 else if (v < -32768) -32768 else v).toShort()
+                        }
+                    }
+                }
                 BackendClient.sendVoiceFrame(enc.encode(pcm, seq))
                 seq = (seq + 1) and 0xFFFF
             }
@@ -322,8 +461,13 @@ object VoiceEngine {
                 .setBufferSizeInBytes(maxOf(minBuf, FRAME_SAMPLES * 2 * 6))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
+            setPreferred(currentOut?.takeIf { !isBluetooth(it.type) || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO })
             thread = Thread({ loop() }, "voice-play")
             thread.start()
+        }
+
+        fun setPreferred(dev: AudioDeviceInfo?) {
+            try { track?.setPreferredDevice(dev) } catch (_: Exception) {}
         }
 
         fun offer(pcm: ShortArray) {

@@ -170,7 +170,7 @@ sealed class ServerMessage {
     // (purane) connection ko turant band kar diya hai, 1 ID = 1 device rule ke tehat.
     data class ForceLogout(val message: String) : ServerMessage()
     // ---- Party voice room (5 mic seats) — backend party.go ----
-    data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long, val locked: Boolean = false, val muted: Boolean = false)
+    data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long, val locked: Boolean = false, val muted: Boolean = false, val music: Boolean = false)
     // Room mein maujood banda (upar ki DP list + DP tap card). role: owner | admin | member | guest
     data class PartyUser(val gameId: Long, val name: String, val avatar: String, val role: String, val banned: Boolean)
     data class PartyState(
@@ -651,6 +651,12 @@ object BackendClient {
         send(JSONObject().put("type", "party_mic").put("flag", on))
     }
 
+    // Seat par baithe ho aur phone ka music room ko sunwa rahe ho / band kiya — baqi sab ki screen par
+    // meri profile se music-notes nikalne ke liye.
+    fun partyMusic(on: Boolean) {
+        send(JSONObject().put("type", "party_music").put("flag", on))
+    }
+
     fun partyKick(gameId: Long, duration: String) {
         send(JSONObject().put("type", "party_admin").put("field", "kick").put("game_id", gameId).put("str", duration))
     }
@@ -1101,7 +1107,7 @@ object BackendClient {
                         ServerMessage.PartySeatInfo(
                             seat = o.optInt("seat", i), taken = o.optBoolean("taken"),
                             name = o.optString("name"), avatar = o.optString("avatar"), gameId = o.optLong("game_id"),
-                            locked = o.optBoolean("locked"), muted = o.optBoolean("muted")
+                            locked = o.optBoolean("locked"), muted = o.optBoolean("muted"), music = o.optBoolean("music")
                         )
                     }
                     val usersArr = obj.optJSONArray("users")

@@ -1,0 +1,315 @@
+package com.voiceludo.app.audio
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioRecord
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.Process
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.voiceludo.app.MainActivity
+import com.voiceludo.app.net.BackendClient
+
+// ============================================================================
+// VoiceService — foreground service.
+//
+// 1) Background mic: Android app background mein jate hi (home / back / screen off) mic aur
+//    audio band kar deta hai. Foreground service (type microphone) ke sath yeh nahi hota — mic aur
+//    awaz chalti rehti hai aur upar notification dikhti hai.
+// 2) Phone ka music: user "Music" dabaye aur "screen capture" allow kare to MediaProjection se
+//    phone ki saari playback audio (YouTube, Spotify, gallery ... jo bhi app allow kare) capture
+//    hoti hai, VoiceEngine mein mic ke sath mix hokar room mein sab ko sunai deti hai.
+// ============================================================================
+class VoiceService : Service() {
+
+    private var projection: MediaProjection? = null
+    private var musicThread: Thread? = null
+    @Volatile private var musicRunning = false
+    private var wakeLock: PowerManager.WakeLock? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopMusicInternal()
+                releaseWakeLock()
+                stopForegroundCompat()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_STOP_MUSIC -> {
+                stopMusicInternal()
+                enterForeground(withProjection = false)
+                return START_NOT_STICKY
+            }
+            ACTION_START_MUSIC -> {
+                val code = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+                val data: Intent? = if (Build.VERSION.SDK_INT >= 33)
+                    intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_RESULT_DATA)
+                // Android 10+: getMediaProjection se PEHLE service ko mediaProjection type ke sath foreground karna zaroori.
+                enterForeground(withProjection = true)
+                if (data == null || !startMusicCapture(code, data)) {
+                    MusicShare.onFailed?.invoke("Music capture shuru nahi ho saka")
+                    stopMusicInternal()
+                    enterForeground(withProjection = false)
+                }
+                return START_NOT_STICKY
+            }
+            else -> {
+                enterForeground(withProjection = musicRunning)
+                acquireWakeLock()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    // ---------------- foreground + notification ----------------
+
+    private fun enterForeground(withProjection: Boolean) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL_ID) == null) {
+            val ch = NotificationChannel(CHANNEL_ID, "Voice room", NotificationManager.IMPORTANCE_LOW)
+            ch.description = "Room mein mic aur awaz chalti rehti hai"
+            ch.setShowBadge(false)
+            nm.createNotificationChannel(ch)
+        }
+        val open = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val text = if (withProjection) "Voice room + phone music live hai" else "Voice room live hai (mic / awaz chal rahi hai)"
+        val n: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("VOICE LUDO PARTY")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setContentIntent(open)
+            .build()
+
+        var type = 0
+        if (Build.VERSION.SDK_INT >= 29) {
+            val micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (micOk) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            if (withProjection) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            // Android 14+: type zaroori hai. Sirf sunne wale (mic permission nahi) ke liye media-playback type.
+            if (type == 0 && Build.VERSION.SDK_INT >= 34) type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        }
+        try {
+            ServiceCompat.startForeground(this, NOTIF_ID, n, type)
+        } catch (e: Exception) {
+            // App foreground mein nahi thi / permission nahi — mic type ke bagair dobara koshish
+            Log.w(TAG, "startForeground failed: ${e.message}")
+            try {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    ServiceCompat.startForeground(this, NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                } else {
+                    startForeground(NOTIF_ID, n)
+                }
+            } catch (e2: Exception) {
+                Log.w(TAG, "startForeground retry failed: ${e2.message}")
+                stopSelf()
+            }
+        }
+    }
+
+    private fun stopForegroundCompat() {
+        try { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            // Screen band hone par CPU soye nahi, warna awaz atakti hai. 4 ghante ki hadd (safety).
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "voiceludo:voice").also {
+                it.setReferenceCounted(false)
+                it.acquire(4 * 60 * 60 * 1000L)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseWakeLock() {
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
+        wakeLock = null
+    }
+
+    // ---------------- phone music capture ----------------
+
+    private fun startMusicCapture(resultCode: Int, data: Intent): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false
+        stopMusicInternal()
+        return try {
+            val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val mp = mpm.getMediaProjection(resultCode, data) ?: return false
+            projection = mp
+            // User system se "stop sharing" kare to music bhi band.
+            mp.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    main.post {
+                        stopMusicInternal()
+                        MusicShare.onStopped?.invoke()
+                        enterForeground(withProjection = false)
+                    }
+                }
+            }, main)
+
+            val builder = AudioPlaybackCaptureConfiguration.Builder(mp)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+            // Apni app ki awaz (room ke bolne wale / game SFX) wapis music mein na jaye (echo).
+            val cfg = try { builder.excludeUid(Process.myUid()).build() } catch (_: Exception) { builder.build() }
+
+            val fmt = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(VoiceEngine.SAMPLE_RATE)
+                .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                .build()
+            val minBuf = AudioRecord.getMinBufferSize(
+                VoiceEngine.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            val rec = AudioRecord.Builder()
+                .setAudioFormat(fmt)
+                .setAudioPlaybackCaptureConfig(cfg)
+                .setBufferSizeInBytes(maxOf(minBuf, 320 * 2 * 8))
+                .build()
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                rec.release()
+                return false
+            }
+
+            musicRunning = true
+            VoiceEngine.startMusic()
+            BackendClient.partyMusic(true)
+            val t = Thread({
+                try {
+                    rec.startRecording()
+                    val buf = ShortArray(320)
+                    while (musicRunning) {
+                        var got = 0
+                        while (got < 320 && musicRunning) {
+                            val n = rec.read(buf, got, 320 - got)
+                            if (n <= 0) break
+                            got += n
+                        }
+                        if (got < 320) { Thread.sleep(10); continue }
+                        VoiceEngine.pushMusicFrame(buf.copyOf())
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "music capture error: ${e.message}")
+                } finally {
+                    try { rec.stop() } catch (_: Exception) {}
+                    try { rec.release() } catch (_: Exception) {}
+                }
+            }, "music-capture")
+            musicThread = t
+            t.start()
+            MusicShare.onStarted?.invoke()
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "startMusicCapture failed: ${e.message}")
+            false
+        }
+    }
+
+    private fun stopMusicInternal() {
+        val wasOn = musicRunning || projection != null
+        musicRunning = false
+        try { musicThread?.join(300) } catch (_: InterruptedException) {}
+        musicThread = null
+        try { projection?.stop() } catch (_: Exception) {}
+        projection = null
+        VoiceEngine.stopMusic()
+        if (wasOn) BackendClient.partyMusic(false)
+    }
+
+    override fun onDestroy() {
+        stopMusicInternal()
+        releaseWakeLock()
+        super.onDestroy()
+    }
+
+    // App recents se swipe ho jaye to bhi room/voice band karo (warna notification atak jati hai).
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        stopMusicInternal()
+        releaseWakeLock()
+        stopForegroundCompat()
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    companion object {
+        private const val TAG = "VoiceService"
+        private const val CHANNEL_ID = "voice_room"
+        private const val NOTIF_ID = 4107
+        const val ACTION_STOP = "com.voiceludo.app.VOICE_STOP"
+        const val ACTION_STOP_MUSIC = "com.voiceludo.app.MUSIC_STOP"
+        const val ACTION_START_MUSIC = "com.voiceludo.app.MUSIC_START"
+        const val EXTRA_RESULT_CODE = "rc"
+        const val EXTRA_RESULT_DATA = "rd"
+
+        // Room mein aate hi (ya mic permission milte hi) service chalao / naye type ke sath dobara declare karo.
+        fun ensureRunning(ctx: Context) {
+            try {
+                ContextCompat.startForegroundService(ctx, Intent(ctx, VoiceService::class.java))
+            } catch (e: Exception) {
+                Log.w(TAG, "ensureRunning failed: ${e.message}")
+            }
+        }
+
+        fun stopService(ctx: Context) {
+            try { ctx.stopService(Intent(ctx, VoiceService::class.java)) } catch (_: Exception) {}
+        }
+
+        fun startMusic(ctx: Context, resultCode: Int, data: Intent) {
+            try {
+                ContextCompat.startForegroundService(
+                    ctx,
+                    Intent(ctx, VoiceService::class.java).setAction(ACTION_START_MUSIC)
+                        .putExtra(EXTRA_RESULT_CODE, resultCode)
+                        .putExtra(EXTRA_RESULT_DATA, data)
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "startMusic failed: ${e.message}")
+                MusicShare.onFailed?.invoke("Music shuru nahi ho saka")
+            }
+        }
+
+        fun stopMusic(ctx: Context) {
+            try { ctx.startService(Intent(ctx, VoiceService::class.java).setAction(ACTION_STOP_MUSIC)) } catch (_: Exception) {}
+        }
+    }
+}
+
+// Service aur UI ke beech chhote callbacks (UI sirf VoiceEngine.musicOn dekhta hai; yeh sirf toast / state ke liye).
+object MusicShare {
+    @Volatile var onStarted: (() -> Unit)? = null
+    @Volatile var onStopped: (() -> Unit)? = null
+    @Volatile var onFailed: ((String) -> Unit)? = null
+}
