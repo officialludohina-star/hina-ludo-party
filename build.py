@@ -8,7 +8,7 @@ import urllib.request
 import urllib.error
 import http.client
 
-FIXED_REPO_NAME = "hina-ludo-party"  # ✅ CHANGED
+FIXED_REPO_NAME = "hina-ludo-party"
 
 def run_command(cmd):
     result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
@@ -24,6 +24,8 @@ def api_request(url, token, method="GET", data=None):
     if data:
         req.data = json.dumps(data).encode("utf-8")
         req.add_header("Content-Type", "application/json")
+    # GitHub API responses can occasionally be cut short on mobile/Termux.
+    # Retry the complete request instead of crashing with http.client.IncompleteRead.
     last_error = None
     for attempt in range(1, 5):
         try:
@@ -43,7 +45,7 @@ def api_request(url, token, method="GET", data=None):
             last_error = e
             if attempt < 4:
                 wait = attempt * 2
-                print(f"\n[WARN] Retrying in {wait}s... (attempt {attempt}/4)")
+                print(f"\n[WARN] GitHub response was incomplete/connection failed (attempt {attempt}/4). Retrying in {wait}s...")
                 time.sleep(wait)
             else:
                 print(f"\n[ERROR] GitHub API request failed after 4 attempts: {e}")
@@ -53,11 +55,13 @@ def api_request(url, token, method="GET", data=None):
 def ensure_repo_exists(username, token):
     repo_url = f"https://api.github.com/repos/{username}/{FIXED_REPO_NAME}"
     existing = api_request(repo_url, token)
+    
     if existing:
         print(f"-> Using existing repository: {existing['html_url']}")
         return existing
-    print(f"-> Creating new repository '{FIXED_REPO_NAME}'...")
-    payload = {"name": FIXED_REPO_NAME, "private": False}  # Changed to public
+    
+    print(f"-> Creating new permanent repository '{FIXED_REPO_NAME}'...")
+    payload = {"name": FIXED_REPO_NAME, "private": True}
     created = api_request("https://api.github.com/user/repos", token, method="POST", data=payload)
     print(f"-> Repository Created: {created['html_url']}")
     return created
@@ -65,7 +69,7 @@ def ensure_repo_exists(username, token):
 def main():
     cwd = os.getcwd()
     print("==================================================")
-    print("        FREEFIRE - GITHUB AUTO BUILDER           ")  # ✅ CHANGED
+    print("      SILENTHOST SMART INCREMENTAL BUILDER        ")
     print("==================================================")
     print(f"Working Directory: {cwd}\n")
 
@@ -81,7 +85,8 @@ def main():
 
     ensure_repo_exists(username, token)
 
-    print("\n[Step 2/4] Preparing project files...")
+    print("\n[Step 2/4] Cleaning .gitignore files & Unblocking Keystore...")
+    
     for root, dirs, files in os.walk(cwd):
         if ".git" in dirs:
             dirs.remove(".git")
@@ -97,18 +102,19 @@ def main():
                 except Exception:
                     pass
 
+    root_gitignore = "build/\n.dart_tool/\n.gradle/\n.idea/\n.vscode/\n*.apk\n.env\n"
     with open(".gitignore", "w", encoding="utf-8") as f:
-        f.write("build/\n.gradle/\n.idea/\n*.apk\n.env\n")
+        f.write(root_gitignore)
 
     os.makedirs(".github/workflows", exist_ok=True)
 
-    print("\n[Step 3/4] Pushing code to GitHub...")
+    print("\n[Step 3/4] Checking Changed Files & Pushing Updates...")
     run_command("git config --global --add safe.directory '*'")
     run_command(f"git config --global --add safe.directory '{cwd}'")
     run_command("git init")
     run_command("git config core.fileMode false")
-    run_command("git config user.email 'dev@freefire.app'")  # ✅ CHANGED
-    run_command("git config user.name 'FreeFire Dev'")  # ✅ CHANGED
+    run_command("git config user.email 'support@silenthost.site'")
+    run_command("git config user.name 'SilentHost Developer'")
     run_command("git branch -M main")
 
     remote_url = f"https://{username}:{token}@github.com/{username}/{FIXED_REPO_NAME}.git"
@@ -122,67 +128,83 @@ def main():
         latest_old_run_id = initial_runs_data["workflow_runs"][0]["id"]
 
     run_command("git add -A")
+
     status_res = run_command("git status --porcelain")
     status_output = status_res.stdout.strip()
 
     if status_output:
-        print("\n-> Files being pushed:")
+        print("\n-> Files being pushed to GitHub:")
         for line in status_output.splitlines():
             code = line[:2].strip()
             file_name = line[3:].strip()
-            tag = "[New]" if any(c in code for c in ["A","?"]) else "[Modified]" if "M" in code else "[Deleted]" if "D" in code else "[Updated]"
+            if "A" in code or "?" in code:
+                tag = "[New File]"
+            elif "M" in code:
+                tag = "[Modified]"
+            elif "D" in code:
+                tag = "[Deleted]"
+            else:
+                tag = "[Updated]"
             print(f"   {tag:<12} -> {file_name}")
-        commit_msg = f"FreeFire Update: {time.strftime('%Y-%m-%d %H:%M:%S')}"  # ✅ CHANGED
+        print("")
+        commit_msg = f"Update: {time.strftime('%Y-%m-%d %H:%M:%S')}"
         run_command(f"git commit -m '{commit_msg}'")
     else:
-        print("-> No changes detected, forcing sync...")
-        ts = time.strftime("%Y-%m-%d %H:%M:%S")
-        run_command("git commit -m 'Sync: " + ts + "' --allow-empty")
+        print("-> No local changes detected in working tree.")
+        commit_msg = f"Sync Trigger: {time.strftime('%Y-%m-%d %H:%M:%S')}"
+        run_command(f"git commit -m '{commit_msg}' --allow-empty")
 
+    print("-> Syncing updates with GitHub...")
     push_res = run_command("git push -u origin main --force")
     if push_res.returncode != 0:
-        print(f"[ERROR] Push Failed:\n{push_res.stderr}")
+        print(f"[ERROR] Git Push Failed: {push_res.stderr}")
         sys.exit(1)
+            
     print("-> Push successful!")
 
-    print("\n[Step 4/4] Monitoring GitHub Actions build...")
+    print("\n[Step 4/4] Monitoring Cloud Build Workflow...")
     actions_url = f"https://github.com/{username}/{FIXED_REPO_NAME}/actions"
-    print("-> Waiting for build to start...")
+
+    print("-> Waiting for NEW GitHub Actions build to trigger...")
     run_id = None
     for _ in range(25):
         time.sleep(3)
         runs_data = api_request(runs_url, token)
         if runs_data and runs_data.get("workflow_runs"):
             current_run = runs_data["workflow_runs"][0]
-            if current_run["id"] != latest_old_run_id or current_run.get("status") in ["queued", "in_progress"]:
+            if current_run["id"] != latest_old_run_id:
+                run_id = current_run["id"]
+                break
+            elif current_run.get("status") in ["queued", "in_progress"]:
                 run_id = current_run["id"]
                 break
 
     if not run_id:
-        print(f"\nBuild queued. Check manually:\n{actions_url}")
+        print(f"\nBuild queued. Check manually: {actions_url}")
         return
 
-    print(f"-> Building APK (Run #{run_id})... please wait")
-    run_status_url = f"https://api.github.com/repos/{username}/{FIXED_REPO_NAME}/actions/runs/{run_id}"
+    print(f"-> Cloud compilation in progress for Run #{run_id} (Please wait)...")
     while True:
-        status_data = api_request(run_status_url, token)
+        status_data = api_request(f"{runs_url}/{run_id}", token)
         if not status_data:
             time.sleep(5)
             continue
+            
         status = status_data.get("status")
         conclusion = status_data.get("conclusion")
+
         if status == "completed":
             if conclusion == "success":
-                print("\n" + "=" * 50)
-                print("BUILD SUCCESSFUL! ✅")
-                print(f"Download APK:\n{actions_url}/runs/{run_id}")
-                print("=" * 50)
+                print("\n" + "=" * 55)
+                print("🎉 BUILD SUCCESSFUL!")
+                print(f"📥 Download Release APK: {actions_url}/runs/{run_id}")
+                print("=" * 55)
             else:
-                print(f"\n[FAILED] Build status: {conclusion}")
-                print(f"Logs: {actions_url}/runs/{run_id}")
+                print(f"\n[FAILED] Build finished with status: {conclusion}")
+                print(f"Check Logs: {actions_url}/runs/{run_id}")
             break
         else:
-            sys.stdout.write(".")
+            sys.stdout.write("•")
             sys.stdout.flush()
             time.sleep(8)
 
