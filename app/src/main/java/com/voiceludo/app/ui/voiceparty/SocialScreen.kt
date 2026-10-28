@@ -170,6 +170,10 @@ fun SocialScreen(navController: NavController) {
                             fontSize = 15.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
                             lineHeight = 17.sp
                         )
+                        // Messages tab par lal badge (naye DM ki ginti)
+                        if (t == "Messages") {
+                            Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp)) { SoBadge(FriendsStore.totalUnread()) }
+                        }
                     }
                 }
             }

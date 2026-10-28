@@ -47,21 +47,28 @@ object FriendsStore {
     // ---- padhne wale helpers (Compose state, isliye UI khud update hoti hai) ----
     fun thread(gameId: Long): List<ServerMessage.DmLine> = threads[gameId] ?: emptyList()
     fun unreadOf(gameId: Long): Int = unread[gameId] ?: 0
+    // Sab dosto ke milakar kitne message padhe nahi gaye — Social tab / nav icon ke red badge ke liye.
+    fun totalUnread(): Int = unread.values.sum()
     fun peer(gameId: Long): ServerMessage.FriendItem? =
         friends.firstOrNull { it.gameId == gameId } ?: peers[gameId]
 
     // Jin se baat-cheet hui (naya message sabse upar) — Social > Messages tab ke liye.
-    fun chatPeers(): List<ServerMessage.FriendItem> =
-        threads.entries
+    fun chatPeers(): List<ServerMessage.FriendItem> {
+        val fromThreads = threads.entries
             .filter { it.value.isNotEmpty() }
             .sortedByDescending { it.value.last().at }
             .mapNotNull { peer(it.key) }
+        // Offline hone par aaye message: thread abhi load nahi hua, par unread hai — unhe bhi list mein upar dikhao.
+        val extra = friends.filter { f -> unreadOf(f.gameId) > 0 && fromThreads.none { it.gameId == f.gameId } }
+        return extra + fromThreads
+    }
 
     fun lastText(gameId: Long): String = thread(gameId).lastOrNull()?.text ?: ""
 
     // ---- DM chat screen ----
     fun openChat(gameId: Long) {
         openChatId = gameId
+        if (unreadOf(gameId) > 0) BackendClient.dmRead(gameId)
         unread.remove(gameId)
     }
 
@@ -99,6 +106,10 @@ object FriendsStore {
                 friends = msg.friends
                 requests = msg.requests
                 loaded = true
+                // Server ki ginti hi asal hai (offline aaye message bhi ginte hain). Jo chat abhi khuli hai uska unread 0.
+                msg.friends.forEach { f ->
+                    if (f.unread > 0 && f.gameId != openChatId) unread[f.gameId] = f.unread else unread.remove(f.gameId)
+                }
             }
             is ServerMessage.FriendRequestIn -> {
                 if (requests.none { it.gameId == msg.gameId }) {
@@ -126,6 +137,9 @@ object FriendsStore {
                 if (openChatId != msg.gameId) {
                     unread[msg.gameId] = unreadOf(msg.gameId) + 1
                     toast("${msg.name}: ${msg.text}")
+                } else {
+                    // Chat khuli hai: server ne +1 kiya tha, wapis 0 karwao
+                    BackendClient.dmRead(msg.gameId)
                 }
             }
             is ServerMessage.DmHistory -> threads[msg.gameId] = msg.messages

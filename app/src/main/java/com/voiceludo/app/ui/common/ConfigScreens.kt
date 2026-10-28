@@ -553,3 +553,15 @@ fun CfgSlot(
         else content(e)
     }
 }
+
+// CfgSlot jaisa, par bina NavController ke (room panel / settings jaise overlays ke liye):
+// admin ki image, jagah, size, animation aur chhupana. Image khali = app ka apna icon (content).
+@Composable
+fun CfgIcon(key: String, w: Dp, h: Dp, onTap: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val e = AppConfigStore.element(key)
+    if (!e.visible) return
+    val tap = if (onTap != null) Modifier.clickable { onTap() } else Modifier
+    Box(Modifier.size(w, h).cfgElement(key).then(tap), contentAlignment = Alignment.Center) {
+        if (e.image.isNotBlank()) RemoteArt(e.image, Modifier.fillMaxSize(), ContentScale.Fit) else content()
+    }
+}

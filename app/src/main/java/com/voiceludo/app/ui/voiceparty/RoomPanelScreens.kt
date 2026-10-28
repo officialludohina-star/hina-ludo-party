@@ -192,7 +192,7 @@ private fun RsRefreshOnRoomChange() {
 // 1) PANEL — Profile | Members | Moments
 // ============================================================================
 @Composable
-fun RoomPanelOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onOpenSettings: () -> Unit) {
+fun RoomPanelOverlay(navController: androidx.navigation.NavController, modifier: Modifier = Modifier, onClose: () -> Unit, onOpenSettings: () -> Unit) {
     val info = PartyStore.info
     var tab by remember { mutableStateOf("Profile") }
     RsRefreshOnRoomChange()
@@ -204,7 +204,12 @@ fun RoomPanelOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onOpenS
     ) {
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.height(74.dp)) // upar room ka top bar (DP/naam) nazar aata rahe
-            Column(Modifier.weight(1f).fillMaxWidth().background(PnBg)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+            // Admin panel ka wallpaper (Screens > Room: Profile / Members / Moments) — lagao to default rang hat jata hai
+            val pnCfg = com.voiceludo.app.net.AppConfigStore.screen("roomPanel")
+            val pnWall = pnCfg != null && (pnCfg.bgImage.isNotBlank() || pnCfg.bgColor.isNotBlank())
+            if (pnWall) com.voiceludo.app.ui.common.ConfigScreenBackground("roomPanel")
+            Column(Modifier.fillMaxSize().then(if (pnWall) Modifier else Modifier.background(PnBg))) {
                 Row(Modifier.fillMaxWidth().height(44.dp).background(PnBar), verticalAlignment = Alignment.CenterVertically) {
                     listOf("Profile", "Members", "Moments").forEach { t ->
                         val sel = tab == t
@@ -220,7 +225,11 @@ fun RoomPanelOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onOpenS
                     Box(
                         Modifier.size(44.dp).clickable { SoundManager.playClick(); onClose() },
                         contentAlignment = Alignment.Center
-                    ) { Text("\u2716", color = PnBlue, fontSize = 20.sp, fontWeight = FontWeight.Black) }
+                    ) {
+                        com.voiceludo.app.ui.common.CfgIcon("rmPanelClose", 44.dp, 44.dp) {
+                            Text("\u2716", color = PnBlue, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
                 }
                 if (info == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -233,6 +242,8 @@ fun RoomPanelOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onOpenS
                         else -> RsProfileTab(info)
                     }
                 }
+            }
+            com.voiceludo.app.ui.common.ConfigScreenElements("roomPanel", navController)
             }
         }
     }
@@ -607,7 +618,7 @@ private fun StSmallButton(label: String, danger: Boolean = false, onClick: () ->
 }
 
 @Composable
-fun RoomSettingsOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onEditPhoto: () -> Unit) {
+fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifier: Modifier = Modifier, onClose: () -> Unit, onEditPhoto: () -> Unit) {
     val context = LocalContext.current
     val info = PartyStore.info
     var page by remember { mutableStateOf("main") } // main | keywords | admins | remove | blocked | ops
@@ -620,6 +631,8 @@ fun RoomSettingsOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onEd
         modifier.fillMaxSize().background(Brush.verticalGradient(listOf(StTop, StBottom)))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
     ) {
+        // Admin panel ka wallpaper (Screens > Room: Settings) — neeche ka default gradient uske peeche rehta hai
+        com.voiceludo.app.ui.common.ConfigScreenBackground("roomSettings")
         Column(Modifier.fillMaxSize()) {
             // ---- Header ----
             Box(Modifier.fillMaxWidth().height(64.dp).background(Color(0x33000000))) {
@@ -627,7 +640,11 @@ fun RoomSettingsOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onEd
                     Box(
                         Modifier.align(Alignment.CenterStart).size(64.dp).clickable { SoundManager.playClick(); page = "main" },
                         contentAlignment = Alignment.Center
-                    ) { Text("\u2039", color = Color(0xFF7CF0CD), fontSize = 38.sp, fontWeight = FontWeight.Black) }
+                    ) {
+                        com.voiceludo.app.ui.common.CfgIcon("rmSetBack", 64.dp, 64.dp) {
+                            Text("\u2039", color = Color(0xFF7CF0CD), fontSize = 38.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
                 }
                 Text(
                     when (page) {
@@ -643,7 +660,11 @@ fun RoomSettingsOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onEd
                 Box(
                     Modifier.align(Alignment.CenterEnd).size(64.dp).clickable { SoundManager.playClick(); onClose() },
                     contentAlignment = Alignment.Center
-                ) { Text("\u2716", color = Color(0xFF7CF0CD), fontSize = 28.sp, fontWeight = FontWeight.Black) }
+                ) {
+                    com.voiceludo.app.ui.common.CfgIcon("rmSetClose", 64.dp, 64.dp) {
+                        Text("\u2716", color = Color(0xFF7CF0CD), fontSize = 28.sp, fontWeight = FontWeight.Black)
+                    }
+                }
             }
 
             if (info == null) {
@@ -774,6 +795,7 @@ fun RoomSettingsOverlay(modifier: Modifier = Modifier, onClose: () -> Unit, onEd
                 }
             }
         }
+        com.voiceludo.app.ui.common.ConfigScreenElements("roomSettings", navController)
     }
 }
 

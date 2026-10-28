@@ -154,7 +154,33 @@ object AppConfigStore {
 
     private fun rawElement(key: String): ElementCfg = config.elements[key] ?: DEFAULT_ELEMENTS[key] ?: ElementCfg()
 
+    // Auto-discovery: jo config key app pehli baar istemal kare wo server ko bata deti hai, taake admin panel mein
+    // "Naye items" mein khud aa jaye (kuch haath se add na karna pade). Chhote batch mein, 4 sec baad.
+    private val seenKeys = HashSet<String>()
+    private val pendingSeen = ArrayList<String>()
+    private var seenFlushScheduled = false
+    private val seenMain = Handler(Looper.getMainLooper())
+
+    private fun noteSeen(key: String) {
+        synchronized(seenKeys) {
+            if (!seenKeys.add(key)) return
+            pendingSeen.add(key)
+            if (seenFlushScheduled) return
+            seenFlushScheduled = true
+        }
+        seenMain.postDelayed({
+            val batch: List<String>
+            synchronized(seenKeys) {
+                batch = ArrayList(pendingSeen)
+                pendingSeen.clear()
+                seenFlushScheduled = false
+            }
+            if (batch.isNotEmpty()) BackendClient.reportSeenKeys(batch)
+        }, 4000)
+    }
+
     fun element(key: String): ElementCfg {
+        noteSeen(key)
         if (key.length > 6 && key[0] == 'g') {
             val m = SHARED_CORNER.matchEntire(key)
             if (m != null) {

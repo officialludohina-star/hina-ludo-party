@@ -32,6 +32,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -145,9 +147,37 @@ const val PARTY_WELCOME_TEXT = "Welcome to Voice Ludo Party. Please respect each
 // ============================================================================
 // PartyStore — backend ke party messages ek hi jagah jama karta hai (lobby aur room dono dekhte hain)
 // ============================================================================
-data class PartyChatLine(val name: String, val text: String, val mine: Boolean)
+data class PartyChatLine(val name: String, val text: String, val mine: Boolean, val official: Boolean = false)
 // Koi room mein aaya -> chat ke upar 3 sec "entered the room" effect (DP + role + naam). seq har baar naya, taake wohi banda dobara aaye to bhi dikhe.
 data class PartyJoinBanner(val name: String, val avatar: String, val role: String, val seq: Long)
+
+// RecentRooms — jin rooms mein aap pichli baar gaye (lobby ke "Recently" tab ke liye), app band hone par bhi yaad rehte hain.
+object RecentRooms {
+    private const val PREFS = "voiceludo_recent_rooms"
+    private const val KEY = "rooms"
+    private const val MAX = 15
+    fun load(ctx: android.content.Context): List<ServerMessage.PartyRoomItem> {
+        val raw = ctx.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString(KEY, "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                ServerMessage.PartyRoomItem(o.optString("id"), o.optString("name"), 0, o.optLong("owner"), o.optString("avatar"))
+            }
+        } catch (e: Exception) { emptyList() }
+    }
+    // Naya room sabse upar; wahi room dobara aaye to purani jagah se hat kar upar aata hai.
+    fun add(ctx: android.content.Context, r: ServerMessage.PartyRoomItem) {
+        if (r.roomId.isBlank()) return
+        val list = (listOf(r) + load(ctx).filter { it.roomId != r.roomId }).take(MAX)
+        val arr = org.json.JSONArray()
+        list.forEach { x ->
+            arr.put(org.json.JSONObject().put("id", x.roomId).put("name", x.name).put("owner", x.ownerGameId).put("avatar", x.avatar))
+        }
+        ctx.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
+    }
+}
 
 object PartyStore {
     var state by mutableStateOf<ServerMessage.PartyState?>(null)
@@ -159,6 +189,9 @@ object PartyStore {
         private set
     // Mere room ki poori detail (naam, DP, members) — lobby ke "My" card ke liye.
     var myRoom by mutableStateOf<ServerMessage.PartyRoomItem?>(null)
+        private set
+    // Jin rooms ka club (Members) join kiya hai — lobby ke "Joined" tab ke liye.
+    var joinedRooms by mutableStateOf<List<ServerMessage.PartyRoomItem>>(emptyList())
         private set
     var closedReason by mutableStateOf<String?>(null)
     // Room panel / settings ka data (server "party_info") — panel khulte hi BackendClient.partyInfo() se aata hai.
@@ -186,11 +219,11 @@ object PartyStore {
                 closedReason = null
             }
             is ServerMessage.PartyChatMsg -> {
-                chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId))
+                chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official))
                 while (chat.size > 80) chat.removeAt(0)
             }
             is ServerMessage.PartyJoin -> if (state != null) joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime())
-            is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom }
+            is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom; joinedRooms = msg.joinedRooms }
             is ServerMessage.PartyInfo -> {
                 info = msg
                 if (msg.notice.isNotBlank()) notice = msg.notice
@@ -485,7 +518,7 @@ fun PartyLobbyScreen(navController: NavController) {
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
                             .background(if (sel) TabSelected else Color.Transparent)
-                            .clickable { subTab = t },
+                            .clickable { subTab = t; topTab = "My" },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -498,31 +531,46 @@ fun PartyLobbyScreen(navController: NavController) {
 
             // ---- Content ----
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (topTab == "My") {
-                    EmptyRooms(
-                        text = "You haven't joined any room.",
-                        buttonText = "Go Find Rooms",
-                        onButton = { topTab = "Explore" }
-                    )
-                } else {
-                    val rooms = PartyStore.rooms
-                    if (rooms.isEmpty()) {
+                // Sirf users ke apne banaye hue rooms (DP + naam + ID + members) — har tab apne hisaab se chhanta hai.
+                val all = PartyStore.rooms
+                val friendIds = FriendsStore.friends.map { it.gameId }.toSet()
+                val rooms: List<ServerMessage.PartyRoomItem> = when (topTab) {
+                    "Hot" -> all.filter { it.members > 0 }.sortedByDescending { it.members }
+                    "My" -> when (subTab) {
+                        "Recently" -> RecentRooms.load(context).map { rr ->
+                            // taza members/naam/DP agar room abhi list mein hai
+                            (all + PartyStore.joinedRooms).firstOrNull { it.roomId == rr.roomId } ?: rr
+                        }
+                        "Joined" -> (listOfNotNull(PartyStore.myRoom) + PartyStore.joinedRooms).distinctBy { it.roomId }
+                        "Friends" -> all.filter { it.ownerGameId in friendIds }
+                        else -> emptyList() // Following: abhi follow ka feature nahi hai
+                    }
+                    else -> all
+                }
+                if (rooms.isEmpty()) {
+                    if (topTab == "My") {
                         EmptyRooms(
-                            text = "No rooms right now. Create one!",
+                            text = if (subTab == "Friends") "No rooms from your friends yet." else "You haven't joined any room.",
+                            buttonText = "Go Find Rooms",
+                            onButton = { topTab = "Explore" }
+                        )
+                    } else {
+                        EmptyRooms(
+                            text = if (topTab == "Hot") "No hot rooms right now." else "No rooms right now. Create one!",
                             buttonText = "Create my room",
                             onButton = { startCreate() }
                         )
-                    } else {
-                        LazyColumn(
-                            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(rooms, key = { it.roomId }) { r ->
-                                RoomRow(r) {
-                                    if (loading == null) {
-                                        loading = "Joining room..."
-                                        BackendClient.partyJoin(r.roomId)
-                                    }
+                    }
+                } else {
+                    LazyColumn(
+                        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(rooms, key = { it.roomId }) { r ->
+                            RoomRow(r) {
+                                if (loading == null) {
+                                    loading = "Joining room..."
+                                    BackendClient.partyJoin(r.roomId)
                                 }
                             }
                         }
@@ -615,7 +663,7 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
                 // Home ke BottomNav jaisa hi panel wala size/jagah/animation (warna Chat/Social par bataan chhote dikhte the)
                 modifier = Modifier.homeLayout(key).clickable(enabled = !isActive) { SoundManager.playClick(); onSelect(key) }
             ) {
-                NavIconBox(icon, label, isActive)
+                NavIconBox(icon, label, isActive, badge = if (key == "navSocial") FriendsStore.totalUnread() else 0)
                 Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp)
             }
         }
@@ -626,8 +674,17 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
 // sirf halki animation chalti hai (glow pulse + thora sa upar-neeche), layout bilkul nahi hilta.
 // Home, Chat (room list) aur Social teeno yahi use karte hain.
 @Composable
-internal fun NavIconBox(iconUrl: String, label: String, active: Boolean) {
+internal fun NavIconBox(iconUrl: String, label: String, active: Boolean, badge: Int = 0) {
     Box(Modifier.size(width = 78.dp, height = 57.dp), contentAlignment = Alignment.Center) {
+        // Naye (padhe nahi gaye) messages ka lal badge: 1 aaya to 1, 2 aaye to 2
+        if (badge > 0) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(end = 4.dp).zIndex(2f)
+                    .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp).clip(CircleShape).background(Color(0xFFE53935))
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) { Text(if (badge > 99) "99+" else "$badge", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black) }
+        }
         if (active) {
             val t = rememberInfiniteTransition(label = "navActive")
             val pulse by t.animateFloat(
@@ -663,6 +720,13 @@ fun PartyRoomScreen(navController: NavController) {
     val appCtx = context.applicationContext
     PartyStore.ensure()
     val st = PartyStore.state
+    // Room khulte hi "Recently" list mein jama (apna room chhod kar)
+    LaunchedEffect(st?.roomId) {
+        val s0 = st
+        if (s0 != null && s0.ownerGameId != BackendClient.gameId) {
+            RecentRooms.add(appCtx, ServerMessage.PartyRoomItem(s0.roomId, s0.name, s0.members, s0.ownerGameId, s0.ownerAvatar))
+        }
+    }
 
     var confirmExit by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
@@ -857,13 +921,17 @@ fun PartyRoomScreen(navController: NavController) {
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f).clickable { SoundManager.playClick(); showPanel = true }) {
-                        Text(
-                            st?.name ?: "", color = Color.White, fontSize = 16.sp,
-                            fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        // Naam aur ID number: panel se font size, jagah, size, chhupana, animation
+                        val nameCfg = AppConfigStore.element("rmRoomName")
+                        val idCfg = AppConfigStore.element("rmRoomId")
+                        if (nameCfg.visible) Text(
+                            st?.name ?: "", color = Color.White, fontSize = (if (nameCfg.fontSize > 0) nameCfg.fontSize else 16).sp,
+                            fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.cfgElement("rmRoomName")
                         )
-                        Text(
-                            "ID:${st?.ownerGameId ?: 0}", color = Color(0xFFE0DDFF), fontSize = 13.sp,
-                            maxLines = 1
+                        if (idCfg.visible) Text(
+                            "ID:${st?.ownerGameId ?: 0}", color = Color(0xFFE0DDFF), fontSize = (if (idCfg.fontSize > 0) idCfg.fontSize else 13).sp,
+                            maxLines = 1, modifier = Modifier.cfgElement("rmRoomId")
                         )
                     }
                     CfgSlot("rmCrown", 40.dp, 40.dp, navController) {
@@ -992,9 +1060,11 @@ fun PartyRoomScreen(navController: NavController) {
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 item {
-                    Text(
-                        PARTY_WELCOME_TEXT, color = Color(0xFF3FE0B0), fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x99101030)).padding(12.dp)
+                    val wc = AppConfigStore.element("rmWelcome")
+                    if (wc.visible) Text(
+                        AppConfigStore.setting("party_welcome_room", PARTY_WELCOME_TEXT).ifBlank { PARTY_WELCOME_TEXT }, color = Color(0xFF3FE0B0),
+                        fontSize = (if (wc.fontSize > 0) wc.fontSize else 13).sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.cfgElement("rmWelcome").clip(RoundedCornerShape(10.dp)).background(Color(0x99101030)).padding(12.dp)
                     )
                 }
                 if (!st?.announcement.isNullOrBlank()) {
@@ -1007,6 +1077,21 @@ fun PartyRoomScreen(navController: NavController) {
                 }
                 items(chat.size) { idx ->
                     val line = chat[idx]
+                    if (line.official) {
+                        // Game ki taraf se "Official" message (jaise club join par welcome)
+                        Text(
+                            androidx.compose.ui.text.buildAnnotatedString {
+                                pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFFFD84A), fontWeight = FontWeight.Black))
+                                append("\u2605 Official: ")
+                                pop()
+                                append(line.text)
+                            },
+                            color = Color(0xFFFFF3C4), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xCC3A2A00))
+                                .border(1.dp, Color(0xFFFFD84A), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                        return@items
+                    }
                     Text(
                         androidx.compose.ui.text.buildAnnotatedString {
                             pushStyle(androidx.compose.ui.text.SpanStyle(color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontWeight = FontWeight.Black))
@@ -1140,6 +1225,7 @@ fun PartyRoomScreen(navController: NavController) {
         // ---- Room panel + Settings (DP par tap) ----
         if (showPanel) {
             RoomPanelOverlay(
+                navController = navController,
                 modifier = Modifier.windowInsetsPadding(roomInsets),
                 onClose = { showPanel = false },
                 onOpenSettings = { showSettings = true }
@@ -1150,6 +1236,7 @@ fun PartyRoomScreen(navController: NavController) {
         }
         if (showSettings) {
             RoomSettingsOverlay(
+                navController = navController,
                 modifier = Modifier.windowInsetsPadding(roomInsets),
                 onClose = { showSettings = false },
                 onEditPhoto = {

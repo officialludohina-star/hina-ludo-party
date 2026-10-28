@@ -86,6 +86,23 @@ private val SrTabSelected = Brush.verticalGradient(listOf(Color(0xFF3CE8B8), Col
 
 private fun srToast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
+// Pichli search ki hui IDs (sirf wo jo mili) — upar 4 tak yaad rehti hain, app band hone par bhi.
+private object RecentSearches {
+    private const val PREFS = "voiceludo_recent_search"
+    private const val KEY = "ids"
+    private const val MAX = 4
+    fun load(ctx: Context): List<String> =
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "").orEmpty()
+            .split(",").filter { it.isNotBlank() }.take(MAX)
+    private fun save(ctx: Context, list: List<String>) {
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, list.joinToString(",")).apply()
+    }
+    // Nayi ID sabse upar; wahi ID dobara search ho to purani jagah se hat kar upar aati hai.
+    fun add(ctx: Context, id: String) { save(ctx, (listOf(id) + load(ctx).filter { it != id }).take(MAX)) }
+    fun remove(ctx: Context, id: String) { save(ctx, load(ctx).filter { it != id }) }
+    fun clear(ctx: Context) { save(ctx, emptyList()) }
+}
+
 // ----------------------------------------------------------------------------
 // Chhote drawn icons
 // ----------------------------------------------------------------------------
@@ -290,6 +307,7 @@ fun SearchScreen(navController: NavController) {
     var errorText by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf("Rooms") }           // Rooms | Users
     var lastQuery by remember { mutableStateOf("") }
+    var recents by remember { mutableStateOf(RecentSearches.load(context)) }
 
     val doSearch: (String) -> Unit = { raw ->
         val q = raw.trim()
@@ -319,6 +337,7 @@ fun SearchScreen(navController: NavController) {
                         result = m
                         tab = "Rooms"
                         phase = "done"
+                        if (m.found) { RecentSearches.add(context, m.query); recents = RecentSearches.load(context) }
                     }
                     is ServerMessage.Err -> if (phase == "loading") {
                         errorText = m.message
@@ -411,7 +430,34 @@ fun SearchScreen(navController: NavController) {
             // ---- Result ----
             val res = result
             when {
-                phase == "idle" -> {}
+                phase == "idle" -> {
+                    if (recents.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Recent", color = Color(0xFF9CF3CF), fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                            Text(
+                                "Clear", color = Color(0xFF3CC9A2), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { RecentSearches.clear(context); recents = emptyList() }
+                            )
+                        }
+                        recents.forEach { id ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0x66083A30))
+                                    .clickable { SoundManager.playClick(); text = id; doSearch(id) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SrSearchIcon(18.dp, Color(0xFF2FD3A0))
+                                Spacer(Modifier.width(10.dp))
+                                Text("ID: $id", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Box(
+                                    Modifier.size(28.dp).clip(CircleShape).clickable { RecentSearches.remove(context, id); recents = RecentSearches.load(context) },
+                                    contentAlignment = Alignment.Center
+                                ) { SrCloseIcon(16.dp, Color(0xFF3CC9A2)) }
+                            }
+                        }
+                    }
+                }
                 phase == "loading" -> {
                     Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = SrGlow, strokeWidth = 3.dp, modifier = Modifier.size(34.dp))

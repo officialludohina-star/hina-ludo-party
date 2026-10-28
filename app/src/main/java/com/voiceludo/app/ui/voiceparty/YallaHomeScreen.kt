@@ -535,14 +535,14 @@ private fun BottomNav(tap: (String, () -> Unit) -> Unit, onChat: () -> Unit = {}
         NavItem(cfgImg("navEvents", "file:///android_asset/img/Events.png"), cfgLabel("navEvents", "Events"), active == "Events", Modifier.homeLayout("navEvents"), cfgFont("navEvents", 12)) { active = "Events"; go("navEvents") }
         NavItem(cfgImg("navBattle", "file:///android_asset/img/Battle.png"), cfgLabel("navBattle", "Battle"), active == "Battle", Modifier.homeLayout("navBattle"), cfgFont("navBattle", 12)) { active = "Battle"; go("navBattle") }
         NavItem(cfgImg("navChat", "file:///android_asset/img/Chat.png"), cfgLabel("navChat", "Chat"), active == "Chat", Modifier.homeLayout("navChat"), cfgFont("navChat", 12)) { active = "Chat"; tap("navChat") { onChat() } }
-        NavItem(cfgImg("navSocial", "file:///android_asset/img/Social.png"), cfgLabel("navSocial", "Social"), active == "Social", Modifier.homeLayout("navSocial"), cfgFont("navSocial", 12)) { active = "Social"; tap("navSocial") { onSocial() } }
+        NavItem(cfgImg("navSocial", "file:///android_asset/img/Social.png"), cfgLabel("navSocial", "Social"), active == "Social", Modifier.homeLayout("navSocial"), cfgFont("navSocial", 12), badge = FriendsStore.totalUnread()) { active = "Social"; tap("navSocial") { onSocial() } }
     }
 }
 
 @Composable
-private fun NavItem(iconUrl: String, label: String, active: Boolean = false, layoutModifier: Modifier = Modifier, fontSp: androidx.compose.ui.unit.TextUnit = 12.sp, onClick: () -> Unit = {}) {
+private fun NavItem(iconUrl: String, label: String, active: Boolean = false, layoutModifier: Modifier = Modifier, fontSp: androidx.compose.ui.unit.TextUnit = 12.sp, badge: Int = 0, onClick: () -> Unit = {}) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = layoutModifier.clickable { SoundManager.playClick(); onClick() }) {
-        NavIconBox(iconUrl, label, active)
+        NavIconBox(iconUrl, label, active, badge)
         Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp)
     }
 }
