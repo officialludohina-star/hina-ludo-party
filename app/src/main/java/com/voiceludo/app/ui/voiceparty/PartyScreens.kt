@@ -420,6 +420,8 @@ fun PartyLobbyScreen(navController: NavController) {
     Box(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(LobbyTop, LobbyMid, LobbyBottom)))
     ) {
+        // Admin: Screens > "Voice Party: Lobby" — wallpaper / rang (khali = purana hara gradient)
+        ConfigScreenBackground("partyLobby")
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             // ---- Top bar: avatar + Explore/Hot/My + search ----
             Row(
@@ -427,12 +429,19 @@ fun PartyLobbyScreen(navController: NavController) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape).border(2.dp, Color(0xFF3DDDB0), CircleShape)
-                        .clickable { navController.navigate("vp_profile_edit") { launchSingleTop = true } },
+                    Modifier.size(44.dp).cfgElement("plbAvatar"),
                     contentAlignment = Alignment.Center
                 ) {
-                    val av = BackendClient.myAvatar
-                    if (av.isBlank()) BlankAvatar(40.dp) else AvatarImage(av, 40.dp)
+                    Box(
+                        Modifier.fillMaxSize().clip(CircleShape).border(2.dp, Color(0xFF3DDDB0), CircleShape)
+                            .clickable { navController.navigate("vp_profile_edit") { launchSingleTop = true } },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val av = BackendClient.myAvatar
+                        if (av.isBlank()) BlankAvatar(40.dp) else AvatarImage(av, 40.dp)
+                    }
+                    // Admin ka frame / image DP ke UPAR (DP chhupti nahi)
+                    com.voiceludo.app.ui.common.cfgImage("plbAvatar").let { fr -> if (fr.isNotBlank()) RemoteArt(fr, Modifier.fillMaxSize(), androidx.compose.ui.layout.ContentScale.Fit) }
                 }
                 Spacer(Modifier.width(6.dp))
                 listOf("Explore", "Hot", "My").forEach { t ->
@@ -444,8 +453,8 @@ fun PartyLobbyScreen(navController: NavController) {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            t, color = if (sel) Color.White else TabText,
-                            fontSize = 20.sp, fontWeight = FontWeight.Black
+                            com.voiceludo.app.ui.common.cfgLabel("plbTab$t", t), color = if (sel) Color.White else TabText,
+                            fontSize = com.voiceludo.app.ui.common.cfgFont("plbTab$t", 20).sp, fontWeight = FontWeight.Black
                         )
                     }
                 }
@@ -453,7 +462,7 @@ fun PartyLobbyScreen(navController: NavController) {
                     Modifier.size(44.dp).clip(CircleShape)
                         .clickable { SoundManager.playClick(); navController.navigate("vp_search") { launchSingleTop = true } },
                     contentAlignment = Alignment.Center
-                ) { SearchIcon(30.dp, Color(0xFF3DDDB0)) }
+                ) { com.voiceludo.app.ui.common.CfgIcon("plbSearch", 44.dp, 44.dp) { SearchIcon(30.dp, Color(0xFF3DDDB0)) } }
             }
 
             val mine = PartyStore.myRoom
@@ -471,14 +480,14 @@ fun PartyLobbyScreen(navController: NavController) {
                     ) { AvatarImage(mine.avatar.ifBlank { BackendClient.myAvatar }, 60.dp) }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("My room", color = Color(0xFF3F8F78), fontSize = 13.sp, fontWeight = FontWeight.Black)
+                        Text(com.voiceludo.app.ui.common.cfgLabel("plbMyRoomLabel", "My room"), color = Color(0xFF3F8F78), fontSize = com.voiceludo.app.ui.common.cfgFont("plbMyRoomLabel", 13).sp, fontWeight = FontWeight.Black)
                         Text(
                             mine.name, color = Color(0xFF0E6B50), fontSize = 20.sp, fontWeight = FontWeight.Black,
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                         if (mine.ownerGameId != 0L) Text("ID:${mine.ownerGameId}", color = Color(0xFF3F8F78), fontSize = 13.sp)
                     }
-                    PersonIcon(18.dp, Color(0xFF3F8F78))
+                    com.voiceludo.app.ui.common.CfgIcon("plbMembersIcon", 18.dp, 18.dp) { PersonIcon(18.dp, Color(0xFF3F8F78)) }
                     Spacer(Modifier.width(4.dp))
                     Text("${mine.members}", color = Color(0xFF0E6B50), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
@@ -492,8 +501,8 @@ fun PartyLobbyScreen(navController: NavController) {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        if (PartyStore.myRoomId.isNotEmpty()) "My room" else "Create my room", color = Color(0xFF7FB3A2),
-                        fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 22.dp)
+                        if (PartyStore.myRoomId.isNotEmpty()) "My room" else com.voiceludo.app.ui.common.cfgLabel("plbCreateText", "Create my room"), color = Color(0xFF7FB3A2),
+                        fontSize = com.voiceludo.app.ui.common.cfgFont("plbCreateText", 22).sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 22.dp)
                     )
                 }
                 Box(
@@ -502,7 +511,7 @@ fun PartyLobbyScreen(navController: NavController) {
                         .border(3.dp, Color(0xFF2FD3A0), RoundedCornerShape(14.dp))
                         .clickable { startCreate() },
                     contentAlignment = Alignment.Center
-                ) { Text("+", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black) }
+                ) { com.voiceludo.app.ui.common.CfgIcon("plbCreatePlus", 40.dp, 40.dp) { Text("+", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black) } }
             }
             }
 
@@ -522,7 +531,7 @@ fun PartyLobbyScreen(navController: NavController) {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            t, fontSize = 16.sp, fontWeight = FontWeight.Black,
+                            com.voiceludo.app.ui.common.cfgLabel("plbSub$t", t), fontSize = com.voiceludo.app.ui.common.cfgFont("plbSub$t", 16).sp, fontWeight = FontWeight.Black,
                             color = if (sel) Color.White else Color(0xFF3CC9A2)
                         )
                     }
@@ -550,14 +559,14 @@ fun PartyLobbyScreen(navController: NavController) {
                 if (rooms.isEmpty()) {
                     if (topTab == "My") {
                         EmptyRooms(
-                            text = if (subTab == "Friends") "No rooms from your friends yet." else "You haven't joined any room.",
-                            buttonText = "Go Find Rooms",
+                            text = if (subTab == "Friends") com.voiceludo.app.ui.common.cfgLabel("plbEmptyFriends", "No rooms from your friends yet.") else com.voiceludo.app.ui.common.cfgLabel("plbEmptyJoined", "You haven't joined any room."),
+                            buttonText = com.voiceludo.app.ui.common.cfgLabel("plbEmptyGo", "Go Find Rooms"),
                             onButton = { topTab = "Explore" }
                         )
                     } else {
                         EmptyRooms(
-                            text = if (topTab == "Hot") "No hot rooms right now." else "No rooms right now. Create one!",
-                            buttonText = "Create my room",
+                            text = if (topTab == "Hot") com.voiceludo.app.ui.common.cfgLabel("plbEmptyHot", "No hot rooms right now.") else com.voiceludo.app.ui.common.cfgLabel("plbEmptyExplore", "No rooms right now. Create one!"),
+                            buttonText = com.voiceludo.app.ui.common.cfgLabel("plbEmptyCreate", "Create my room"),
                             onButton = { startCreate() }
                         )
                     }
@@ -590,6 +599,8 @@ fun PartyLobbyScreen(navController: NavController) {
             })
         }
 
+        // Admin ke extra icon / image / text / button (Screens > Voice Party: Lobby)
+        ConfigScreenElements("partyLobby", navController)
         loading?.let { com.voiceludo.app.ui.common.LoadingOverlay(it) }
     }
 
@@ -602,7 +613,7 @@ private fun EmptyRooms(text: String, buttonText: String, onButton: () -> Unit) {
         Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        HouseIcon(110.dp, Color(0xFF2E8F78))
+        com.voiceludo.app.ui.common.CfgIcon("plbEmptyIcon", 110.dp, 110.dp) { HouseIcon(110.dp, Color(0xFF2E8F78)) }
         Spacer(Modifier.height(14.dp))
         Text(text, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(22.dp))
@@ -743,6 +754,14 @@ fun PartyRoomScreen(navController: NavController) {
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
     var showMusic by remember { mutableStateOf(false) }     // Music icon -> Local Music page (songs from the phone)
+    // Room mein aate hi "Loading..." popup (admin: Screens > Room: Loading popup). Kam az kam ~1 sec, room ka data aate hi band.
+    var roomLoading by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(900)
+        var waited = 900L
+        while (PartyStore.state == null && waited < 5000L) { kotlinx.coroutines.delay(100); waited += 100 }
+        roomLoading = false
+    }
 
     val mySeat = st?.mySeat ?: -1
 
@@ -1217,6 +1236,7 @@ fun PartyRoomScreen(navController: NavController) {
         // ---- Music page: Local Music list, Local Upload (folder scan) and the player ----
         if (showMusic) {
             RoomMusicOverlay(
+                navController = navController,
                 modifier = Modifier.windowInsetsPadding(roomInsets),
                 onClose = { showMusic = false }
             )
@@ -1257,6 +1277,7 @@ fun PartyRoomScreen(navController: NavController) {
         // Admin panel ke aage / sabse upar wale items (icons, GIF, text, buttons)
         ConfigScreenElements("room", navController, "front")
         ConfigScreenElements("room", navController, "top")
+        if (roomLoading) com.voiceludo.app.ui.common.RoomLoadingPopup(navController)
     }
 
     // ---- Dialogs ----

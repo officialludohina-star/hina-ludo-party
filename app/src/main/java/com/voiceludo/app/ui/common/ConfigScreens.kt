@@ -13,6 +13,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -563,5 +565,65 @@ fun CfgIcon(key: String, w: Dp, h: Dp, onTap: (() -> Unit)? = null, content: @Co
     val tap = if (onTap != null) Modifier.clickable { onTap() } else Modifier
     Box(Modifier.size(w, h).cfgElement(key).then(tap), contentAlignment = Alignment.Center) {
         if (e.image.isNotBlank()) RemoteArt(e.image, Modifier.fillMaxSize(), ContentScale.Fit) else content()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Room ke text / icon jo admin panel se badalte hain (Screens > Room: Settings / Music / Loading).
+// Label khali = app ka apna official English text. Font size 0 = default.
+// ---------------------------------------------------------------------------
+fun cfgLabel(key: String, default: String): String = AppConfigStore.element(key).label.ifBlank { default }
+fun cfgFont(key: String, default: Int): Int = AppConfigStore.element(key).fontSize.let { if (it > 0) it else default }
+fun cfgVisible(key: String): Boolean = AppConfigStore.element(key).visible
+fun cfgImage(key: String): String = AppConfigStore.element(key).image
+
+// Room mein aate hi dikhne wala "Loading..." popup. Admin: Screens > "Room: Loading popup"
+//  - Wallpaper / rang khali ho to default halka kala parda; set ho to wahi lagta hai
+//  - rmLoadBox = popup ka dabba (image), rmLoadSpinner = ghoomne wala icon, rmLoadText = likhai
+@Composable
+fun RoomLoadingPopup(navController: NavController) {
+    val sc = AppConfigStore.screen("roomLoading")
+    val customBg = sc != null && (sc.bgImage.isNotBlank() || sc.bgColor.isNotBlank())
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (customBg) Modifier else Modifier.background(Color.Black.copy(alpha = 0.55f)))
+            .pointerInput(Unit) { detectTapGestures { } },
+        contentAlignment = Alignment.Center
+    ) {
+        if (customBg) ConfigScreenBackground("roomLoading")
+        if (cfgVisible("rmLoadBox")) {
+            val boxImg = cfgImage("rmLoadBox")
+            Box(Modifier.cfgElement("rmLoadBox"), contentAlignment = Alignment.Center) {
+                if (boxImg.isNotBlank()) {
+                    RemoteArt(boxImg, Modifier.size(180.dp, 130.dp), ContentScale.Fit)
+                } else {
+                    Spacer(
+                        Modifier.size(180.dp, 130.dp)
+                            .background(Color(0xFF1c1c1c), RoundedCornerShape(14.dp))
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (cfgVisible("rmLoadSpinner")) {
+                        Box(Modifier.size(44.dp).cfgElement("rmLoadSpinner"), contentAlignment = Alignment.Center) {
+                            val spin = cfgImage("rmLoadSpinner")
+                            if (spin.isNotBlank()) RemoteArt(spin, Modifier.fillMaxSize(), ContentScale.Fit)
+                            else androidx.compose.material3.CircularProgressIndicator(color = Color(0xFF4CC9A0))
+                        }
+                    }
+                    if (cfgVisible("rmLoadText")) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            cfgLabel("rmLoadText", "Loading..."),
+                            color = Color.White,
+                            fontSize = cfgFont("rmLoadText", 14).sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.cfgElement("rmLoadText")
+                        )
+                    }
+                }
+            }
+        }
+        ConfigScreenElements("roomLoading", navController)
     }
 }

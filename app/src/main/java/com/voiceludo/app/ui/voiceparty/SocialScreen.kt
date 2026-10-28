@@ -128,6 +128,8 @@ fun SocialScreen(navController: NavController) {
     }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(SoBgTop, SoBody)))) {
+        // Admin: Screens > "Social" — wallpaper / rang (khali = purana hara gradient)
+        com.voiceludo.app.ui.common.ConfigScreenBackground("social")
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             // ---- Search box + "+" ----
             Row(
@@ -140,9 +142,9 @@ fun SocialScreen(navController: NavController) {
                         .clickable { openSearch() }.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SoSearchIcon(24.dp, Color(0xFF3CC9A2))
+                    com.voiceludo.app.ui.common.CfgIcon("socSearchIcon", 24.dp, 24.dp) { SoSearchIcon(24.dp, Color(0xFF3CC9A2)) }
                     Spacer(Modifier.width(8.dp))
-                    Text("Search friends or group chats", color = Color(0xFF3CC9A2), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(com.voiceludo.app.ui.common.cfgLabel("socSearchText", "Search friends or group chats"), color = Color(0xFF3CC9A2), fontSize = com.voiceludo.app.ui.common.cfgFont("socSearchText", 17).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(
@@ -150,7 +152,7 @@ fun SocialScreen(navController: NavController) {
                         .background(Color(0xFF1B6E58)).border(1.dp, Color(0xFF2FA383), RoundedCornerShape(12.dp))
                         .clickable { openSearch() },
                     contentAlignment = Alignment.Center
-                ) { SoPlusIcon(30.dp, Color(0xFF7CF0CD)) }
+                ) { com.voiceludo.app.ui.common.CfgIcon("socPlus", 30.dp, 30.dp) { SoPlusIcon(30.dp, Color(0xFF7CF0CD)) } }
             }
 
             // ---- Tabs ----
@@ -164,10 +166,11 @@ fun SocialScreen(navController: NavController) {
                             .clickable { SoundManager.playClick(); showRequests = false; tab = t },
                         contentAlignment = Alignment.Center
                     ) {
+                        val tabKey = when (t) { "Facebook Friends" -> "socTabFacebook"; "Game Friends" -> "socTabGame"; "Messages" -> "socTabMessages"; else -> "socTabRecent" }
                         Text(
-                            t.replace(" ", "\n"),
+                            com.voiceludo.app.ui.common.cfgLabel(tabKey, t).replace(" ", "\n"),
                             color = if (sel) Color.White else Color(0xFF5BD9B3),
-                            fontSize = 15.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                            fontSize = com.voiceludo.app.ui.common.cfgFont(tabKey, 15).sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
                             lineHeight = 17.sp
                         )
                         // Messages tab par lal badge (naye DM ki ginti)
@@ -191,9 +194,9 @@ fun SocialScreen(navController: NavController) {
                         onOpenRequests = { showRequests = true },
                         onOpenChat = openChat
                     )
-                    tab == "Recent" -> SoEmpty("No records")
+                    tab == "Recent" -> SoEmpty(com.voiceludo.app.ui.common.cfgLabel("socEmptyRecent", "No records"))
                     tab == "Game Friends" -> SoFriends(onOpenChat = openChat)
-                    else -> SoEmpty("No friends")
+                    else -> SoEmpty(com.voiceludo.app.ui.common.cfgLabel("socEmptyFriends", "No friends"))
                 }
             }
 
@@ -217,6 +220,8 @@ fun SocialScreen(navController: NavController) {
                 }
             })
         }
+        // Admin ke extra icon / image / text / button (Screens > Social)
+        com.voiceludo.app.ui.common.ConfigScreenElements("social", navController)
     }
 }
 
@@ -308,11 +313,11 @@ private fun SoMessages(onToast: (String) -> Unit, onOpenRequests: () -> Unit, on
     val reqCount = FriendsStore.requests.size
     val chats = FriendsStore.chatPeers()
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { SoMessageRow("\uD83D\uDD14", Color(0xFFFFC21A), "System", PARTY_WELCOME_TEXT) { onToast("No new system messages.") } }
-        item { SoMessageRow("\uD83C\uDF81", Color(0xFFF2874B), "Activity", "No new activity.") { onToast("No new activity.") } }
+        item { SoMessageRow("\uD83D\uDD14", Color(0xFFFFC21A), com.voiceludo.app.ui.common.cfgLabel("socMsgSystem", "System"), PARTY_WELCOME_TEXT) { onToast("No new system messages.") } }
+        item { SoMessageRow("\uD83C\uDF81", Color(0xFFF2874B), com.voiceludo.app.ui.common.cfgLabel("socMsgActivity", "Activity"), "No new activity.") { onToast("No new activity.") } }
         item {
             SoMessageRow(
-                "\uD83D\uDC65", Color(0xFF2D9CFF), "Friend Requests",
+                "\uD83D\uDC65", Color(0xFF2D9CFF), com.voiceludo.app.ui.common.cfgLabel("socMsgRequests", "Friend Requests"),
                 if (reqCount > 0) "$reqCount new request" + (if (reqCount > 1) "s" else "") else "",
                 badge = reqCount
             ) { if (reqCount > 0) onOpenRequests() else onToast("No new friend requests.") }

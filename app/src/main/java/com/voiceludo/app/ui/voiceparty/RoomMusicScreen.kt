@@ -76,7 +76,7 @@ private fun fmtTime(ms: Long): String {
 
 // Full-screen "Local Music" page: song list + player, "Local Upload" -> folders with music -> pick songs.
 @Composable
-fun RoomMusicOverlay(modifier: Modifier = Modifier, onClose: () -> Unit) {
+fun RoomMusicOverlay(navController: androidx.navigation.NavController, modifier: Modifier = Modifier, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 0 = Local Music list, 1 = folders that contain music, 2 = songs of one folder
@@ -111,25 +111,35 @@ fun RoomMusicOverlay(modifier: Modifier = Modifier, onClose: () -> Unit) {
             .background(Brush.verticalGradient(listOf(MusicBgTop, MusicBgBottom)))
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
     ) {
+        // Admin panel: Screens > "Room: Music" — wallpaper / rang (default gradient uske peeche rehta hai)
+        com.voiceludo.app.ui.common.ConfigScreenBackground("roomMusic")
         Column(modifier.fillMaxSize()) {
             // ---- top bar ----
             Row(
                 Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp, start = 12.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "\u2190", color = MusicAccent, fontSize = 30.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.clickable {
+                com.voiceludo.app.ui.common.CfgIcon(
+                    "rmMusicBack", 46.dp, 46.dp,
+                    onTap = {
                         when (page) {
                             2 -> { page = 1; picked = emptySet() }
                             1 -> page = 0
                             else -> onClose()
                         }
-                    }.padding(horizontal = 8.dp)
-                )
+                    }
+                ) {
+                    Text("\u2190", color = MusicAccent, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                }
                 Text(
-                    when (page) { 0 -> "Local Music"; 1 -> "Local Upload"; else -> openFolder?.name ?: "" },
-                    color = MusicAccent, fontSize = 22.sp, fontWeight = FontWeight.Black,
+                    when (page) {
+                        0 -> com.voiceludo.app.ui.common.cfgLabel("rmMusicTitle", "Local Music")
+                        1 -> com.voiceludo.app.ui.common.cfgLabel("rmMusicUploadTitle", "Local Upload")
+                        else -> openFolder?.name ?: ""
+                    },
+                    color = MusicAccent,
+                    fontSize = com.voiceludo.app.ui.common.cfgFont(if (page == 1) "rmMusicUploadTitle" else "rmMusicTitle", 22).sp,
+                    fontWeight = FontWeight.Black,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f)
                 )
@@ -167,6 +177,8 @@ fun RoomMusicOverlay(modifier: Modifier = Modifier, onClose: () -> Unit) {
                 )
             }
         }
+        // Admin ke extra icon / image / text / button (Screens > Room: Music)
+        com.voiceludo.app.ui.common.ConfigScreenElements("roomMusic", navController)
     }
 }
 
@@ -240,7 +252,7 @@ private fun LocalMusicPage(editMode: Boolean, onToggleEdit: () -> Unit, onUpload
             }
         }
         if (cur != null) MusicPlayerPanel()
-        YellowButton("Local Upload", onUpload)
+        YellowButton(com.voiceludo.app.ui.common.cfgLabel("rmMusicUploadBtn", "Local Upload"), onUpload)
     }
 }
 

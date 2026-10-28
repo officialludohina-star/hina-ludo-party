@@ -385,11 +385,11 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo) {
     }
 
     when (dlg) {
-        "name" -> RsInputDialog("Name", info.name, "Room name", 30, onDismiss = { dlg = "" }) {
+        "name" -> RsInputDialog("Room Name", info.name, "Room name", 30, onDismiss = { dlg = "" }) {
             if (it.isNotBlank()) BackendClient.partyAdminStr("name", it)
             dlg = ""
         }
-        "ann" -> RsInputDialog("Announcement", info.announcement, "Add your room announcement here.", 200, multi = true, onDismiss = { dlg = "" }) {
+        "ann" -> RsInputDialog("Room Announcement", info.announcement, "Add your room announcement here.", 200, multi = true, onDismiss = { dlg = "" }) {
             BackendClient.partyAdminStr("announcement", it)
             dlg = ""
         }
@@ -591,13 +591,22 @@ private fun StCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun StRow(title: String, hint: String? = null, value: String? = null, arrow: Boolean = true, onClick: () -> Unit) {
+private fun StRow(title: String, hint: String? = null, value: String? = null, arrow: Boolean = true, key: String? = null, onClick: () -> Unit) {
+    // key = admin panel ka element (Screens > Room: Settings): naam, icon, font size, chhupana
+    if (key != null && !com.voiceludo.app.ui.common.cfgVisible(key)) return
+    val label = if (key != null) com.voiceludo.app.ui.common.cfgLabel(key, title) else title
+    val fs = if (key != null) com.voiceludo.app.ui.common.cfgFont(key, 15) else 15
+    val icon = if (key != null) com.voiceludo.app.ui.common.cfgImage(key) else ""
     Row(
         Modifier.fillMaxWidth().clickable { SoundManager.playClick(); onClick() }.padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (icon.isNotBlank()) {
+            com.voiceludo.app.ui.common.RemoteArt(icon, Modifier.size(28.dp), androidx.compose.ui.layout.ContentScale.Fit)
+            Spacer(Modifier.width(10.dp))
+        }
         Column(Modifier.weight(1f)) {
-            Text(title, color = StText, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Text(label, color = StText, fontSize = fs.sp, fontWeight = FontWeight.Black)
             if (hint != null) Text(hint, color = StHint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         if (value != null) {
@@ -605,6 +614,22 @@ private fun StRow(title: String, hint: String? = null, value: String? = null, ar
             Spacer(Modifier.width(8.dp))
         }
         if (arrow) Text("\u25B6", color = StAccent, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun StCaption(key: String, default: String) {
+    if (!com.voiceludo.app.ui.common.cfgVisible(key)) return
+    val icon = com.voiceludo.app.ui.common.cfgImage(key)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (icon.isNotBlank()) {
+            com.voiceludo.app.ui.common.RemoteArt(icon, Modifier.size(20.dp), androidx.compose.ui.layout.ContentScale.Fit)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            com.voiceludo.app.ui.common.cfgLabel(key, default), color = StHint,
+            fontSize = com.voiceludo.app.ui.common.cfgFont(key, 12).sp, fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -652,9 +677,11 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                         "remove" -> "Remove Members"
                         "blocked" -> "Room Entry Blocked List"
                         "ops" -> "Operation Records"
-                        else -> "Settings"
+                        else -> com.voiceludo.app.ui.common.cfgLabel("rmSetTitle", "Settings")
                     },
-                    color = Color(0xFF7CF0CD), fontSize = 26.sp, fontWeight = FontWeight.Black,
+                    color = Color(0xFF7CF0CD),
+                    fontSize = (if (page == "main") com.voiceludo.app.ui.common.cfgFont("rmSetTitle", 26) else 26).sp,
+                    fontWeight = FontWeight.Black,
                     modifier = Modifier.align(Alignment.Center)
                 )
                 Box(
@@ -700,6 +727,7 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                                 }
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
+                                    StCaption("rmSetRowName", "Room Name")
                                     Row(
                                         Modifier.fillMaxWidth().clickable { needOwner { dlg = "name" } }.padding(vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -711,6 +739,7 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                                         Text("\u25B6", color = StAccent, fontSize = 16.sp)
                                     }
                                     RsDivider(Modifier.padding(vertical = 8.dp), color = Color(0x884CC9A0))
+                                    StCaption("rmSetRowAnn", "Room Announcement")
                                     Row(
                                         Modifier.fillMaxWidth().clickable { needAdmin { dlg = "ann" } },
                                         verticalAlignment = Alignment.Top
@@ -728,21 +757,31 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
 
                         // ---- Mic Permission (+ Mic Settings: sirf un rooms mein jin ke liye 10 mic available hain) ----
                         StCard {
-                            StRow("Mic Permission", value = rsPermLabel(info.micPerm)) { needAdmin { dlg = "mic" } }
+                            StRow("Mic Permission", value = rsPermLabel(info.micPerm), key = "rmSetRowMicPerm") { needAdmin { dlg = "mic" } }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
-                            StRow("Mic Settings", value = if (info.seatsShown >= 10) "10 Mic" else "5 Mic") { needOwner { dlg = "seats" } }
+                            StRow("Mic Settings", value = if (info.seatsShown >= 10) "10 Mic" else "5 Mic", key = "rmSetRowMicSet") { needOwner { dlg = "seats" } }
                         }
 
                         // ---- Admin / Fee ----
                         StCard {
-                            StRow("Admin Permission") { needOwner { page = "admins" } }
+                            StRow("Admin Permission", key = "rmSetRowAdmin") { needOwner { page = "admins" } }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
-                            Row(
+                            if (com.voiceludo.app.ui.common.cfgVisible("rmSetRowFee")) Row(
                                 Modifier.fillMaxWidth().clickable { SoundManager.playClick(); needOwner { dlg = "fee" } }
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Membership Fee", color = StText, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                                com.voiceludo.app.ui.common.cfgImage("rmSetRowFee").let { ic ->
+                                    if (ic.isNotBlank()) {
+                                        com.voiceludo.app.ui.common.RemoteArt(ic, Modifier.size(28.dp), androidx.compose.ui.layout.ContentScale.Fit)
+                                        Spacer(Modifier.width(10.dp))
+                                    }
+                                }
+                                Text(
+                                    com.voiceludo.app.ui.common.cfgLabel("rmSetRowFee", "Membership Fee"), color = StText,
+                                    fontSize = com.voiceludo.app.ui.common.cfgFont("rmSetRowFee", 15).sp,
+                                    fontWeight = FontWeight.Black, modifier = Modifier.weight(1f)
+                                )
                                 Text("\uD83D\uDC8E ${info.fee}", color = Color(0xFF1CA7E8), fontSize = 15.sp, fontWeight = FontWeight.Black)
                                 Spacer(Modifier.width(8.dp))
                                 Text("\u25B6", color = StAccent, fontSize = 13.sp)
@@ -751,11 +790,11 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
 
                         // ---- Members tools ----
                         StCard {
-                            StRow("Remove Members") { needAdmin { page = "remove" } }
+                            StRow("Remove Members", key = "rmSetRowRemove") { needAdmin { page = "remove" } }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
-                            StRow("Room Entry Blocked List") { needAdmin { page = "blocked" } }
+                            StRow("Room Entry Blocked List", key = "rmSetRowBlocked") { needAdmin { page = "blocked" } }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
-                            StRow("Operation Records") { needAdmin { page = "ops" } }
+                            StRow("Operation Records", key = "rmSetRowOps") { needAdmin { page = "ops" } }
                         }
                         Spacer(Modifier.height(10.dp))
                     }
@@ -763,11 +802,11 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
 
                 // ---- Dialogs ----
                 when (dlg) {
-                    "name" -> RsInputDialog("Name", info.name, "Room name", 30, onDismiss = { dlg = "" }) {
+                    "name" -> RsInputDialog("Room Name", info.name, "Room name", 30, onDismiss = { dlg = "" }) {
                         if (it.isNotBlank()) BackendClient.partyAdminStr("name", it)
                         dlg = ""
                     }
-                    "ann" -> RsInputDialog("Announcement", info.announcement, "Add your room announcement here.", 200, multi = true, onDismiss = { dlg = "" }) {
+                    "ann" -> RsInputDialog("Room Announcement", info.announcement, "Add your room announcement here.", 200, multi = true, onDismiss = { dlg = "" }) {
                         BackendClient.partyAdminStr("announcement", it)
                         dlg = ""
                     }
