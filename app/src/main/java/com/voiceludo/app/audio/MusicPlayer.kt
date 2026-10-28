@@ -35,8 +35,26 @@ object MusicPlayer {
     var paused by mutableStateOf(false)
         private set
 
+    // ---- player panel ke liye ----
+    var positionMs by mutableStateOf(0L)
+        private set
+    var durationMs by mutableStateOf(0L)
+        private set
+    var volume by mutableStateOf(0.8f)
+        private set
+    /** 0 = list loop, 1 = single loop, 2 = shuffle */
+    var repeatMode by mutableStateOf(0)
+        private set
+    /** true = gaana room ko bhi sunai deta hai; false = sirf apne phone par */
+    var shareToRoom by mutableStateOf(true)
+        private set
+
     @Volatile private var generation = 0
     @Volatile private var pausedFlag = false
+    @Volatile private var seekToMs = -1L
+    @Volatile private var vol = 0.8f
+    @Volatile private var share = true
+    private var appCtx: Context? = null
     private var queue: List<MusicSong> = emptyList()
     private val main = Handler(Looper.getMainLooper())
 
@@ -51,9 +69,13 @@ object MusicPlayer {
         current = song
         paused = false
         pausedFlag = false
+        seekToMs = -1L
+        positionMs = 0L
+        durationMs = song.durationMs
         VoiceEngine.startMusic()
-        BackendClient.partyMusic(true)
+        BackendClient.partyMusic(share)
         val app = ctx.applicationContext
+        appCtx = app
         Thread({ decodeLoop(app, song, gen) }, "music-player").also { it.isDaemon = true; it.start() }
     }
 
@@ -61,6 +83,54 @@ object MusicPlayer {
         if (current == null) return
         paused = !paused
         pausedFlag = paused
+    }
+
+    fun seekTo(ms: Long) {
+        if (current == null) return
+        val m = ms.coerceIn(0L, maxOf(0L, durationMs - 500L))
+        positionMs = m
+        seekToMs = m
+    }
+
+    fun updateVolume(v: Float) {
+        val f = v.coerceIn(0f, 1f)
+        volume = f
+        vol = f
+    }
+
+    fun cycleRepeat(): String {
+        repeatMode = (repeatMode + 1) % 3
+        return when (repeatMode) { 0 -> "List loop"; 1 -> "Single loop"; else -> "Shuffle" }
+    }
+
+    fun setShare(on: Boolean) {
+        shareToRoom = on
+        share = on
+        if (current != null) BackendClient.partyMusic(on)
+    }
+
+    fun next() {
+        val ctx = appCtx ?: return
+        val cur = current ?: return
+        val list = queue
+        if (list.isEmpty()) return
+        val i = list.indexOfFirst { it.uri == cur.uri }
+        val n = if (repeatMode == 2 && list.size > 1) {
+            var r = list.indices.random()
+            while (r == i) r = list.indices.random()
+            r
+        } else (i + 1).mod(list.size)
+        play(ctx, list[n], list)
+    }
+
+    fun previous() {
+        val ctx = appCtx ?: return
+        val cur = current ?: return
+        if (positionMs > 3000L) { seekTo(0L); return }
+        val list = queue
+        if (list.isEmpty()) return
+        val i = list.indexOfFirst { it.uri == cur.uri }
+        play(ctx, list[(i - 1).mod(list.size)], list)
     }
 
     fun stop() {
@@ -83,8 +153,11 @@ object MusicPlayer {
         main.post {
             if (gen != generation) return@post
             val list = queue
-            val i = list.indexOfFirst { it.uri == finished.uri }
-            if (list.size > 1 && i >= 0) play(ctx, list[(i + 1) % list.size], list) else stop()
+            when {
+                repeatMode == 1 -> play(ctx, finished, list)
+                list.size > 1 -> next()
+                else -> stop()
+            }
         }
     }
 
@@ -127,6 +200,9 @@ object MusicPlayer {
             codec.configure(fmt, null, null, 0)
             codec.start()
 
+            if (durationMs <= 0L && fmt.containsKey(MediaFormat.KEY_DURATION)) {
+                durationMs = fmt.getLong(MediaFormat.KEY_DURATION) / 1000L
+            }
             var sr = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var ch = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
             var cur: AudioTrack = buildTrack(sr, ch)
@@ -145,7 +221,19 @@ object MusicPlayer {
             var outputDone = false
             var trackPaused = false
 
+            var lastPosUpdate = 0L
             while (!outputDone && gen == generation) {
+                val sk = seekToMs
+                if (sk >= 0L) {
+                    seekToMs = -1L
+                    extractor.seekTo(sk * 1000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                    codec.flush()
+                    cur.pause(); cur.flush()
+                    if (!trackPaused) cur.play()
+                    inputDone = false
+                    fi = 0; acc = 0.0; sum = 0.0; cnt = 0
+                    continue
+                }
                 if (pausedFlag) {
                     if (!trackPaused) { cur.pause(); trackPaused = true }
                     Thread.sleep(60)
@@ -196,6 +284,8 @@ object MusicPlayer {
                             val frames = pcm.size / ch
                             ShortArray(frames * 2) { k -> pcm[(k / 2) * ch + (k % 2)] }
                         }
+                        val v = vol
+                        cur.setVolume(v)
                         cur.write(local, 0, local.size)
 
                         // ---- 2) room ke liye 16 kHz mono frames ----
@@ -208,14 +298,19 @@ object MusicPlayer {
                             acc += 1.0
                             if (acc >= step) {
                                 acc -= step
-                                frame[fi++] = (sum / cnt).toInt().coerceIn(-32768, 32767).toShort()
+                                frame[fi++] = (sum / cnt * v).toInt().coerceIn(-32768, 32767).toShort()
                                 sum = 0.0; cnt = 0
                                 if (fi == ROOM_FRAME) {
-                                    if (VoiceEngine.musicOn) VoiceEngine.pushMusicFrame(frame.copyOf())
+                                    if (share && VoiceEngine.musicOn) VoiceEngine.pushMusicFrame(frame.copyOf())
                                     fi = 0
                                 }
                             }
                         }
+                    }
+                    val posMs = info.presentationTimeUs / 1000L
+                    if (kotlin.math.abs(posMs - lastPosUpdate) >= 250L && seekToMs < 0L) {
+                        lastPosUpdate = posMs
+                        positionMs = posMs
                     }
                     codec.releaseOutputBuffer(ob, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {

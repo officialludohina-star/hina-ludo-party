@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +28,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -80,7 +89,7 @@ private val MsYellowText = Color(0xFFB36A00)
 private fun msToast(ctx: android.content.Context, m: String) = Toast.makeText(ctx, m, Toast.LENGTH_SHORT).show()
 
 @Composable
-internal fun MusicOverlay(canPlay: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MusicOverlay(canPlay: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier, onPlayStarted: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     MusicLibrary.load(context)
@@ -174,7 +183,7 @@ internal fun MusicOverlay(canPlay: Boolean, onClose: () -> Unit, modifier: Modif
             }
             else -> MsMainPage(
                 canPlay = canPlay, tab = tab, onTab = { tab = it },
-                onBack = onClose, onUpload = { page = "folders"; scan(false) }
+                onBack = onClose, onUpload = { page = "folders"; scan(false) }, onPlayStarted = onPlayStarted
             )
         }
     }
@@ -213,7 +222,9 @@ private fun MsPermissionGate(onBack: () -> Unit, onAllow: () -> Unit, onSettings
 
 // ---------------------------------------------------------------- Local Music / My Playlist
 @Composable
-private fun MsMainPage(canPlay: Boolean, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit, onUpload: () -> Unit) {
+private fun MsMainPage(
+    canPlay: Boolean, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit, onUpload: () -> Unit, onPlayStarted: () -> Unit
+) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
@@ -232,7 +243,7 @@ private fun MsMainPage(canPlay: Boolean, tab: Int, onTab: (Int) -> Unit, onBack:
         when {
             cur?.uri == s.uri -> MusicPlayer.togglePause()
             !canPlay -> msToast(context, "Please take a mic seat to play music in the room.")
-            else -> MusicPlayer.play(context, s, shown)
+            else -> { MusicPlayer.play(context, s, shown); onPlayStarted() }
         }
     }
 
@@ -529,5 +540,175 @@ private fun MsRedButton(label: String, modifier: Modifier = Modifier, enabled: B
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = if (enabled) Color.White else Color(0xFF5E6F69), fontSize = 18.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+
+// ============================================================================
+// Player panel (neeche se): gaane ka naam, progress, repeat / previous / play / next / list, volume.
+//  - gear  : Music Settings (room ko sunana ya sirf apne phone par)
+//  - power : music band
+//  - bahar tap : panel chhup jata hai (music chalta rehta hai; Music icon se wapis khulta hai)
+// ============================================================================
+private val PlBg = Color(0xF2101C24)
+private val PlBlue = Color(0xFF2FA8E8)
+private val PlTeal = Color(0xFF2FD3D3)
+private val PlDim = Color(0xFF3E7C94)
+
+private fun plTime(ms: Long): String {
+    val t = (ms / 1000L).coerceAtLeast(0L)
+    return "%02d:%02d".format(t / 60L, t % 60L)
+}
+
+@Composable
+internal fun MusicPlayerPanel(onHide: () -> Unit, onOpenList: () -> Unit, modifier: Modifier = Modifier) {
+    val song = MusicPlayer.current ?: return
+    val context = LocalContext.current
+    var dragging by remember { mutableStateOf(false) }
+    var dragPos by remember { mutableStateOf(0f) }
+    var showSettings by remember { mutableStateOf(false) }
+    val dur = MusicPlayer.durationMs.coerceAtLeast(1L)
+    val progress = if (dragging) dragPos else (MusicPlayer.positionMs.toFloat() / dur).coerceIn(0f, 1f)
+    val none = remember { MutableInteractionSource() }
+
+    Box(
+        modifier.fillMaxSize().clickable(interactionSource = none, indication = null) { onHide() },
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            Modifier.fillMaxWidth().background(PlBg)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                .navigationBarsPadding().padding(horizontal = 14.dp, vertical = 14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    song.title, color = Color(0xFF2FB5E8), fontSize = 20.sp, fontWeight = FontWeight.Black,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                )
+                Box(Modifier.size(44.dp).clickable { SoundManager.playClick(); showSettings = true }, contentAlignment = Alignment.Center) {
+                    Text("\u2699", color = PlBlue, fontSize = 30.sp)
+                }
+                Box(Modifier.size(44.dp).clickable { SoundManager.playClick(); MusicPlayer.stop(); onHide() }, contentAlignment = Alignment.Center) {
+                    PlIcon("power", 26.dp, PlBlue)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Slider(
+                value = progress,
+                onValueChange = { dragging = true; dragPos = it },
+                onValueChangeFinished = { MusicPlayer.seekTo((dragPos * dur).toLong()); dragging = false },
+                colors = SliderDefaults.colors(
+                    thumbColor = Color(0xFF8FEFFF), activeTrackColor = PlBlue, inactiveTrackColor = Color(0xFF1F3F4F)
+                )
+            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                Text(plTime(if (dragging) (dragPos * dur).toLong() else MusicPlayer.positionMs), color = PlDim, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(plTime(MusicPlayer.durationMs), color = PlDim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Box(
+                    Modifier.size(46.dp).clickable { SoundManager.playClick(); msToast(context, MusicPlayer.cycleRepeat()) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        when (MusicPlayer.repeatMode) { 0 -> "\u21BB"; 1 -> "\u21BB\u00B9"; else -> "\u21C4" },
+                        color = PlTeal, fontSize = 32.sp, fontWeight = FontWeight.Black
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                    Box(Modifier.size(46.dp).clickable { SoundManager.playClick(); MusicPlayer.previous() }, contentAlignment = Alignment.Center) {
+                        PlIcon("prev", 32.dp, PlBlue)
+                    }
+                    Box(
+                        Modifier.size(62.dp).clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(PlBlue, PlTeal)))
+                            .clickable { SoundManager.playClick(); MusicPlayer.togglePause() },
+                        contentAlignment = Alignment.Center
+                    ) { PlIcon(if (MusicPlayer.paused) "play" else "pause", 30.dp, Color.White) }
+                    Box(Modifier.size(46.dp).clickable { SoundManager.playClick(); MusicPlayer.next() }, contentAlignment = Alignment.Center) {
+                        PlIcon("next", 32.dp, PlBlue)
+                    }
+                }
+                Box(Modifier.size(46.dp).clickable { SoundManager.playClick(); onOpenList() }, contentAlignment = Alignment.Center) {
+                    PlIcon("list", 32.dp, PlBlue)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PlIcon("spk", 24.dp, PlDim)
+                Slider(
+                    value = MusicPlayer.volume, onValueChange = { MusicPlayer.updateVolume(it) },
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White, activeTrackColor = PlBlue, inactiveTrackColor = Color(0xFF1F3F4F)
+                    )
+                )
+                PlIcon("spk2", 24.dp, PlDim)
+            }
+        }
+    }
+
+    if (showSettings) {
+        RoomChoiceDialog(
+            "Music Settings",
+            listOf("on" to "Play for everyone in the room", "off" to "Play only on my phone"),
+            if (MusicPlayer.shareToRoom) "on" else "off",
+            onPick = {
+                MusicPlayer.setShare(it == "on")
+                msToast(context, if (it == "on") "Everyone in the room can hear your music." else "Music is playing only on your phone.")
+                showSettings = false
+            },
+            onDismiss = { showSettings = false }
+        )
+    }
+}
+
+@Composable
+private fun PlIcon(kind: String, sz: Dp, color: Color) {
+    Canvas(Modifier.size(sz)) {
+        val w = size.width
+        val h = size.height
+        val sw = w * 0.09f
+        when (kind) {
+            "play" -> drawPath(Path().apply {
+                moveTo(w * 0.28f, h * 0.15f); lineTo(w * 0.86f, h * 0.5f); lineTo(w * 0.28f, h * 0.85f); close()
+            }, color)
+            "pause" -> {
+                drawRoundRect(color, Offset(w * 0.22f, h * 0.15f), androidx.compose.ui.geometry.Size(w * 0.2f, h * 0.7f), androidx.compose.ui.geometry.CornerRadius(w * 0.05f))
+                drawRoundRect(color, Offset(w * 0.58f, h * 0.15f), androidx.compose.ui.geometry.Size(w * 0.2f, h * 0.7f), androidx.compose.ui.geometry.CornerRadius(w * 0.05f))
+            }
+            "next" -> {
+                drawPath(Path().apply { moveTo(w * 0.1f, h * 0.15f); lineTo(w * 0.7f, h * 0.5f); lineTo(w * 0.1f, h * 0.85f); close() }, color)
+                drawRoundRect(color, Offset(w * 0.78f, h * 0.15f), androidx.compose.ui.geometry.Size(w * 0.14f, h * 0.7f), androidx.compose.ui.geometry.CornerRadius(w * 0.04f))
+            }
+            "prev" -> {
+                drawPath(Path().apply { moveTo(w * 0.9f, h * 0.15f); lineTo(w * 0.3f, h * 0.5f); lineTo(w * 0.9f, h * 0.85f); close() }, color)
+                drawRoundRect(color, Offset(w * 0.08f, h * 0.15f), androidx.compose.ui.geometry.Size(w * 0.14f, h * 0.7f), androidx.compose.ui.geometry.CornerRadius(w * 0.04f))
+            }
+            "list" -> {
+                drawLine(color, Offset(w * 0.05f, h * 0.2f), Offset(w * 0.8f, h * 0.2f), sw * 1.4f, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.05f, h * 0.45f), Offset(w * 0.6f, h * 0.45f), sw * 1.4f, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.05f, h * 0.7f), Offset(w * 0.4f, h * 0.7f), sw * 1.4f, StrokeCap.Round)
+                drawCircle(color, w * 0.12f, Offset(w * 0.68f, h * 0.72f))
+                drawLine(color, Offset(w * 0.78f, h * 0.72f), Offset(w * 0.78f, h * 0.38f), sw * 1.2f, StrokeCap.Round)
+            }
+            "power" -> {
+                drawArc(
+                    color, startAngle = -60f, sweepAngle = 300f, useCenter = false,
+                    topLeft = Offset(w * 0.12f, h * 0.16f), size = androidx.compose.ui.geometry.Size(w * 0.76f, h * 0.76f),
+                    style = Stroke(width = sw * 1.5f, cap = StrokeCap.Round)
+                )
+                drawLine(color, Offset(w * 0.5f, h * 0.05f), Offset(w * 0.5f, h * 0.5f), sw * 1.5f, StrokeCap.Round)
+            }
+            "spk", "spk2" -> {
+                drawRoundRect(color, Offset(w * 0.12f, h * 0.36f), androidx.compose.ui.geometry.Size(w * 0.2f, h * 0.28f), androidx.compose.ui.geometry.CornerRadius(w * 0.03f))
+                drawPath(Path().apply { moveTo(w * 0.3f, h * 0.36f); lineTo(w * 0.58f, h * 0.15f); lineTo(w * 0.58f, h * 0.85f); lineTo(w * 0.3f, h * 0.64f); close() }, color)
+                drawArc(color, -45f, 90f, false, Offset(w * 0.5f, h * 0.3f), androidx.compose.ui.geometry.Size(w * 0.28f, h * 0.4f), style = Stroke(sw, cap = StrokeCap.Round))
+                if (kind == "spk2") {
+                    drawArc(color, -50f, 100f, false, Offset(w * 0.5f, h * 0.15f), androidx.compose.ui.geometry.Size(w * 0.46f, h * 0.7f), style = Stroke(sw, cap = StrokeCap.Round))
+                }
+            }
+        }
     }
 }

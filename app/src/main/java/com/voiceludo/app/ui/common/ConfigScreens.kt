@@ -531,10 +531,13 @@ fun CfgSlot(
     // true = admin ki image content ko replace nahi karti, uske PEECHE frame ki tarah lagti hai
     // (jaise room ki DP: DP hamesha nazar aaye, admin ka frame uske upar).
     imageAsOverlay: Boolean = false,
+    // null = admin ki is key ki image; "" ya koi URL = us state ki apni image (jaise mic ON / OFF alag-alag).
+    imageOverride: String? = null,
     content: @Composable (com.voiceludo.app.net.ElementCfg) -> Unit
 ) {
     val e = AppConfigStore.element(key)
     if (!e.visible) return
+    val slotImage = imageOverride ?: e.image
     val context = LocalContext.current
     val tap = when {
         e.action.isNotBlank() -> Modifier.clickable { runConfigAction(e.action, navController, context, onOpenGifts = onOpenGifts) }
@@ -544,9 +547,9 @@ fun CfgSlot(
     Box(Modifier.size(w, h).cfgElement(key).then(tap), contentAlignment = Alignment.Center) {
         if (imageAsOverlay) {
             // Admin ki image peeche (frame / background), content (DP) hamesha uske UPAR — DP kabhi chhupti nahi.
-            if (e.image.isNotBlank()) RemoteArt(e.image, Modifier.fillMaxSize(), ContentScale.Fit)
+            if (slotImage.isNotBlank()) RemoteArt(slotImage, Modifier.fillMaxSize(), ContentScale.Fit)
             content(e)
-        } else if (e.image.isNotBlank()) RemoteArt(e.image, Modifier.fillMaxSize(), ContentScale.Fit)
+        } else if (slotImage.isNotBlank()) RemoteArt(slotImage, Modifier.fillMaxSize(), ContentScale.Fit)
         else content(e)
     }
 }

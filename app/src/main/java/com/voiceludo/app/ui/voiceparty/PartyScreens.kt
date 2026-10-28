@@ -6,8 +6,7 @@ import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import androidx.core.content.ContextCompat
-import com.voiceludo.app.audio.MusicLibrary
-import com.voiceludo.app.audio.MusicPlayer
+import com.voiceludo.app.audio.MusicShare
 import com.voiceludo.app.audio.VoiceService
 import com.voiceludo.app.net.HTTP_BASE
 import androidx.compose.animation.core.LinearEasing
@@ -348,7 +347,7 @@ fun PartyLobbyScreen(navController: NavController) {
             delay(20_000)
             if (loading != null) {
                 loading = null
-                toast(context, "Your connection is slow. Please try again.")
+                toast(context, "Network slow hai, dobara try karein")
             }
         }
     }
@@ -678,7 +677,7 @@ fun PartyRoomScreen(navController: NavController) {
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
-    var showMusic by remember { mutableStateOf(false) }     // Music icon -> Local Music / My Playlist screen
+    var showMusic by remember { mutableStateOf(false) }     // Music icon -> phone ka music room ko sunwana (start / stop)
 
     val mySeat = st?.mySeat ?: -1
 
@@ -711,7 +710,7 @@ fun PartyRoomScreen(navController: NavController) {
         if (granted) {
             if (pendingSeat >= 0) BackendClient.partySeat(pendingSeat)
         } else {
-            toast(context, "Microphone permission is required so that you can speak.")
+            toast(context, "Mic permission do taake aap bol saken")
         }
         pendingSeat = -1
     }
@@ -737,11 +736,24 @@ fun PartyRoomScreen(navController: NavController) {
         }
     }
 
-    // ---- Music: phone ke gaane (in-app player). Screen capture ki permission nahi maangi jati. ----
-    LaunchedEffect(Unit) { MusicLibrary.load(context) }
+    // ---- Phone ka music: "screen capture" permission (MediaProjection) -> saari phone audio room mein ----
+    val projLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data
+        if (r.resultCode == Activity.RESULT_OK && d != null) {
+            VoiceService.startMusic(appCtx, r.resultCode, d)
+        } else {
+            toast(context, "Phone ka music sunwane ke liye screen capture Allow karna zaroori hai")
+        }
+    }
+    DisposableEffect(Unit) {
+        MusicShare.onStarted = { toast(context, "Music shuru — ab room ke sab log sun rahe hain \uD83C\uDFB5") }
+        MusicShare.onStopped = { toast(context, "Music band ho gaya") }
+        MusicShare.onFailed = { m -> toast(context, m) }
+        onDispose { MusicShare.onStarted = null; MusicShare.onStopped = null; MusicShare.onFailed = null }
+    }
     // Seat chhodte hi music bhi band (server frames waise bhi seat ke bagair drop karta hai)
     LaunchedEffect(mySeat) {
-        if (mySeat < 0 && MusicPlayer.current != null) MusicPlayer.stop()
+        if (mySeat < 0 && VoiceEngine.musicOn) VoiceService.stopMusic(appCtx)
     }
 
     // Notification (foreground service ki) + bluetooth headphone ki permission — ek hi dafa maangi jati hai
@@ -769,7 +781,6 @@ fun PartyRoomScreen(navController: NavController) {
         VoiceEngine.start(appCtx)
         VoiceEngine.setMic(false) // seat par baithne tak mic band (privacy)
         onDispose {
-            MusicPlayer.stop()
             VoiceEngine.stop()
             if (BackendClient.inParty) BackendClient.partyLeave()
             PartyStore.reset()
@@ -823,7 +834,7 @@ fun PartyRoomScreen(navController: NavController) {
         // Admin panel ki "Voice Party room" screen: wallpaper + peeche wale items (agar set hon)
         ConfigScreenBackground("room")
         ConfigScreenElements("room", navController, "back")
-        NightSky()
+        if (AppConfigStore.element("rmSky").visible) NightSky()
 
         Column(Modifier.fillMaxSize().windowInsetsPadding(roomInsets)) {
             // ---- Top: room name + user ID, ... , power ----
@@ -859,11 +870,13 @@ fun PartyRoomScreen(navController: NavController) {
                             maxLines = 1
                         )
                     }
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF5B3A12))
-                            .border(2.dp, Color(0xFFFFC857), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) { Text("\uD83D\uDC51", fontSize = 19.sp) }
+                    CfgSlot("rmCrown", 40.dp, 40.dp, navController) {
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF5B3A12))
+                                .border(2.dp, Color(0xFFFFC857), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { Text("\uD83D\uDC51", fontSize = 19.sp) }
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
                 CfgSlot("rmMore", 38.dp, 38.dp, navController, onTap = { showInfo = true }) {
@@ -886,7 +899,9 @@ fun PartyRoomScreen(navController: NavController) {
                         .background(Color(0x66808090)).padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("\uD83C\uDFC6", fontSize = 22.sp)
+                    val trophyImg = AppConfigStore.element("rmTrophy").image
+                    if (trophyImg.isNotBlank()) RemoteArt(trophyImg, Modifier.size(26.dp), ContentScale.Fit)
+                    else Text("\uD83C\uDFC6", fontSize = 22.sp)
                     Spacer(Modifier.width(10.dp))
                     Text("0 >", color = Color(0xFF3FD3FF), fontSize = 15.sp, fontWeight = FontWeight.Black)
                 }
@@ -920,6 +935,9 @@ fun PartyRoomScreen(navController: NavController) {
                     Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)).cfgElement("rmMembers"),
                     contentAlignment = Alignment.Center
                 ) {
+                    AppConfigStore.element("rmMembers").image.takeIf { it.isNotBlank() }?.let {
+                        RemoteArt(it, Modifier.fillMaxSize(), ContentScale.Fit)
+                    }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         PersonIcon(17.dp, Color(0xFF8FD8FF))
                         Text("${st?.members ?: 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1023,7 +1041,9 @@ fun PartyRoomScreen(navController: NavController) {
             ) {
                 // Room mute / unmute (speaker): band hone par room ki awaz aani band, dobara dabane par wapas
                 val roomMuted = VoiceEngine.roomMuted
-                CfgSlot("rmSpeaker", 40.dp, 40.dp, navController, onTap = {
+                CfgSlot("rmSpeaker", 40.dp, 40.dp, navController,
+                    imageOverride = if (roomMuted) AppConfigStore.element("rmSpeakerOff").image else AppConfigStore.element("rmSpeaker").image,
+                    onTap = {
                     SoundManager.playClick()
                     VoiceEngine.roomMuted = !roomMuted
                     toast(context, if (VoiceEngine.roomMuted) "Room muted" else "Room unmuted")
@@ -1038,7 +1058,9 @@ fun PartyRoomScreen(navController: NavController) {
                 if (mySeat >= 0) {
                     val micRes = if (userMicOn) R.drawable.room_ic_input_mic_blue else R.drawable.room_ic_input_mic_off_blue
                     Spacer(Modifier.width(6.dp))
-                    CfgSlot("rmMic", 40.dp, 40.dp, navController, onTap = { SoundManager.playClick(); userMicOn = !userMicOn }) {
+                    CfgSlot("rmMic", 40.dp, 40.dp, navController,
+                        imageOverride = if (userMicOn) AppConfigStore.element("rmMic").image else AppConfigStore.element("rmMicOff").image,
+                        onTap = { SoundManager.playClick(); userMicOn = !userMicOn }) {
                         Image(
                             painter = painterResource(micRes),
                             contentDescription = if (userMicOn) "Mute mic" else "Unmute mic",
@@ -1101,15 +1123,44 @@ fun PartyRoomScreen(navController: NavController) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages") { toast(context, "Messages coming soon") }
-            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music") { showMusic = true }
+            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music") {
+                when {
+                    Build.VERSION.SDK_INT < 29 -> toast(context, "Phone ka music sunwane ke liye Android 10 ya naya chahiye")
+                    mySeat < 0 -> toast(context, "Music chalane ke liye pehle mic seat par baithein")
+                    !VoiceEngine.hasPermission -> toast(context, "Mic permission do, phir Music chalayein")
+                    else -> showMusic = true
+                }
+            }
         }
 
-        // ---- Music: Local Music / My Playlist / Local Upload ----
+        // ---- Music: phone ka music room ko sunwana ----
         if (showMusic) {
-            MusicOverlay(
-                canPlay = mySeat >= 0,
-                onClose = { showMusic = false },
-                modifier = Modifier.windowInsetsPadding(roomInsets)
+            val on = VoiceEngine.musicOn
+            AlertDialog(
+                onDismissRequest = { showMusic = false },
+                title = { Text(if (on) "\uD83C\uDFB5 Music chal raha hai" else "\uD83C\uDFB5 Phone ka music room ko sunwayein", fontWeight = FontWeight.Black) },
+                text = {
+                    Text(
+                        if (on) "Room ke sab log aap ke phone ka music sun rahe hain. Band karna ho to Stop dabayein."
+                        else "Agle step mein Android \"screen capture\" ki permission maangega — Allow karein. Phir aap ke phone mein jo bhi music/video chale (YouTube, Spotify, gallery...) wo room ke sab logon ko sunai dega. Aap mic par bol bhi sakte hain."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showMusic = false
+                        if (on) {
+                            VoiceService.stopMusic(appCtx)
+                        } else {
+                            try {
+                                val mpm = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                projLauncher.launch(mpm.createScreenCaptureIntent())
+                            } catch (_: Exception) {
+                                toast(context, "Is phone par screen capture nahi khul saka")
+                            }
+                        }
+                    }) { Text(if (on) "Stop" else "Allow & Start") }
+                },
+                dismissButton = { TextButton(onClick = { showMusic = false }) { Text("Cancel") } }
             )
         }
 
@@ -1171,7 +1222,7 @@ fun PartyRoomScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { seatMenu = false },
             title = { Text("Mic ${mySeat + 1}", fontWeight = FontWeight.Black) },
-            text = { Text(if (userMicOn) "Your microphone is on." else "Your microphone is off.") },
+            text = { Text(if (userMicOn) "Aapka mic chalu hai." else "Aapka mic band hai.") },
             confirmButton = {
                 TextButton(onClick = { userMicOn = !userMicOn; seatMenu = false }) {
                     Text(if (userMicOn) "Mute" else "Unmute")
@@ -1242,14 +1293,22 @@ private fun MicSeat(
             if (taken) {
                 AvatarImage(avatar, 46.dp)
                 if (muted) {
-                    // Mic band: peela "mic off" icon
-                    Image(
+                    // Mic band: peela "mic off" icon (admin se apni image bhi lag sakti hai)
+                    val seatOffImg = AppConfigStore.element("rmSeatMicOff").image
+                    if (seatOffImg.isNotBlank()) {
+                        RemoteArt(seatOffImg, Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape), ContentScale.Fit)
+                    } else Image(
                         painter = painterResource(R.drawable.room_ic_input_mic_off_fame), contentDescription = "Mic off",
                         modifier = Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
                     )
                 }
             } else if (locked) {
-                Text("\uD83D\uDD12", fontSize = 22.sp)
+                val lockImg = AppConfigStore.element("rmSeatLock").image
+                if (lockImg.isNotBlank()) RemoteArt(lockImg, Modifier.size(28.dp), ContentScale.Fit)
+                else Text("\uD83D\uDD12", fontSize = 22.sp)
+            } else if (AppConfigStore.element("rmSeatMic").image.isNotBlank()) {
+                // Khuli seat: admin ki apni mic image
+                RemoteArt(AppConfigStore.element("rmSeatMic").image, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Fit)
             } else {
                 // Khuli (unlock) seat: peela mic icon
                 Image(
