@@ -184,10 +184,8 @@ def main():
         return
 
     print(f"-> Cloud compilation in progress for Run #{run_id} (Please wait)...")
-    # Ek run ka status alag URL se aata hai (runs?per_page=10 ke baad /id lagane se URL galat ban jata tha)
-    run_status_url = f"https://api.github.com/repos/{username}/{FIXED_REPO_NAME}/actions/runs/{run_id}"
     while True:
-        status_data = api_request(run_status_url, token)
+        status_data = api_request(f"{runs_url}/{run_id}", token)
         if not status_data:
             time.sleep(5)
             continue
