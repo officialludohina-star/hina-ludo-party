@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -556,16 +557,54 @@ fun CfgSlot(
     }
 }
 
+// App ka NavController — jin items par admin se "Tap par kaam" laga ho, unke liye (MainActivity se milta hai).
+val LocalCfgNav = androidx.compose.runtime.staticCompositionLocalOf<NavController?> { null }
+
 // CfgSlot jaisa, par bina NavController ke (room panel / settings jaise overlays ke liye):
-// admin ki image, jagah, size, animation aur chhupana. Image khali = app ka apna icon (content).
+// admin ki image, jagah, size, animation, chhupana aur "Tap par kaam". Image khali = app ka apna icon (content).
 @Composable
 fun CfgIcon(key: String, w: Dp, h: Dp, onTap: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val e = AppConfigStore.element(key)
     if (!e.visible) return
-    val tap = if (onTap != null) Modifier.clickable { onTap() } else Modifier
+    val nav = LocalCfgNav.current
+    val context = LocalContext.current
+    val tap = when {
+        e.action.isNotBlank() && nav != null -> Modifier.clickable { runConfigAction(e.action, nav, context) }
+        onTap != null -> Modifier.clickable { onTap() }
+        else -> Modifier
+    }
     Box(Modifier.size(w, h).cfgElement(key).then(tap), contentAlignment = Alignment.Center) {
         if (e.image.isNotBlank()) RemoteArt(e.image, Modifier.fillMaxSize(), ContentScale.Fit) else content()
     }
+}
+
+// Koi bhi item (text, tab, button, row ka hissa) — admin se: jagah (X/Y), size %, animation, chhupana,
+// IMAGE (lagi ho to item ki jagah wohi image dikhti hai, item ke size mein) aur "Tap par kaam"
+// (laga ho to item ke default kaam ki jagah wohi chalta hai). Kuch na chhedo to bilkul pehle jaisa.
+@Composable
+fun CfgItem(key: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val e = AppConfigStore.element(key)
+    if (!e.visible) return
+    val nav = LocalCfgNav.current
+    val context = LocalContext.current
+    val hasImg = e.image.isNotBlank()
+    Box(modifier.cfgElement(key), contentAlignment = Alignment.Center) {
+        Box(Modifier.alpha(if (hasImg) 0f else 1f)) { content() }
+        if (hasImg) RemoteArt(e.image, Modifier.matchParentSize(), ContentScale.Fit)
+        if (e.action.isNotBlank() && nav != null) {
+            Box(Modifier.matchParentSize().clickable { runConfigAction(e.action, nav, context) })
+        }
+    }
+}
+
+// Jis item ka apna clickable pehle se ho (rows, music buttons): is ko chain ke AAKHIR mein lagao —
+// admin mein "Tap par kaam" laga ho to default kaam ki jagah wohi chalega.
+@Composable
+fun Modifier.cfgOverride(key: String): Modifier {
+    val e = AppConfigStore.element(key)
+    val nav = LocalCfgNav.current
+    val context = LocalContext.current
+    return if (e.action.isNotBlank() && nav != null) this.clickable { runConfigAction(e.action, nav, context) } else this
 }
 
 // ---------------------------------------------------------------------------
@@ -576,6 +615,22 @@ fun cfgLabel(key: String, default: String): String = AppConfigStore.element(key)
 fun cfgFont(key: String, default: Int): Int = AppConfigStore.element(key).fontSize.let { if (it > 0) it else default }
 fun cfgVisible(key: String): Boolean = AppConfigStore.element(key).visible
 fun cfgImage(key: String): String = AppConfigStore.element(key).image
+
+// Rang: admin panel (Screens > ... > "Colors") Settings key "ui_<key>" mein #RRGGBB (ya #RRGGBBAA) rakhta hai.
+// Khali / galat = app ka apna default rang.
+fun cfgColor(key: String, default: Color): Color {
+    val hex = AppConfigStore.setting("ui_$key", "").trim().removePrefix("#")
+    if (hex.length != 6 && hex.length != 8) return default
+    val v = hex.toLongOrNull(16) ?: return default
+    return if (hex.length == 6) Color(0xFF000000L or v) else Color(((v and 0xFFL) shl 24) or (v shr 8))
+}
+
+// Card / row ke peeche admin ki image (khali = kuch nahi). Row ke Box ke andar sab se pehle rakho.
+@Composable
+fun androidx.compose.foundation.layout.BoxScope.CfgBgArt(key: String) {
+    val img = cfgImage(key)
+    if (img.isNotBlank()) RemoteArt(img, Modifier.matchParentSize(), ContentScale.FillBounds)
+}
 
 // Room mein aate hi dikhne wala "Loading..." popup. Admin: Screens > "Room: Loading popup"
 //  - Wallpaper / rang khali ho to default halka kala parda; set ho to wahi lagta hai

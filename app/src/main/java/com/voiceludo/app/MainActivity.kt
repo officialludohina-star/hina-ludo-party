@@ -221,6 +221,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    androidx.compose.runtime.CompositionLocalProvider(com.voiceludo.app.ui.common.LocalCfgNav provides navController) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         NavHost(
                             navController = navController,
@@ -286,6 +287,7 @@ class MainActivity : ComponentActivity() {
                         // Poori app ke upar (har route ke upar) — internet/server connection
                         // chali jaye to sabse pehle yeh nazar aata hai.
                         ConnectionStatusOverlay(modifier = Modifier.align(Alignment.TopCenter))
+                    }
                     }
                 }
             }
