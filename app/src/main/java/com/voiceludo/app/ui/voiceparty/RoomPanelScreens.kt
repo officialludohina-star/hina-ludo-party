@@ -72,21 +72,27 @@ import java.util.Locale
 // ============================================================================
 
 // ---- Panel colors ----
-private val PnBg = Color(0xFF0D1B2A)
-private val PnBar = Color(0xFF0F2438)
-private val PnCard = Color(0xFF12263B)
-private val PnBlue = Color(0xFF2F86D6)
-private val PnHint = Color(0xFF8FA3B8)
-private val PnGold = Color(0xFFFFC21A)
-private val PnGreen = Color(0xFF2E9B52)
+private val PnBg: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_bg", Color(0xFF0D1B2A))
+private val PnBar: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_bar", Color(0xFF0F2438))
+private val PnCard: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_card", Color(0xFF12263B))
+private val PnBlue: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_blue", Color(0xFF2F86D6))
+private val PnHint: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_hint", Color(0xFF8FA3B8))
+private val PnGold: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_gold", Color(0xFFFFC21A))
+private val PnGreen: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_green", Color(0xFF2E9B52))
 
 // ---- Settings colors ----
-private val StTop = Color(0xFF0F5446)
-private val StBottom = Color(0xFF1F8A6A)
-private val StCard = Color(0xFFE3FBF3)
-private val StText = Color(0xFF2F7A62)
-private val StHint = Color(0xFF8CC4B0)
-private val StAccent = Color(0xFF4CC9A0)
+private val StTop: Color get() = com.voiceludo.app.ui.common.cfgColor("st_top", Color(0xFF0F5446))
+private val StBottom: Color get() = com.voiceludo.app.ui.common.cfgColor("st_bottom", Color(0xFF1F8A6A))
+private val StCard: Color get() = com.voiceludo.app.ui.common.cfgColor("st_card", Color(0xFFE3FBF3))
+private val StText: Color get() = com.voiceludo.app.ui.common.cfgColor("st_text", Color(0xFF2F7A62))
+private val StHint: Color get() = com.voiceludo.app.ui.common.cfgColor("st_hint", Color(0xFF8CC4B0))
+private val StAccent: Color get() = com.voiceludo.app.ui.common.cfgColor("st_accent", Color(0xFF4CC9A0))
+private val StHeadText: Color get() = com.voiceludo.app.ui.common.cfgColor("st_headText", Color(0xFF7CF0CD))
+private val StHeadBar: Color get() = com.voiceludo.app.ui.common.cfgColor("st_headBar", Color(0x33000000))
+private val StCardBorder: Color get() = com.voiceludo.app.ui.common.cfgColor("st_cardBorder", Color(0xFFBFE9DA))
+private val StDivider: Color get() = com.voiceludo.app.ui.common.cfgColor("st_divider", Color(0x884CC9A0))
+private val StDanger: Color get() = com.voiceludo.app.ui.common.cfgColor("st_danger", Color(0xFFE05A5A))
+private val StSmallBtnText: Color get() = com.voiceludo.app.ui.common.cfgColor("st_btnText", Color.White)
 
 private fun rsToast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
@@ -586,7 +592,7 @@ private fun RsMomentsTab(info: ServerMessage.PartyInfo) {
 private fun StCard(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StCard)
-            .border(2.dp, Color(0xFFBFE9DA), RoundedCornerShape(16.dp))
+            .border(2.dp, StCardBorder, RoundedCornerShape(16.dp))
     ) { content() }
 }
 
@@ -636,10 +642,10 @@ private fun StCaption(key: String, default: String) {
 @Composable
 private fun StSmallButton(label: String, danger: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(16.dp)).background(if (danger) Color(0xFFE05A5A) else StAccent)
+        Modifier.clip(RoundedCornerShape(16.dp)).background(if (danger) StDanger else StAccent)
             .clickable { SoundManager.playClick(); onClick() }.padding(horizontal = 14.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
-    ) { Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black) }
+    ) { Text(label, color = StSmallBtnText, fontSize = 15.sp, fontWeight = FontWeight.Black) }
 }
 
 @Composable
@@ -658,28 +664,30 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
     ) {
         // Admin panel ka wallpaper (Screens > Room: Settings) — neeche ka default gradient uske peeche rehta hai
         com.voiceludo.app.ui.common.ConfigScreenBackground("roomSettings")
+        // Admin: Screens > "Room: Permission pages" ka wallpaper Admin / Remove / Blocked / Records pages par (khali = Settings wala)
+        if (page != "main") com.voiceludo.app.ui.common.ConfigScreenBackground("roomPerm")
         Column(Modifier.fillMaxSize()) {
             // ---- Header ----
-            Box(Modifier.fillMaxWidth().height(64.dp).background(Color(0x33000000))) {
+            Box(Modifier.fillMaxWidth().height(64.dp).background(StHeadBar)) {
                 if (page != "main") {
                     Box(
                         Modifier.align(Alignment.CenterStart).size(64.dp).clickable { SoundManager.playClick(); page = "main" },
                         contentAlignment = Alignment.Center
                     ) {
                         com.voiceludo.app.ui.common.CfgIcon("rmSetBack", 64.dp, 64.dp) {
-                            Text("\u2039", color = Color(0xFF7CF0CD), fontSize = 38.sp, fontWeight = FontWeight.Black)
+                            Text("\u2039", color = StHeadText, fontSize = 38.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }
                 Text(
                     when (page) {
-                        "admins" -> "Admin Permission"
-                        "remove" -> "Remove Members"
-                        "blocked" -> "Room Entry Blocked List"
-                        "ops" -> "Operation Records"
+                        "admins" -> com.voiceludo.app.ui.common.cfgLabel("rmSetTitleAdmin", "Admin Permission")
+                        "remove" -> com.voiceludo.app.ui.common.cfgLabel("rmSetTitleRemove", "Remove Members")
+                        "blocked" -> com.voiceludo.app.ui.common.cfgLabel("rmSetTitleBlocked", "Room Entry Blocked List")
+                        "ops" -> com.voiceludo.app.ui.common.cfgLabel("rmSetTitleOps", "Operation Records")
                         else -> com.voiceludo.app.ui.common.cfgLabel("rmSetTitle", "Settings")
                     },
-                    color = Color(0xFF7CF0CD),
+                    color = StHeadText,
                     fontSize = (if (page == "main") com.voiceludo.app.ui.common.cfgFont("rmSetTitle", 26) else 26).sp,
                     fontWeight = FontWeight.Black,
                     modifier = Modifier.align(Alignment.Center)
@@ -689,7 +697,7 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                     contentAlignment = Alignment.Center
                 ) {
                     com.voiceludo.app.ui.common.CfgIcon("rmSetClose", 64.dp, 64.dp) {
-                        Text("\u2716", color = Color(0xFF7CF0CD), fontSize = 28.sp, fontWeight = FontWeight.Black)
+                        Text("\u2716", color = StHeadText, fontSize = 28.sp, fontWeight = FontWeight.Black)
                     }
                 }
             }
@@ -738,7 +746,7 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                                         )
                                         Text("\u25B6", color = StAccent, fontSize = 16.sp)
                                     }
-                                    RsDivider(Modifier.padding(vertical = 8.dp), color = Color(0x884CC9A0))
+                                    RsDivider(Modifier.padding(vertical = 8.dp), color = StDivider)
                                     StCaption("rmSetRowAnn", "Room Announcement")
                                     Row(
                                         Modifier.fillMaxWidth().clickable { needAdmin { dlg = "ann" } },
@@ -758,14 +766,14 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                         // ---- Mic Permission (+ Mic Settings: sirf un rooms mein jin ke liye 10 mic available hain) ----
                         StCard {
                             StRow("Mic Permission", value = rsPermLabel(info.micPerm), key = "rmSetRowMicPerm") { needAdmin { dlg = "mic" } }
-                            RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
                             StRow("Mic Settings", value = if (info.seatsShown >= 10) "10 Mic" else "5 Mic", key = "rmSetRowMicSet") { needOwner { dlg = "seats" } }
                         }
 
                         // ---- Admin / Fee ----
                         StCard {
                             StRow("Admin Permission", key = "rmSetRowAdmin") { needOwner { page = "admins" } }
-                            RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
                             if (com.voiceludo.app.ui.common.cfgVisible("rmSetRowFee")) Row(
                                 Modifier.fillMaxWidth().clickable { SoundManager.playClick(); needOwner { dlg = "fee" } }
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -791,9 +799,9 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                         // ---- Members tools ----
                         StCard {
                             StRow("Remove Members", key = "rmSetRowRemove") { needAdmin { page = "remove" } }
-                            RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
                             StRow("Room Entry Blocked List", key = "rmSetRowBlocked") { needAdmin { page = "blocked" } }
-                            RsDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x884CC9A0))
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
                             StRow("Operation Records", key = "rmSetRowOps") { needAdmin { page = "ops" } }
                         }
                         Spacer(Modifier.height(10.dp))
@@ -835,6 +843,7 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
             }
         }
         com.voiceludo.app.ui.common.ConfigScreenElements("roomSettings", navController)
+        if (page != "main") com.voiceludo.app.ui.common.ConfigScreenElements("roomPerm", navController)
     }
 }
 
@@ -850,7 +859,7 @@ private fun StListRow(avatar: String, title: String, sub: String?, content: @Com
             }
             content()
         }
-        RsDivider(Modifier.padding(horizontal = 14.dp), color = Color(0x884CC9A0))
+        RsDivider(Modifier.padding(horizontal = 14.dp), color = StDivider)
     }
 }
 
@@ -981,7 +990,7 @@ private fun StOpsPage(info: ServerMessage.PartyInfo) {
                         Text(o.text, color = StText, fontSize = 16.sp, fontWeight = FontWeight.Black)
                         Text(rsDate(o.at), color = StHint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
-                    RsDivider(Modifier.padding(horizontal = 14.dp), color = Color(0x884CC9A0))
+                    RsDivider(Modifier.padding(horizontal = 14.dp), color = StDivider)
                 }
             }
         }

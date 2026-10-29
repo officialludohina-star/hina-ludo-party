@@ -47,14 +47,14 @@ import com.voiceludo.app.audio.SoundManager
 // Room ke saare dialogs ek jaisa (game theme): upar hara header (title + X), neeche halka mint dabba.
 // Pehle white Android AlertDialog aata tha — ab Name / Announcement / Fee / Mic permission / Kick sab yahi dikhate hain.
 // ============================================================================
-private val RdHeadTop = Color(0xFF45D3A8)
-private val RdHeadBottom = Color(0xFF2EBE96)
-private val RdBody = Color(0xFFE0FBF3)
-private val RdField = Color(0xFFC5E3DB)
-private val RdFieldText = Color(0xFF4A5B57)
-private val RdFieldHint = Color(0xFF8FB0A6)
-private val RdClose = Color(0xFF0F6B55)
-private val RdAccent = Color(0xFF1FA37A)
+private val RdHeadTop: Color get() = com.voiceludo.app.ui.common.cfgColor("dg_headTop", Color(0xFF45D3A8))
+private val RdHeadBottom: Color get() = com.voiceludo.app.ui.common.cfgColor("dg_headBottom", Color(0xFF2EBE96))
+private val RdBody: Color get() = com.voiceludo.app.ui.common.cfgColor("dg_body", Color(0xFFE0FBF3))
+private val RdField: Color get() = com.voiceludo.app.ui.common.cfgColor("dg_field", Color(0xFFC5E3DB))
+private val RdFieldText: Color get() = com.voiceludo.app.ui.common.cfgColor("dg_text", Color(0xFF4A5B57))
+private val RdFieldHint: Color get() = com.voiceludo.app.ui.common.cfgColor("dg_hint", Color(0xFF8FB0A6))
+private val RdClose: Color get() = com.voiceludo.app.ui.common.cfgColor("dg_close", Color(0xFF0F6B55))
+private val RdAccent: Color get() = com.voiceludo.app.ui.common.cfgColor("dg_accent", Color(0xFF1FA37A))
 
 @Composable
 internal fun RoomThemedDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -99,8 +99,8 @@ internal fun RoomDialogButton(
     Box(
         modifier.height(46.dp).clip(shape)
             .background(
-                if (green) Brush.verticalGradient(listOf(Color(0xFF55DDB2), RdAccent))
-                else Brush.verticalGradient(listOf(Color(0xFFE2E2E2), Color(0xFFA9A9A9)))
+                if (green) Brush.verticalGradient(listOf(com.voiceludo.app.ui.common.cfgColor("dg_okTop", Color(0xFF55DDB2)), RdAccent))
+                else Brush.verticalGradient(listOf(com.voiceludo.app.ui.common.cfgColor("dg_cancelTop", Color(0xFFE2E2E2)), com.voiceludo.app.ui.common.cfgColor("dg_cancelBottom", Color(0xFFA9A9A9))))
             )
             .clickable(enabled = enabled) { SoundManager.playClick(); onClick() }
             .padding(horizontal = 26.dp),

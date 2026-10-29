@@ -50,6 +50,9 @@ import androidx.navigation.NavController
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerMessage
+import com.voiceludo.app.ui.common.CfgBgArt
+import com.voiceludo.app.ui.common.cfgColor
+import com.voiceludo.app.ui.common.cfgLabel
 
 // ============================================================================
 // Social screen (bottom nav ka "Social" button) — friends / messages.
@@ -62,11 +65,33 @@ import com.voiceludo.app.net.ServerMessage
 // Upar wala search box aur "+" button Search screen (numeric ID se user/room dhoondna) kholte hain.
 // ============================================================================
 
-private val SoBgTop = Color(0xFF14574C)
-private val SoBody = Color(0xFF1F8A6A)
-private val SoTabOn = Color(0xFF22B488)
-private val SoTabOff = Color(0xFF1A6E58)
-private val SoEmptyText = Color(0xFF166B53)
+// Saare rang admin panel se badalte hain: Screens > Social > Colors (key: ui_so_*)
+private val SoBgTop: Color get() = cfgColor("so_bgTop", Color(0xFF14574C))
+private val SoBody: Color get() = cfgColor("so_bgBottom", Color(0xFF1F8A6A))
+private val SoTabOn: Color get() = cfgColor("so_tabOn", Color(0xFF22B488))
+private val SoTabOff: Color get() = cfgColor("so_tabOff", Color(0xFF1A6E58))
+private val SoTabTextOn: Color get() = cfgColor("so_tabTextOn", Color.White)
+private val SoTabTextOff: Color get() = cfgColor("so_tabTextOff", Color(0xFF5BD9B3))
+private val SoEmptyText: Color get() = cfgColor("so_emptyText", Color(0xFF166B53))
+private val SoSearchBg: Color get() = cfgColor("so_searchBg", Color(0xFF1B6E58))
+private val SoSearchBorder: Color get() = cfgColor("so_searchBorder", Color(0xFF2FA383))
+private val SoSearchText: Color get() = cfgColor("so_searchText", Color(0xFF3CC9A2))
+private val SoPlusBg: Color get() = cfgColor("so_plusBg", Color(0xFF1B6E58))
+private val SoPlusBorder: Color get() = cfgColor("so_plusBorder", Color(0xFF2FA383))
+private val SoPlusIcon: Color get() = cfgColor("so_plusIcon", Color(0xFF7CF0CD))
+private val SoContentBg: Color get() = cfgColor("so_contentBg", Color(0xFF218B6C))
+private val SoRowTop: Color get() = cfgColor("so_rowTop", Color(0xFF2FB88C))
+private val SoRowBottom: Color get() = cfgColor("so_rowBottom", Color(0xFF1F9473))
+private val SoRowBorder: Color get() = cfgColor("so_rowBorder", Color(0xFF52D6AC))
+private val SoRowName: Color get() = cfgColor("so_rowName", Color.White)
+private val SoRowSub: Color get() = cfgColor("so_rowSub", Color(0xFFD3F7E9))
+private val SoDot: Color get() = cfgColor("so_dot", Color(0xFF3DFF8F))
+private val SoBadgeBg: Color get() = cfgColor("so_badge", Color(0xFFE53935))
+private val SoAcceptBg: Color get() = cfgColor("so_acceptBg", Color(0xFFFFC21A))
+private val SoAcceptFg: Color get() = cfgColor("so_acceptFg", Color(0xFF7A4A00))
+private val SoRejectBg: Color get() = cfgColor("so_rejectBg", Color(0xFF1A6E58))
+private val SoRejectFg: Color get() = cfgColor("so_rejectFg", Color(0xFFBFF3E1))
+private val SoReqTitle: Color get() = cfgColor("so_reqTitle", Color.White)
 
 @Composable
 private fun SoPeopleIcon(size: Dp, color: Color) {
@@ -138,21 +163,21 @@ fun SocialScreen(navController: NavController) {
             ) {
                 Row(
                     Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF1B6E58)).border(1.dp, Color(0xFF2FA383), RoundedCornerShape(12.dp))
+                        .background(SoSearchBg).border(1.dp, SoSearchBorder, RoundedCornerShape(12.dp))
                         .clickable { openSearch() }.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    com.voiceludo.app.ui.common.CfgIcon("socSearchIcon", 24.dp, 24.dp) { SoSearchIcon(24.dp, Color(0xFF3CC9A2)) }
+                    com.voiceludo.app.ui.common.CfgIcon("socSearchIcon", 24.dp, 24.dp) { SoSearchIcon(24.dp, SoSearchText) }
                     Spacer(Modifier.width(8.dp))
-                    Text(com.voiceludo.app.ui.common.cfgLabel("socSearchText", "Search friends or group chats"), color = Color(0xFF3CC9A2), fontSize = com.voiceludo.app.ui.common.cfgFont("socSearchText", 17).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(com.voiceludo.app.ui.common.cfgLabel("socSearchText", "Search friends or group chats"), color = SoSearchText, fontSize = com.voiceludo.app.ui.common.cfgFont("socSearchText", 17).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(
                     Modifier.size(width = 62.dp, height = 48.dp).clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF1B6E58)).border(1.dp, Color(0xFF2FA383), RoundedCornerShape(12.dp))
+                        .background(SoPlusBg).border(1.dp, SoPlusBorder, RoundedCornerShape(12.dp))
                         .clickable { openSearch() },
                     contentAlignment = Alignment.Center
-                ) { com.voiceludo.app.ui.common.CfgIcon("socPlus", 30.dp, 30.dp) { SoPlusIcon(30.dp, Color(0xFF7CF0CD)) } }
+                ) { com.voiceludo.app.ui.common.CfgIcon("socPlus", 30.dp, 30.dp) { SoPlusIcon(30.dp, SoPlusIcon) } }
             }
 
             // ---- Tabs ----
@@ -169,7 +194,7 @@ fun SocialScreen(navController: NavController) {
                         val tabKey = when (t) { "Facebook Friends" -> "socTabFacebook"; "Game Friends" -> "socTabGame"; "Messages" -> "socTabMessages"; else -> "socTabRecent" }
                         Text(
                             com.voiceludo.app.ui.common.cfgLabel(tabKey, t).replace(" ", "\n"),
-                            color = if (sel) Color.White else Color(0xFF5BD9B3),
+                            color = if (sel) SoTabTextOn else SoTabTextOff,
                             fontSize = com.voiceludo.app.ui.common.cfgFont(tabKey, 15).sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
                             lineHeight = 17.sp
                         )
@@ -185,7 +210,7 @@ fun SocialScreen(navController: NavController) {
             Box(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp)
                     .clip(RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp))
-                    .background(Color(0xFF218B6C))
+                    .background(SoContentBg)
             ) {
                 when {
                     showRequests -> SoRequests(onBack = { showRequests = false })
@@ -194,7 +219,7 @@ fun SocialScreen(navController: NavController) {
                         onOpenRequests = { showRequests = true },
                         onOpenChat = openChat
                     )
-                    tab == "Recent" -> SoEmpty(com.voiceludo.app.ui.common.cfgLabel("socEmptyRecent", "No records"))
+                    tab == "Recent" -> SoEmpty(cfgLabel("socEmptyRecent", "No records"))
                     tab == "Game Friends" -> SoFriends(onOpenChat = openChat)
                     else -> SoEmpty(com.voiceludo.app.ui.common.cfgLabel("socEmptyFriends", "No friends"))
                 }
@@ -231,7 +256,7 @@ private fun SoEmpty(text: String) {
         Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        SoPeopleIcon(120.dp, SoEmptyText)
+        com.voiceludo.app.ui.common.CfgIcon("socEmptyIcon", 120.dp, 120.dp) { SoPeopleIcon(120.dp, SoEmptyText) }
         Spacer(Modifier.height(10.dp))
         Text(text, color = SoEmptyText, fontSize = 30.sp, fontWeight = FontWeight.Black)
     }
@@ -241,7 +266,7 @@ private fun SoEmpty(text: String) {
 private fun SoFriends(onOpenChat: (Long) -> Unit) {
     val list = FriendsStore.friends
     if (list.isEmpty()) {
-        SoEmpty(if (FriendsStore.loaded) "No friends" else "Loading...")
+        SoEmpty(if (FriendsStore.loaded) cfgLabel("socEmptyGame", "No friends") else cfgLabel("socLoading", "Loading..."))
     } else {
         LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp),
@@ -266,10 +291,10 @@ private fun SoRequests(onBack: () -> Unit) {
         ) {
             Text("\u2039", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
             Spacer(Modifier.width(10.dp))
-            Text("Friend Requests", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            Text(cfgLabel("socTitleRequests", "Friend Requests"), color = SoReqTitle, fontSize = 20.sp, fontWeight = FontWeight.Black)
         }
         if (reqs.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) { SoEmpty("No requests") }
+            Box(Modifier.weight(1f).fillMaxWidth()) { SoEmpty(cfgLabel("socEmptyRequests", "No requests")) }
         } else {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp),
@@ -278,9 +303,9 @@ private fun SoRequests(onBack: () -> Unit) {
                 items(reqs, key = { it.gameId }) { r ->
                     SoPersonRow(r, "ID:${r.gameId}", showDot = false, onClick = null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SoSmallBtn("Reject", Color(0xFF1A6E58), Color(0xFFBFF3E1)) { FriendsStore.reject(r.gameId) }
+                            SoSmallBtn(cfgLabel("socBtnReject", "Reject"), SoRejectBg, SoRejectFg) { FriendsStore.reject(r.gameId) }
                             Spacer(Modifier.width(6.dp))
-                            SoSmallBtn("Accept", Color(0xFFFFC21A), Color(0xFF7A4A00)) { FriendsStore.accept(r.gameId) }
+                            SoSmallBtn(cfgLabel("socBtnAccept", "Accept"), SoAcceptBg, SoAcceptFg) { FriendsStore.accept(r.gameId) }
                         }
                     }
                 }
@@ -302,7 +327,7 @@ private fun SoSmallBtn(label: String, bg: Color, fg: Color, onClick: () -> Unit)
 @Composable
 private fun SoBadge(count: Int) {
     if (count > 0) {
-        Box(Modifier.size(26.dp).clip(CircleShape).background(Color(0xFFE53935)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(26.dp).clip(CircleShape).background(SoBadgeBg), contentAlignment = Alignment.Center) {
             Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
         }
     }
@@ -313,11 +338,11 @@ private fun SoMessages(onToast: (String) -> Unit, onOpenRequests: () -> Unit, on
     val reqCount = FriendsStore.requests.size
     val chats = FriendsStore.chatPeers()
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { SoMessageRow("\uD83D\uDD14", Color(0xFFFFC21A), com.voiceludo.app.ui.common.cfgLabel("socMsgSystem", "System"), PARTY_WELCOME_TEXT) { onToast("No new system messages.") } }
-        item { SoMessageRow("\uD83C\uDF81", Color(0xFFF2874B), com.voiceludo.app.ui.common.cfgLabel("socMsgActivity", "Activity"), "No new activity.") { onToast("No new activity.") } }
+        item { SoMessageRow("socMsgIconSystem", "\uD83D\uDD14", cfgColor("so_msgIcon1", Color(0xFFFFC21A)), cfgLabel("socMsgSystem", "System"), PARTY_WELCOME_TEXT) { onToast("No new system messages.") } }
+        item { SoMessageRow("socMsgIconActivity", "\uD83C\uDF81", cfgColor("so_msgIcon2", Color(0xFFF2874B)), cfgLabel("socMsgActivity", "Activity"), "No new activity.") { onToast("No new activity.") } }
         item {
             SoMessageRow(
-                "\uD83D\uDC65", Color(0xFF2D9CFF), com.voiceludo.app.ui.common.cfgLabel("socMsgRequests", "Friend Requests"),
+                "socMsgIconRequests", "\uD83D\uDC65", cfgColor("so_msgIcon3", Color(0xFF2D9CFF)), cfgLabel("socMsgRequests", "Friend Requests"),
                 if (reqCount > 0) "$reqCount new request" + (if (reqCount > 1) "s" else "") else "",
                 badge = reqCount
             ) { if (reqCount > 0) onOpenRequests() else onToast("No new friend requests.") }
@@ -331,59 +356,65 @@ private fun SoMessages(onToast: (String) -> Unit, onOpenRequests: () -> Unit, on
 }
 
 // Ek dost / request ki row: DP + naam + niche chhota text (ID ya aakhri message) + right side par kuch bhi (badge/buttons).
+// Admin: rang (Social > Colors) aur row ki peeche wali image (socRowBg).
 @Composable
 private fun SoPersonRow(
     item: ServerMessage.FriendItem, subtitle: String, showDot: Boolean, onClick: (() -> Unit)?,
     trailing: @Composable () -> Unit
 ) {
-    Row(
+    Box(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF2FB88C), Color(0xFF1F9473))))
-            .border(1.dp, Color(0xFF52D6AC), RoundedCornerShape(8.dp))
+            .background(Brush.verticalGradient(listOf(SoRowTop, SoRowBottom)))
+            .border(1.dp, SoRowBorder, RoundedCornerShape(8.dp))
             .then(if (onClick != null) Modifier.clickable { SoundManager.playClick(); onClick() } else Modifier)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box {
-            AvatarImage(item.avatar, 54.dp)
-            if (showDot && item.online) {
-                Box(
-                    Modifier.align(Alignment.BottomEnd).size(15.dp).clip(CircleShape)
-                        .background(Color(0xFF3DFF8F)).border(2.dp, Color.White, CircleShape)
-                )
+        CfgBgArt("socRowBg")
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                AvatarImage(item.avatar, 54.dp)
+                if (showDot && item.online) {
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(15.dp).clip(CircleShape)
+                            .background(SoDot).border(2.dp, Color.White, CircleShape)
+                    )
+                }
             }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(item.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle.isNotBlank()) {
-                Text(subtitle, color = Color(0xFFD3F7E9), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.name, color = SoRowName, fontSize = 19.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, color = SoRowSub, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
+            Spacer(Modifier.width(8.dp))
+            trailing()
         }
-        Spacer(Modifier.width(8.dp))
-        trailing()
     }
 }
 
 @Composable
-private fun SoMessageRow(emoji: String, iconBg: Color, title: String, subtitle: String, badge: Int = 0, onClick: () -> Unit) {
-    Row(
+private fun SoMessageRow(iconKey: String, emoji: String, iconBg: Color, title: String, subtitle: String, badge: Int = 0, onClick: () -> Unit) {
+    Box(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF2FB88C), Color(0xFF1F9473))))
-            .border(1.dp, Color(0xFF52D6AC), RoundedCornerShape(8.dp))
-            .clickable { SoundManager.playClick(); onClick() }.padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(Brush.verticalGradient(listOf(SoRowTop, SoRowBottom)))
+            .border(1.dp, SoRowBorder, RoundedCornerShape(8.dp))
+            .clickable { SoundManager.playClick(); onClick() }
     ) {
-        Box(Modifier.size(54.dp).clip(CircleShape).background(iconBg), contentAlignment = Alignment.Center) {
-            Text(emoji, fontSize = 28.sp)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-            if (subtitle.isNotBlank()) {
-                Text(subtitle, color = Color(0xFFD3F7E9), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        CfgBgArt("socRowBg")
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.voiceludo.app.ui.common.CfgIcon(iconKey, 54.dp, 54.dp) {
+                Box(Modifier.size(54.dp).clip(CircleShape).background(iconBg), contentAlignment = Alignment.Center) {
+                    Text(emoji, fontSize = 28.sp)
+                }
             }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = SoRowName, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, color = SoRowSub, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            SoBadge(badge)
         }
-        SoBadge(badge)
     }
 }

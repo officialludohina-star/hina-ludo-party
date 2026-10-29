@@ -58,16 +58,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val MusicBgTop = Color(0xFF1F8F6E)
-private val MusicBgBottom = Color(0xFF136B57)
-private val MusicCard = Color(0xFFE9F5EE)
-private val MusicText = Color(0xFF3F8470)
-private val MusicSub = Color(0xFF6FA593)
-private val MusicAccent = Color(0xFF8CF0B8)
-private val MusicYellow = Color(0xFFFFD84A)
-private val MusicYellowDark = Color(0xFFF0A800)
-private val PlayerBg = Color(0xF2102A33)
-private val PlayerCyan = Color(0xFF2FB8E6)
+private val MusicBgTop: Color get() = com.voiceludo.app.ui.common.cfgColor("mu_bgTop", Color(0xFF1F8F6E))
+private val MusicBgBottom: Color get() = com.voiceludo.app.ui.common.cfgColor("mu_bgBottom", Color(0xFF136B57))
+private val MusicCard: Color get() = com.voiceludo.app.ui.common.cfgColor("mu_card", Color(0xFFE9F5EE))
+private val MusicText: Color get() = com.voiceludo.app.ui.common.cfgColor("mu_text", Color(0xFF3F8470))
+private val MusicSub: Color get() = com.voiceludo.app.ui.common.cfgColor("mu_sub", Color(0xFF6FA593))
+private val MusicAccent: Color get() = com.voiceludo.app.ui.common.cfgColor("mu_accent", Color(0xFF8CF0B8))
+private val MusicYellow: Color get() = com.voiceludo.app.ui.common.cfgColor("mu_yellow", Color(0xFFFFD84A))
+private val MusicYellowDark: Color get() = com.voiceludo.app.ui.common.cfgColor("mu_btnBottom", Color(0xFFF0A800))
+private val PlayerBg: Color get() = com.voiceludo.app.ui.common.cfgColor("mu_playerBg", Color(0xF2102A33))
+private val PlayerCyan: Color get() = com.voiceludo.app.ui.common.cfgColor("mu_playerAccent", Color(0xFF2FB8E6))
 
 private fun fmtTime(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
@@ -113,6 +113,8 @@ fun RoomMusicOverlay(navController: androidx.navigation.NavController, modifier:
     ) {
         // Admin panel: Screens > "Room: Music" — wallpaper / rang (default gradient uske peeche rehta hai)
         com.voiceludo.app.ui.common.ConfigScreenBackground("roomMusic")
+        // Admin: Screens > "Room: Music upload / folders" — Local Upload / folder / song-select pages ka alag wallpaper
+        if (page != 0) com.voiceludo.app.ui.common.ConfigScreenBackground("roomMusicUpload")
         Column(modifier.fillMaxSize()) {
             // ---- top bar ----
             Row(
@@ -179,6 +181,7 @@ fun RoomMusicOverlay(navController: androidx.navigation.NavController, modifier:
         }
         // Admin ke extra icon / image / text / button (Screens > Room: Music)
         com.voiceludo.app.ui.common.ConfigScreenElements("roomMusic", navController)
+        if (page != 0) com.voiceludo.app.ui.common.ConfigScreenElements("roomMusicUpload", navController)
     }
 }
 
@@ -367,7 +370,7 @@ private fun MusicPlayerPanel() {
     var dragValue by remember { mutableStateOf(0f) }
     val frac = if (dur > 0) (RoomMusicPlayer.positionMs.toFloat() / dur).coerceIn(0f, 1f) else 0f
     val sliderColors = SliderDefaults.colors(
-        thumbColor = Color.White, activeTrackColor = PlayerCyan, inactiveTrackColor = Color(0x553A6670)
+        thumbColor = Color.White, activeTrackColor = PlayerCyan, inactiveTrackColor = com.voiceludo.app.ui.common.cfgColor("mu_track", Color(0x553A6670))
     )
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
@@ -382,7 +385,11 @@ private fun MusicPlayerPanel() {
             Box(
                 Modifier.size(34.dp).clip(CircleShape).clickable { RoomMusicPlayer.stop() },
                 contentAlignment = Alignment.Center
-            ) { Text("\u25A0", color = PlayerCyan, fontSize = 20.sp, fontWeight = FontWeight.Black) }
+            ) {
+                val stopArt = com.voiceludo.app.ui.common.cfgImage("rmMusicStop")
+                if (stopArt.isNotBlank()) com.voiceludo.app.ui.common.RemoteArt(stopArt, Modifier.size(24.dp), androidx.compose.ui.layout.ContentScale.Fit)
+                else Text("\u25A0", color = PlayerCyan, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            }
         }
         Slider(
             value = if (dragging) dragValue else frac,
@@ -391,14 +398,19 @@ private fun MusicPlayerPanel() {
             colors = sliderColors, modifier = Modifier.fillMaxWidth().height(24.dp)
         )
         Row(Modifier.fillMaxWidth()) {
-            Text(fmtTime(if (dragging) (dragValue * dur).toLong() else RoomMusicPlayer.positionMs), color = Color(0xFF6FA7B5), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(fmtTime(dur), color = Color(0xFF6FA7B5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(fmtTime(if (dragging) (dragValue * dur).toLong() else RoomMusicPlayer.positionMs), color = com.voiceludo.app.ui.common.cfgColor("mu_playerTime", Color(0xFF6FA7B5)), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(fmtTime(dur), color = com.voiceludo.app.ui.common.cfgColor("mu_playerTime", Color(0xFF6FA7B5)), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Row(
             Modifier.fillMaxWidth().padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            val loopArt = com.voiceludo.app.ui.common.cfgImage(if (RoomMusicPlayer.loopMode == LoopMode.ONE) "rmMusicLoopOne" else "rmMusicLoopAll")
+            if (loopArt.isNotBlank()) {
+                Box(Modifier.size(40.dp).clickable { RoomMusicPlayer.toggleLoop() }, contentAlignment = Alignment.Center) {
+                    com.voiceludo.app.ui.common.RemoteArt(loopArt, Modifier.size(28.dp), androidx.compose.ui.layout.ContentScale.Fit)
+                }
+            } else Text(
                 if (RoomMusicPlayer.loopMode == LoopMode.ONE) "\uD83D\uDD02" else "\uD83D\uDD01", fontSize = 24.sp,
                 modifier = Modifier.clickable {
                     RoomMusicPlayer.toggleLoop()
@@ -412,7 +424,7 @@ private fun MusicPlayerPanel() {
             Box(Modifier.size(44.dp).clickable { RoomMusicPlayer.skip(-1) }, contentAlignment = Alignment.Center) { SkipIcon(false, 26.dp, PlayerCyan) }
             Box(
                 Modifier.size(56.dp).clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF1E9BE0), Color(0xFF2FD0D8))))
+                    .background(Brush.verticalGradient(listOf(com.voiceludo.app.ui.common.cfgColor("mu_playTop", Color(0xFF1E9BE0)), com.voiceludo.app.ui.common.cfgColor("mu_playBottom", Color(0xFF2FD0D8)))))
                     .clickable { RoomMusicPlayer.togglePause() },
                 contentAlignment = Alignment.Center
             ) { PlayPauseIcon(RoomMusicPlayer.playing, 26.dp, Color.White) }
@@ -436,15 +448,17 @@ private fun YellowButton(text: String, onClick: () -> Unit, enabled: Boolean = t
         Box(
             Modifier.fillMaxWidth().height(52.dp).alpha(if (enabled) 1f else 0.55f)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFFFFF04D), MusicYellowDark)))
+                .background(Brush.verticalGradient(listOf(com.voiceludo.app.ui.common.cfgColor("mu_btnTop", Color(0xFFFFF04D)), MusicYellowDark)))
                 .clickable(enabled = enabled) { onClick() },
             contentAlignment = Alignment.Center
-        ) { Text(text, color = Color(0xFF9A6A00), fontSize = 22.sp, fontWeight = FontWeight.Black) }
+        ) { Text(text, color = com.voiceludo.app.ui.common.cfgColor("mu_btnText", Color(0xFF9A6A00)), fontSize = 22.sp, fontWeight = FontWeight.Black) }
     }
 }
 
 @Composable
 private fun PlayPauseIcon(playing: Boolean, dp: Dp, color: Color) {
+    val art = com.voiceludo.app.ui.common.cfgImage(if (playing) "rmMusicPause" else "rmMusicPlay")
+    if (art.isNotBlank()) { com.voiceludo.app.ui.common.RemoteArt(art, Modifier.size(dp), androidx.compose.ui.layout.ContentScale.Fit); return }
     Canvas(Modifier.size(dp)) {
         val w = size.width
         if (playing) {
@@ -461,6 +475,8 @@ private fun PlayPauseIcon(playing: Boolean, dp: Dp, color: Color) {
 
 @Composable
 private fun SkipIcon(next: Boolean, dp: Dp, color: Color) {
+    val art = com.voiceludo.app.ui.common.cfgImage(if (next) "rmMusicNext" else "rmMusicPrev")
+    if (art.isNotBlank()) { com.voiceludo.app.ui.common.RemoteArt(art, Modifier.size(dp), androidx.compose.ui.layout.ContentScale.Fit); return }
     Canvas(Modifier.size(dp)) {
         val w = size.width
         fun fx(x: Float) = if (next) x * w else w - x * w

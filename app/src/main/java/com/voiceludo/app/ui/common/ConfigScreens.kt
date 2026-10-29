@@ -577,6 +577,22 @@ fun cfgFont(key: String, default: Int): Int = AppConfigStore.element(key).fontSi
 fun cfgVisible(key: String): Boolean = AppConfigStore.element(key).visible
 fun cfgImage(key: String): String = AppConfigStore.element(key).image
 
+// Rang: admin panel (Screens > ... > "Colors") Settings key "ui_<key>" mein #RRGGBB (ya #RRGGBBAA) rakhta hai.
+// Khali / galat = app ka apna default rang.
+fun cfgColor(key: String, default: Color): Color {
+    val hex = AppConfigStore.setting("ui_$key", "").trim().removePrefix("#")
+    if (hex.length != 6 && hex.length != 8) return default
+    val v = hex.toLongOrNull(16) ?: return default
+    return if (hex.length == 6) Color(0xFF000000L or v) else Color(((v and 0xFFL) shl 24) or (v shr 8))
+}
+
+// Card / row ke peeche admin ki image (khali = kuch nahi). Row ke Box ke andar sab se pehle rakho.
+@Composable
+fun androidx.compose.foundation.layout.BoxScope.CfgBgArt(key: String) {
+    val img = cfgImage(key)
+    if (img.isNotBlank()) RemoteArt(img, Modifier.matchParentSize(), ContentScale.FillBounds)
+}
+
 // Room mein aate hi dikhne wala "Loading..." popup. Admin: Screens > "Room: Loading popup"
 //  - Wallpaper / rang khali ho to default halka kala parda; set ho to wahi lagta hai
 //  - rmLoadBox = popup ka dabba (image), rmLoadSpinner = ghoomne wala icon, rmLoadText = likhai

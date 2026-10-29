@@ -114,6 +114,8 @@ import com.voiceludo.app.ui.common.cfgElement
 import com.voiceludo.app.ui.common.cfgTap
 import com.voiceludo.app.ui.common.GiftsDialog
 import com.voiceludo.app.net.ServerMessage
+import com.voiceludo.app.ui.common.CfgBgArt
+import com.voiceludo.app.ui.common.cfgColor
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 
@@ -130,12 +132,27 @@ import kotlin.random.Random
 // ============================================================================
 
 // ---- Colors (yahan se badlo) ----
-private val LobbyTop = Color(0xFF1F7A63)
-private val LobbyMid = Color(0xFF0F5446)
-private val LobbyBottom = Color(0xFF0A3F37)
-private val TabSelected = Color(0xFF1FC99A)
-private val TabText = Color(0xFF3CC9A2)
-private val CardMint = Color(0xFFD8FFF1)
+// Saare rang admin panel se badalte hain: Screens > Voice Party: Lobby > Colors (key: ui_lb_*)
+private val LobbyTop: Color get() = cfgColor("lb_top", Color(0xFF1F7A63))
+private val LobbyMid: Color get() = cfgColor("lb_mid", Color(0xFF0F5446))
+private val LobbyBottom: Color get() = cfgColor("lb_bottom", Color(0xFF0A3F37))
+private val TabSelected: Color get() = cfgColor("lb_tabSel", Color(0xFF1FC99A))
+private val TabText: Color get() = cfgColor("lb_tabText", Color(0xFF3CC9A2))
+private val CardMint: Color get() = cfgColor("lb_myCard", Color(0xFFD8FFF1))
+private val LbAccent: Color get() = cfgColor("lb_accent", Color(0xFF3DDDB0))
+private val LbRing: Color get() = cfgColor("lb_ring", Color(0xFF2FD3A0))
+private val LbMySub: Color get() = cfgColor("lb_mySub", Color(0xFF3F8F78))
+private val LbMyName: Color get() = cfgColor("lb_myName", Color(0xFF0E6B50))
+private val LbCreateText: Color get() = cfgColor("lb_createText", Color(0xFF7FB3A2))
+private val LbCreateCard: Color get() = cfgColor("lb_createCard", Color(0xFFD8FFF1))
+private val LbPlusBg: Color get() = cfgColor("lb_plusBg", Color(0xFF0E6B50))
+private val LbSubBar: Color get() = cfgColor("lb_subBar", Color(0x66083A30))
+private val LbSubSel: Color get() = cfgColor("lb_subSel", Color(0xFF1FC99A))
+private val LbSubText: Color get() = cfgColor("lb_subText", Color(0xFF3CC9A2))
+private val LbRowBg: Color get() = cfgColor("lb_rowBg", Color(0x55083A30))
+private val LbRowName: Color get() = cfgColor("lb_rowName", Color.White)
+private val LbRowSub: Color get() = cfgColor("lb_rowSub", Color(0xFF9FE9D2))
+private val LbEmptyText: Color get() = cfgColor("lb_emptyText", Color(0xFF2E8F78))
 private val YellowBtn = Color(0xFFFFC21A)
 private val RoomTop = Color(0xFF05061F)
 private val RoomMid = Color(0xFF241A66)
@@ -433,7 +450,7 @@ fun PartyLobbyScreen(navController: NavController) {
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
-                        Modifier.fillMaxSize().clip(CircleShape).border(2.dp, Color(0xFF3DDDB0), CircleShape)
+                        Modifier.fillMaxSize().clip(CircleShape).border(2.dp, LbAccent, CircleShape)
                             .clickable { navController.navigate("vp_profile_edit") { launchSingleTop = true } },
                         contentAlignment = Alignment.Center
                     ) {
@@ -462,53 +479,56 @@ fun PartyLobbyScreen(navController: NavController) {
                     Modifier.size(44.dp).clip(CircleShape)
                         .clickable { SoundManager.playClick(); navController.navigate("vp_search") { launchSingleTop = true } },
                     contentAlignment = Alignment.Center
-                ) { com.voiceludo.app.ui.common.CfgIcon("plbSearch", 44.dp, 44.dp) { SearchIcon(30.dp, Color(0xFF3DDDB0)) } }
+                ) { com.voiceludo.app.ui.common.CfgIcon("plbSearch", 44.dp, 44.dp) { SearchIcon(30.dp, LbAccent) } }
             }
 
             val mine = PartyStore.myRoom
             if (mine != null) {
                 // ---- Mera room (ban chuka hai): meri DP + naam + ID. Tap par wahi room khulta hai ----
-                Row(
+                Box(
                     Modifier.fillMaxWidth().padding(top = 10.dp, start = 26.dp, end = 26.dp)
                         .clip(RoundedCornerShape(14.dp)).background(CardMint)
-                        .clickable { SoundManager.playClick(); startCreate() }.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .clickable { SoundManager.playClick(); startCreate() }
                 ) {
+                CfgBgArt("plbMyRoomBg")
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(66.dp).clip(CircleShape).border(3.dp, Color(0xFF2FD3A0), CircleShape),
+                        Modifier.size(66.dp).clip(CircleShape).border(3.dp, LbRing, CircleShape),
                         contentAlignment = Alignment.Center
                     ) { AvatarImage(mine.avatar.ifBlank { BackendClient.myAvatar }, 60.dp) }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(com.voiceludo.app.ui.common.cfgLabel("plbMyRoomLabel", "My room"), color = Color(0xFF3F8F78), fontSize = com.voiceludo.app.ui.common.cfgFont("plbMyRoomLabel", 13).sp, fontWeight = FontWeight.Black)
+                        Text(com.voiceludo.app.ui.common.cfgLabel("plbMyRoomLabel", "My room"), color = LbMySub, fontSize = com.voiceludo.app.ui.common.cfgFont("plbMyRoomLabel", 13).sp, fontWeight = FontWeight.Black)
                         Text(
-                            mine.name, color = Color(0xFF0E6B50), fontSize = 20.sp, fontWeight = FontWeight.Black,
+                            mine.name, color = LbMyName, fontSize = 20.sp, fontWeight = FontWeight.Black,
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
-                        if (mine.ownerGameId != 0L) Text("ID:${mine.ownerGameId}", color = Color(0xFF3F8F78), fontSize = 13.sp)
+                        if (mine.ownerGameId != 0L) Text("ID:${mine.ownerGameId}", color = LbMySub, fontSize = 13.sp)
                     }
-                    com.voiceludo.app.ui.common.CfgIcon("plbMembersIcon", 18.dp, 18.dp) { PersonIcon(18.dp, Color(0xFF3F8F78)) }
+                    com.voiceludo.app.ui.common.CfgIcon("plbMembersIcon", 18.dp, 18.dp) { PersonIcon(18.dp, LbMySub) }
                     Spacer(Modifier.width(4.dp))
-                    Text("${mine.members}", color = Color(0xFF0E6B50), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("${mine.members}", color = LbMyName, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
                 }
             } else {
             // ---- "Create my room" card ----
             Box(Modifier.fillMaxWidth().padding(top = 10.dp, start = 26.dp, end = 26.dp)) {
                 Box(
                     Modifier.fillMaxWidth().padding(top = 26.dp).height(108.dp)
-                        .clip(RoundedCornerShape(10.dp)).background(CardMint)
+                        .clip(RoundedCornerShape(10.dp)).background(LbCreateCard)
                         .clickable { startCreate() },
                     contentAlignment = Alignment.Center
                 ) {
+                    CfgBgArt("plbCreateBg")
                     Text(
-                        if (PartyStore.myRoomId.isNotEmpty()) "My room" else com.voiceludo.app.ui.common.cfgLabel("plbCreateText", "Create my room"), color = Color(0xFF7FB3A2),
+                        if (PartyStore.myRoomId.isNotEmpty()) "My room" else com.voiceludo.app.ui.common.cfgLabel("plbCreateText", "Create my room"), color = LbCreateText,
                         fontSize = com.voiceludo.app.ui.common.cfgFont("plbCreateText", 22).sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 22.dp)
                     )
                 }
                 Box(
                     Modifier.align(Alignment.TopCenter).size(58.dp)
-                        .clip(RoundedCornerShape(14.dp)).background(Color(0xFF0E6B50))
-                        .border(3.dp, Color(0xFF2FD3A0), RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(14.dp)).background(LbPlusBg)
+                        .border(3.dp, LbRing, RoundedCornerShape(14.dp))
                         .clickable { startCreate() },
                     contentAlignment = Alignment.Center
                 ) { com.voiceludo.app.ui.common.CfgIcon("plbCreatePlus", 40.dp, 40.dp) { Text("+", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black) } }
@@ -520,19 +540,19 @@ fun PartyLobbyScreen(navController: NavController) {
             // ---- Recently / Joined / Following / Friends ----
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp)
-                    .clip(RoundedCornerShape(24.dp)).background(Color(0x66083A30))
+                    .clip(RoundedCornerShape(24.dp)).background(LbSubBar)
             ) {
                 listOf("Recently", "Joined", "Following", "Friends").forEach { t ->
                     val sel = subTab == t
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
-                            .background(if (sel) TabSelected else Color.Transparent)
+                            .background(if (sel) LbSubSel else Color.Transparent)
                             .clickable { subTab = t; topTab = "My" },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             com.voiceludo.app.ui.common.cfgLabel("plbSub$t", t), fontSize = com.voiceludo.app.ui.common.cfgFont("plbSub$t", 16).sp, fontWeight = FontWeight.Black,
-                            color = if (sel) Color.White else Color(0xFF3CC9A2)
+                            color = if (sel) Color.White else LbSubText
                         )
                     }
                 }
@@ -613,7 +633,7 @@ private fun EmptyRooms(text: String, buttonText: String, onButton: () -> Unit) {
         Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        com.voiceludo.app.ui.common.CfgIcon("plbEmptyIcon", 110.dp, 110.dp) { HouseIcon(110.dp, Color(0xFF2E8F78)) }
+        com.voiceludo.app.ui.common.CfgIcon("plbEmptyIcon", 110.dp, 110.dp) { HouseIcon(110.dp, LbEmptyText) }
         Spacer(Modifier.height(14.dp))
         Text(text, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(22.dp))
@@ -629,20 +649,22 @@ private fun EmptyRooms(text: String, buttonText: String, onButton: () -> Unit) {
 
 @Composable
 private fun RoomRow(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x55083A30))
-            .clickable { SoundManager.playClick(); onClick() }.padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LbRowBg)
+            .clickable { SoundManager.playClick(); onClick() }
     ) {
-        AvatarImage(r.avatar, 46.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(r.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (r.ownerGameId != 0L) Text("ID:${r.ownerGameId}", color = Color(0xFF9FE9D2), fontSize = 12.sp)
+        CfgBgArt("plbRowBg")
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            AvatarImage(r.avatar, 46.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(r.name, color = LbRowName, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (r.ownerGameId != 0L) Text("ID:${r.ownerGameId}", color = LbRowSub, fontSize = 12.sp)
+            }
+            com.voiceludo.app.ui.common.CfgIcon("plbRowMembers", 18.dp, 18.dp) { PersonIcon(18.dp, LbRowSub) }
+            Spacer(Modifier.width(4.dp))
+            Text("${r.members}", color = LbRowName, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
-        PersonIcon(18.dp, Color(0xFF9FE9D2))
-        Spacer(Modifier.width(4.dp))
-        Text("${r.members}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 
