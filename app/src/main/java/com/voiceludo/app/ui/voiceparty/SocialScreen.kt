@@ -188,8 +188,7 @@ fun SocialScreen(navController: NavController) {
                     val sel = tab == t
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
-                            .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-                            .background(if (sel) SoTabOn else SoTabOff)
+                            .background(if (sel) SoTabOn else SoTabOff, RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
                             .clickable { SoundManager.playClick(); showRequests = false; tab = t },
                         contentAlignment = Alignment.Center
                     ) {

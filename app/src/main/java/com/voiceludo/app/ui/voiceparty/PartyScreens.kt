@@ -542,19 +542,29 @@ fun PartyLobbyScreen(navController: NavController) {
             Spacer(Modifier.height(18.dp))
 
             // ---- Recently / Joined / Following / Friends ----
-            Row(
+            // Admin: "plbSubBarBg" = poori patti ki peeche wali image, "plbSubSelBg" = chune hue tab ke peeche ki image
+            // (image lagi ho to uska apna rang nahi dikhta; khali = purana rang)
+            val subBarImg = com.voiceludo.app.ui.common.cfgImage("plbSubBarBg")
+            val subSelImg = com.voiceludo.app.ui.common.cfgImage("plbSubSelBg")
+            // "Image mein hi naam/icons hain" (admin ka checkbox): patti ki image mein 4 buttons bane hon to text + rang nahi dikhte,
+            // sirf 4 barabar hisse tap hote hain (Recently | Joined | Following | Friends)
+            val subOnly = subBarImg.isNotBlank() && com.voiceludo.app.net.AppConfigStore.setting("ui_lb_subOnly", "") == "1"
+            Box(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp)
-                    .clip(RoundedCornerShape(24.dp)).background(LbSubBar)
+                    .then(if (subBarImg.isBlank()) Modifier.background(LbSubBar, RoundedCornerShape(24.dp)) else Modifier)
             ) {
+            CfgBgArt("plbSubBarBg")
+            Row(Modifier.fillMaxSize()) {
                 listOf("Recently", "Joined", "Following", "Friends").forEach { t ->
                     val sel = subTab == t
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
-                            .background(if (sel) LbSubSel else Color.Transparent)
+                            .then(if (sel && subSelImg.isBlank() && !subOnly) Modifier.background(LbSubSel, RoundedCornerShape(24.dp)) else Modifier)
                             .clickable { subTab = t; topTab = "My" },
                         contentAlignment = Alignment.Center
                     ) {
-                        com.voiceludo.app.ui.common.CfgItem("plbSub$t") {
+                        if (sel) CfgBgArt("plbSubSelBg")
+                        if (!subOnly) com.voiceludo.app.ui.common.CfgItem("plbSub$t") {
                         Text(
                             com.voiceludo.app.ui.common.cfgLabel("plbSub$t", t), fontSize = com.voiceludo.app.ui.common.cfgFont("plbSub$t", 16).sp, fontWeight = FontWeight.Black,
                             color = if (sel) Color.White else LbSubText
@@ -562,6 +572,7 @@ fun PartyLobbyScreen(navController: NavController) {
                         }
                     }
                 }
+            }
             }
 
             // ---- Content ----

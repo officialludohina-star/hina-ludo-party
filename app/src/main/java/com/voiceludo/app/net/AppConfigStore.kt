@@ -222,7 +222,8 @@ object AppConfigStore {
         })
     }
 
-    private val ASSET_PATH = Regex("^/a/[a-f0-9]{16}\\.svga?$")
+    // /a/<id>.svg|svga = admin ki apni SVG/SVGA; .png/.jpg/.webp/.gif = imgbb down hone par server ne photo khud rakhi (Firestore fallback)
+    private val ASSET_PATH = Regex("^/a/[a-f0-9]{16}\\.(svga?|png|jpg|webp|gif)$")
     // Server ki apni images (/admin/img/close.webp, player_card_bg.webp ...) — APK mein nahi, server se aati hain.
     private val SERVER_IMG = Regex("^/admin/img/[a-z0-9_.-]+\\.(webp|png|jpg)$")
 

@@ -588,7 +588,9 @@ fun CfgItem(key: String, modifier: Modifier = Modifier, content: @Composable () 
     val nav = LocalCfgNav.current
     val context = LocalContext.current
     val hasImg = e.image.isNotBlank()
-    Box(modifier.cfgElement(key), contentAlignment = Alignment.Center) {
+    // Photo lagi ho to kam se kam itna bada dikhao (chhote text jaise "Hot" ki photo bhi saaf nazar aaye); phir Size slider se bada/chhota.
+    val minBox = if (hasImg) Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 40.dp) else Modifier
+    Box(modifier.then(minBox).cfgElement(key), contentAlignment = Alignment.Center) {
         Box(Modifier.alpha(if (hasImg) 0f else 1f)) { content() }
         if (hasImg) RemoteArt(e.image, Modifier.matchParentSize(), ContentScale.Fit)
         if (e.action.isNotBlank() && nav != null) {
