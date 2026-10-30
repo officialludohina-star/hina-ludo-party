@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerMessage
 import com.voiceludo.app.ui.common.CfgBgArt
+import com.voiceludo.app.ui.common.cfgElement
 import com.voiceludo.app.ui.common.cfgColor
 import com.voiceludo.app.ui.common.cfgLabel
 
@@ -68,8 +70,6 @@ import com.voiceludo.app.ui.common.cfgLabel
 // Saare rang admin panel se badalte hain: Screens > Social > Colors (key: ui_so_*)
 private val SoBgTop: Color get() = cfgColor("so_bgTop", Color(0xFF14574C))
 private val SoBody: Color get() = cfgColor("so_bgBottom", Color(0xFF1F8A6A))
-private val SoTabOn: Color get() = cfgColor("so_tabOn", Color(0xFF22B488))
-private val SoTabOff: Color get() = cfgColor("so_tabOff", Color(0xFF1A6E58))
 private val SoTabTextOn: Color get() = cfgColor("so_tabTextOn", Color.White)
 private val SoTabTextOff: Color get() = cfgColor("so_tabTextOff", Color(0xFF5BD9B3))
 private val SoEmptyText: Color get() = cfgColor("so_emptyText", Color(0xFF166B53))
@@ -157,8 +157,9 @@ fun SocialScreen(navController: NavController) {
         com.voiceludo.app.ui.common.ConfigScreenBackground("social")
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             // ---- Search box + "+" ----
+            // Admin: "socSearchBar" — poori search bar + "+" ko upar-neeche / idhar-udhar karo
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().cfgElement("socSearchBar").padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -183,15 +184,17 @@ fun SocialScreen(navController: NavController) {
             }
 
             // ---- Tabs ----
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(56.dp)) {
+            // Admin: "socTabsRow" — chaaron tabs ki patti upar-neeche / idhar-udhar
+            // Tabs ka apna background nahi hota; chuna hua tab daurti roshni (ring) se dikhta hai (Lobby ke Recently/Joined jaisa)
+            Row(Modifier.fillMaxWidth().cfgElement("socTabsRow").padding(horizontal = 4.dp).height(56.dp)) {
                 listOf("Facebook Friends", "Game Friends", "Messages", "Recent").forEach { t ->
                     val sel = tab == t
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
-                            .background(if (sel) SoTabOn else SoTabOff, RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-                            .clickable { SoundManager.playClick(); showRequests = false; tab = t },
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { SoundManager.playClick(); showRequests = false; tab = t },
                         contentAlignment = Alignment.Center
                     ) {
+                        if (sel) com.voiceludo.app.ui.common.RunningLightBorder(Modifier.fillMaxSize().padding(2.dp), corner = 12.dp)
                         val tabKey = when (t) { "Facebook Friends" -> "socTabFacebook"; "Game Friends" -> "socTabGame"; "Messages" -> "socTabMessages"; else -> "socTabRecent" }
                         com.voiceludo.app.ui.common.CfgItem(tabKey) {
                         Text(
@@ -213,8 +216,10 @@ fun SocialScreen(navController: NavController) {
             Box(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp)
                     .clip(RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp))
-                    .background(SoContentBg)
+                    .background(if (com.voiceludo.app.ui.common.cfgImage("socContentBg").isBlank()) SoContentBg else Color.Transparent)
             ) {
+                // Admin: "socContentBg" — "No friends" wale bade dabbe ke peeche ki image
+                CfgBgArt("socContentBg")
                 when {
                     showRequests -> SoRequests(onBack = { showRequests = false })
                     tab == "Messages" -> SoMessages(
