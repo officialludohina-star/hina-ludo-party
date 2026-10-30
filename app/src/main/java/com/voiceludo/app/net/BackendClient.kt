@@ -204,7 +204,7 @@ sealed class ServerMessage {
         val seatsOpen: Int = 5, val seats10Available: Boolean = false, val seatsShown: Int = 10
     ) : ServerMessage()
     data class PartyChatMsg(val name: String, val gameId: Long, val text: String, val official: Boolean = false) : ServerMessage()
-    data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "", val joined: Boolean = false)
+    data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "", val joined: Boolean = false, val announcement: String = "")
     data class PartyRooms(val rooms: List<PartyRoomItem>, val myRoomId: String = "", val myRoom: PartyRoomItem? = null, val joinedRooms: List<PartyRoomItem> = emptyList()) : ServerMessage()
     object PartyClosed : ServerMessage()
     // Search screen: numeric Game ID dhoondne ka jawab (backend usersearch.go).
@@ -1200,12 +1200,12 @@ object BackendClient {
                     val jarr = obj.optJSONArray("joined_rooms")
                     ServerMessage.PartyRooms((0 until (arr?.length() ?: 0)).map { i ->
                         val o = arr!!.getJSONObject(i)
-                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), o.optBoolean("joined", false))
+                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), o.optBoolean("joined", false), o.optString("announcement"))
                     }, obj.optString("my_room_id"), obj.optJSONObject("my_room")?.let { m ->
-                        ServerMessage.PartyRoomItem(m.optString("room_id"), m.optString("name"), m.optInt("members"), m.optLong("owner_game_id"), m.optString("avatar"))
+                        ServerMessage.PartyRoomItem(m.optString("room_id"), m.optString("name"), m.optInt("members"), m.optLong("owner_game_id"), m.optString("avatar"), false, m.optString("announcement"))
                     }, (0 until (jarr?.length() ?: 0)).map { i ->
                         val o = jarr!!.getJSONObject(i)
-                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), true)
+                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), true, o.optString("announcement"))
                     })
                 }
                 "user_search" -> {

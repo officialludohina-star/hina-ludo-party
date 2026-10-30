@@ -35,6 +35,7 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -94,6 +95,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -469,7 +471,7 @@ fun PartyLobbyScreen(navController: NavController) {
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
                             .background(if (sel) Brush.verticalGradient(listOf(Color(0x001FC99A), Color(0x661FC99A))) else SolidColor(Color.Transparent))
-                            .clickable { topTab = t },
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { topTab = t },
                         contentAlignment = Alignment.Center
                     ) {
                         com.voiceludo.app.ui.common.CfgItem("plbTab$t", light = sel) {
@@ -544,6 +546,8 @@ fun PartyLobbyScreen(navController: NavController) {
 
             Spacer(Modifier.height(18.dp))
 
+            // Explore / Hot par yeh 4 tabs nahi aate — sirf "My" mein
+            if (topTab == "My") {
             // ---- Recently / Joined / Following / Friends ----
             // Admin: "plbSubBarBg" = poori patti ki peeche wali image, "plbSubSelBg" = chune hue tab ke peeche ki image
             // (image lagi ho to uska apna rang nahi dikhta; khali = purana rang)
@@ -565,7 +569,7 @@ fun PartyLobbyScreen(navController: NavController) {
                     val sel = subTab == t
                     Box(
                         Modifier.weight(subWeights[idx]).fillMaxHeight()
-                            .clickable { subTab = t; topTab = "My" },
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { subTab = t; topTab = "My" },
                         contentAlignment = Alignment.Center
                     ) {
                         if (sel) {
@@ -589,6 +593,7 @@ fun PartyLobbyScreen(navController: NavController) {
                         }
                     }
                 }
+            }
             }
             }
 
@@ -615,18 +620,25 @@ fun PartyLobbyScreen(navController: NavController) {
                 }
                 if (rooms.isEmpty()) {
                     if (topTab == "My") {
-                        EmptyRooms(
-                            text = if (subTab == "Friends") com.voiceludo.app.ui.common.cfgLabel("plbEmptyFriends", "No rooms from your friends yet.") else com.voiceludo.app.ui.common.cfgLabel("plbEmptyJoined", "You haven't joined any room."),
-                            buttonText = com.voiceludo.app.ui.common.cfgLabel("plbEmptyGo", "Go Find Rooms"),
-                            textKey = if (subTab == "Friends") "plbEmptyFriends" else "plbEmptyJoined", buttonKey = "plbEmptyGo",
-                            onButton = { topTab = "Explore" }
-                        )
+                        if (subTab == "Following") {
+                            // Official message — koi button nahi
+                            EmptyRooms(
+                                text = com.voiceludo.app.ui.common.cfgLabel("plbEmptyFollowing", "You haven't followed any room yet."),
+                                buttonText = null, textKey = "plbEmptyFollowing", buttonKey = "", onButton = {}
+                            )
+                        } else {
+                            EmptyRooms(
+                                text = if (subTab == "Friends") com.voiceludo.app.ui.common.cfgLabel("plbEmptyFriends", "No rooms from your friends yet.") else com.voiceludo.app.ui.common.cfgLabel("plbEmptyJoined", "You haven't joined any room."),
+                                buttonText = com.voiceludo.app.ui.common.cfgLabel("plbEmptyGo", "Go Find Rooms"),
+                                textKey = if (subTab == "Friends") "plbEmptyFriends" else "plbEmptyJoined", buttonKey = "plbEmptyGo",
+                                onButton = { topTab = "Explore" }
+                            )
+                        }
                     } else {
+                        // Explore / Hot: "Create my room" button nahi (room banane ka card upar hi hai)
                         EmptyRooms(
-                            text = if (topTab == "Hot") com.voiceludo.app.ui.common.cfgLabel("plbEmptyHot", "No hot rooms right now.") else com.voiceludo.app.ui.common.cfgLabel("plbEmptyExplore", "No rooms right now. Create one!"),
-                            buttonText = com.voiceludo.app.ui.common.cfgLabel("plbEmptyCreate", "Create my room"),
-                            textKey = if (topTab == "Hot") "plbEmptyHot" else "plbEmptyExplore", buttonKey = "plbEmptyCreate",
-                            onButton = { startCreate() }
+                            text = if (topTab == "Hot") com.voiceludo.app.ui.common.cfgLabel("plbEmptyHot", "No hot rooms right now.") else com.voiceludo.app.ui.common.cfgLabel("plbEmptyExplore", "No rooms right now."),
+                            buttonText = null, textKey = if (topTab == "Hot") "plbEmptyHot" else "plbEmptyExplore", buttonKey = "", onButton = {}
                         )
                     }
                 } else {
@@ -671,7 +683,7 @@ fun PartyLobbyScreen(navController: NavController) {
 }
 
 @Composable
-private fun EmptyRooms(text: String, buttonText: String, textKey: String, buttonKey: String, onButton: () -> Unit) {
+private fun EmptyRooms(text: String, buttonText: String?, textKey: String, buttonKey: String, onButton: () -> Unit) {
     Column(
         Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -679,6 +691,7 @@ private fun EmptyRooms(text: String, buttonText: String, textKey: String, button
         com.voiceludo.app.ui.common.CfgIcon("plbEmptyIcon", 110.dp, 110.dp) { HouseIcon(110.dp, LbEmptyText) }
         Spacer(Modifier.height(14.dp))
         com.voiceludo.app.ui.common.CfgItem(textKey) { Text(text, color = Color.White, fontSize = com.voiceludo.app.ui.common.cfgFont(textKey, 18).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+        if (buttonText != null) {
         Spacer(Modifier.height(22.dp))
         com.voiceludo.app.ui.common.CfgItem(buttonKey) {
         Box(
@@ -689,25 +702,46 @@ private fun EmptyRooms(text: String, buttonText: String, textKey: String, button
                 .padding(horizontal = 46.dp, vertical = 16.dp)
         ) { Text(buttonText, color = Color(0xFF9A5D00), fontSize = com.voiceludo.app.ui.common.cfgFont(buttonKey, 22).sp, fontWeight = FontWeight.Black) }
         }
+        }
     }
 }
 
 @Composable
 private fun RoomTile(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LbRowBg)
+    // Card: upar bari DP (poori chaurai) + members badge, neeche room ka naam aur bio
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardMint)
             .clickable { SoundManager.playClick(); onClick() }
     ) {
-        CfgBgArt("plbRowBg")
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            AvatarImage(r.avatar, 84.dp)
-            Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFFDADADA))) {
+            if (r.avatar.isBlank()) {
+                BlankAvatar(60.dp)
+            } else {
+                AsyncImage(
+                    model = r.avatar, contentDescription = null,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                )
+            }
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(8.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Color(0x99000000))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                com.voiceludo.app.ui.common.CfgIcon("plbRowMembers", 14.dp, 14.dp) { PersonIcon(14.dp, Color.White) }
+                Spacer(Modifier.width(4.dp))
+                Text("${r.members}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text(
-                r.name, color = LbRowName, fontSize = 15.sp, fontWeight = FontWeight.Black,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                r.name, color = LbMyName, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            val sub = r.announcement.ifBlank { if (r.ownerGameId != 0L) "ID:${r.ownerGameId}" else "" }
+            if (sub.isNotBlank()) Text(
+                sub, color = LbMySub, fontSize = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
     }
