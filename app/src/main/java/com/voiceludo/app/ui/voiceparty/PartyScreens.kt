@@ -300,6 +300,50 @@ internal fun AvatarImage(url: String, size: Dp) {
     }
 }
 
+// Chune hue tab (Recently/Joined/Following/Friends) ke ird gird daurti hui roshni — purane hare blob ki jagah.
+@Composable
+private fun RunningLightBorder(modifier: Modifier = Modifier, color: Color = Color(0xFF6BFFD0), periodMs: Int = 1800) {
+    val t = rememberInfiniteTransition(label = "runLight")
+    val p by t.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(periodMs, easing = LinearEasing)),
+        label = "runLightP"
+    )
+    Canvas(modifier) {
+        val inset = 2.dp.toPx()
+        val r = minOf(12.dp.toPx(), (size.height / 2f) - inset)   // button ke kone jaisa gol
+        val path = androidx.compose.ui.graphics.Path().apply {
+            addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    inset, inset, size.width - inset, size.height - inset,
+                    androidx.compose.ui.geometry.CornerRadius(r, r)
+                )
+            )
+        }
+        val pm = androidx.compose.ui.graphics.PathMeasure()
+        pm.setPath(path, false)
+        val total = pm.length
+        if (total <= 0f) return@Canvas
+        val head = p * total
+        fun seg(frac: Float, width: Float, alpha: Float, c: Color) {
+            val len = total * frac
+            val start = head - len
+            val dst = androidx.compose.ui.graphics.Path()
+            if (start >= 0f) {
+                pm.getSegment(start, head, dst, true)
+            } else {
+                pm.getSegment(total + start, total, dst, true)
+                pm.getSegment(0f, head, dst, true)
+            }
+            drawPath(dst, c.copy(alpha = alpha), style = Stroke(width = width, cap = StrokeCap.Round))
+        }
+        seg(0.34f, 9.dp.toPx(), 0.16f, color)   // bahar ki halki chamak (glow)
+        seg(0.24f, 5.dp.toPx(), 0.40f, color)
+        seg(0.14f, 3.dp.toPx(), 0.90f, color)
+        seg(0.04f, 2.dp.toPx(), 1.00f, Color.White) // sir par safed chamak
+    }
+}
+
 @Composable
 private fun SearchIcon(size: Dp, color: Color) {
     Canvas(Modifier.size(size)) {
@@ -559,11 +603,10 @@ fun PartyLobbyScreen(navController: NavController) {
                     val sel = subTab == t
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
-                            .then(if (sel && subSelImg.isBlank() && !subOnly) Modifier.background(LbSubSel, RoundedCornerShape(24.dp)) else Modifier)
                             .clickable { subTab = t; topTab = "My" },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (sel) CfgBgArt("plbSubSelBg")
+                        if (sel) RunningLightBorder(Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 2.dp))
                         if (!subOnly) com.voiceludo.app.ui.common.CfgItem("plbSub$t") {
                         Text(
                             com.voiceludo.app.ui.common.cfgLabel("plbSub$t", t), fontSize = com.voiceludo.app.ui.common.cfgFont("plbSub$t", 16).sp, fontWeight = FontWeight.Black,
