@@ -143,7 +143,8 @@ fun RemoteArt(
     url: String,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    onAspect: ((Float) -> Unit)? = null   // image ki asli chaurai/unchai (sirf png/jpg/gif/webp) — light ko image par fit karne ke liye
 ) {
     if (url.startsWith(HTTP_BASE) && url.contains("/a/") && url.endsWith(".svga")) {
         SvgaArt(url, modifier, cover = contentScale == ContentScale.Crop)
@@ -154,7 +155,13 @@ fun RemoteArt(
             model = url,
             contentDescription = contentDescription,
             modifier = modifier,
-            contentScale = contentScale
+            contentScale = contentScale,
+            onSuccess = onAspect?.let { cb ->
+                { st: coil.compose.AsyncImagePainter.State.Success ->
+                    val sz = st.painter.intrinsicSize
+                    if (sz.width > 0f && sz.height > 0f) cb(sz.width / sz.height)
+                }
+            }
         )
     }
 }
@@ -582,8 +589,9 @@ fun CfgIcon(key: String, w: Dp, h: Dp, onTap: (() -> Unit)? = null, content: @Co
 // IMAGE (lagi ho to item ki jagah wohi image dikhti hai, item ke size mein) aur "Tap par kaam"
 // (laga ho to item ke default kaam ki jagah wohi chalta hai). Kuch na chhedo to bilkul pehle jaisa.
 @Composable
-fun CfgItem(key: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun CfgItem(key: String, modifier: Modifier = Modifier, light: Boolean = false, content: @Composable () -> Unit) {
     val e = AppConfigStore.element(key)
+    var aspect by remember { mutableStateOf(0f) }
     if (!e.visible) return
     val nav = LocalCfgNav.current
     val context = LocalContext.current
@@ -592,10 +600,75 @@ fun CfgItem(key: String, modifier: Modifier = Modifier, content: @Composable () 
     val minBox = if (hasImg) Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 40.dp) else Modifier
     Box(modifier.then(minBox).cfgElement(key), contentAlignment = Alignment.Center) {
         Box(Modifier.alpha(if (hasImg) 0f else 1f)) { content() }
-        if (hasImg) RemoteArt(e.image, Modifier.matchParentSize(), ContentScale.Fit)
+        if (hasImg) RemoteArt(e.image, Modifier.matchParentSize(), ContentScale.Fit, onAspect = if (light) ({ a: Float -> aspect = a }) else null)
+        // light = true: item ke ird gird daurti roshni — image par bilkul fit (image ki asli shape ke hisaab se)
+        if (light) {
+            if (hasImg && aspect > 0f) {
+                BoxWithConstraints(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+                    val boxAr = maxWidth.value / maxHeight.value
+                    val w = if (boxAr > aspect) maxHeight * aspect else maxWidth
+                    val h = if (boxAr > aspect) maxHeight else maxWidth / aspect
+                    RunningLightBorder(Modifier.size(w, h), corner = 10.dp)
+                }
+            } else {
+                RunningLightBorder(Modifier.matchParentSize(), corner = 12.dp)
+            }
+        }
         if (e.action.isNotBlank() && nav != null) {
             Box(Modifier.matchParentSize().clickable { runConfigAction(e.action, nav, context) })
         }
+    }
+}
+
+// Daurti hui roshni (1 rang) — rounded rectangle ke kinaray par. Chune hue tab / icon ke ird gird lagti hai.
+@Composable
+fun RunningLightBorder(
+    modifier: Modifier = Modifier,
+    color: Color = cfgColor("lb_light", Color(0xFF6BFFD0)),   // admin: Colors > Lobby > Light
+    periodMs: Int = (AppConfigStore.setting("ui_lb_lightMs", "").trim().toIntOrNull() ?: 1800).coerceIn(400, 8000),   // admin: speed (ms)
+    corner: Dp = 12.dp
+) {
+    val t = rememberInfiniteTransition(label = "runLight")
+    val p by t.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(periodMs, easing = LinearEasing)),
+        label = "runLightP"
+    )
+    androidx.compose.foundation.Canvas(modifier) {
+        val inset = 1.5.dp.toPx()
+        val r = minOf(corner.toPx(), minOf(size.width, size.height) / 2f - inset).coerceAtLeast(0f)
+        val path = androidx.compose.ui.graphics.Path().apply {
+            addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    inset, inset, size.width - inset, size.height - inset,
+                    androidx.compose.ui.geometry.CornerRadius(r, r)
+                )
+            )
+        }
+        val pm = androidx.compose.ui.graphics.PathMeasure()
+        pm.setPath(path, false)
+        val total = pm.length
+        if (total <= 0f) return@Canvas
+        val head = p * total
+        fun seg(frac: Float, width: Float, alpha: Float, c: Color) {
+            val len = total * frac
+            val start = head - len
+            val dst = androidx.compose.ui.graphics.Path()
+            if (start >= 0f) {
+                pm.getSegment(start, head, dst, true)
+            } else {
+                pm.getSegment(total + start, total, dst, true)
+                pm.getSegment(0f, head, dst, true)
+            }
+            drawPath(
+                dst, c.copy(alpha = alpha),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = width, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            )
+        }
+        seg(0.34f, 7.dp.toPx(), 0.16f, color)   // halki chamak (glow)
+        seg(0.24f, 4.dp.toPx(), 0.40f, color)
+        seg(0.14f, 2.5.dp.toPx(), 0.90f, color)
+        seg(0.04f, 1.8.dp.toPx(), 1.00f, Color.White) // sir par safed chamak
     }
 }
 

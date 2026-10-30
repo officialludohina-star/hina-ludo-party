@@ -63,6 +63,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -469,7 +472,7 @@ fun PartyLobbyScreen(navController: NavController) {
                             .clickable { topTab = t },
                         contentAlignment = Alignment.Center
                     ) {
-                        com.voiceludo.app.ui.common.CfgItem("plbTab$t") {
+                        com.voiceludo.app.ui.common.CfgItem("plbTab$t", light = sel) {
                         Text(
                             com.voiceludo.app.ui.common.cfgLabel("plbTab$t", t), color = if (sel) Color.White else TabText,
                             fontSize = com.voiceludo.app.ui.common.cfgFont("plbTab$t", 20).sp, fontWeight = FontWeight.Black
@@ -555,15 +558,29 @@ fun PartyLobbyScreen(navController: NavController) {
             ) {
             CfgBgArt("plbSubBarBg")
             Row(Modifier.fillMaxSize()) {
-                listOf("Recently", "Joined", "Following", "Friends").forEach { t ->
+                // Patti ki image mein 4 buttons barabar nahi hain — tap aur light unhi ke naap par (image na ho to sab barabar)
+                val subTabs = listOf("Recently", "Joined", "Following", "Friends")
+                val subWeights = if (subBarImg.isNotBlank()) listOf(0.273f, 0.222f, 0.255f, 0.250f) else listOf(1f, 1f, 1f, 1f)
+                subTabs.forEachIndexed { idx, t ->
                     val sel = subTab == t
                     Box(
-                        Modifier.weight(1f).fillMaxHeight()
-                            .then(if (sel && subSelImg.isBlank() && !subOnly) Modifier.background(LbSubSel, RoundedCornerShape(24.dp)) else Modifier)
+                        Modifier.weight(subWeights[idx]).fillMaxHeight()
                             .clickable { subTab = t; topTab = "My" },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (sel) CfgBgArt("plbSubSelBg")
+                        if (sel) {
+                            if (subBarImg.isNotBlank()) {
+                                // button image ke andar ka asli hissa (upar neeche kuch jagah chhor kar)
+                                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                                    com.voiceludo.app.ui.common.RunningLightBorder(
+                                        Modifier.fillMaxSize().padding(horizontal = 1.dp, vertical = maxHeight * 0.18f),
+                                        corner = 9.dp
+                                    )
+                                }
+                            } else {
+                                com.voiceludo.app.ui.common.RunningLightBorder(Modifier.fillMaxSize().padding(2.dp), corner = 24.dp)
+                            }
+                        }
                         if (!subOnly) com.voiceludo.app.ui.common.CfgItem("plbSub$t") {
                         Text(
                             com.voiceludo.app.ui.common.cfgLabel("plbSub$t", t), fontSize = com.voiceludo.app.ui.common.cfgFont("plbSub$t", 16).sp, fontWeight = FontWeight.Black,
@@ -581,17 +598,20 @@ fun PartyLobbyScreen(navController: NavController) {
                 val all = PartyStore.rooms
                 val friendIds = FriendsStore.friends.map { it.gameId }.toSet()
                 val rooms: List<ServerMessage.PartyRoomItem> = when (topTab) {
-                    "Hot" -> all.filter { it.members > 0 }.sortedByDescending { it.members }
+                    // Hot: sirf woh rooms jin mein abhi log hain (sab se zyada members pehle)
+                    "Hot" -> all.filter { it.members > 0 && it.ownerGameId != 0L }.sortedByDescending { it.members }
                     "My" -> when (subTab) {
                         "Recently" -> RecentRooms.load(context).map { rr ->
                             // taza members/naam/DP agar room abhi list mein hai
                             (all + PartyStore.joinedRooms).firstOrNull { it.roomId == rr.roomId } ?: rr
                         }
-                        "Joined" -> (listOfNotNull(PartyStore.myRoom) + PartyStore.joinedRooms).distinctBy { it.roomId }
+                        // Joined: sirf woh rooms jinka club is ID ne join kiya hai (apna room nahi)
+                        "Joined" -> PartyStore.joinedRooms.distinctBy { it.roomId }
                         "Friends" -> all.filter { it.ownerGameId in friendIds }
                         else -> emptyList() // Following: abhi follow ka feature nahi hai
                     }
-                    else -> all
+                    // Explore: sirf woh rooms jo kisi ID ne apne naam se bana rakhe hain
+                    else -> all.filter { it.ownerGameId != 0L && it.name.isNotBlank() }
                 }
                 if (rooms.isEmpty()) {
                     if (topTab == "My") {
@@ -610,12 +630,16 @@ fun PartyLobbyScreen(navController: NavController) {
                         )
                     }
                 } else {
-                    LazyColumn(
-                        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    // 2 rooms ek line mein (left + right): sirf room ki DP aur naam
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(rooms, key = { it.roomId }) { r ->
-                            RoomRow(r) {
+                        gridItems(rooms, key = { it.roomId }) { r ->
+                            RoomTile(r) {
                                 if (loading == null) {
                                     loading = "Joining room..."
                                     BackendClient.partyJoin(r.roomId)
@@ -664,6 +688,27 @@ private fun EmptyRooms(text: String, buttonText: String, textKey: String, button
                 .clickable { SoundManager.playClick(); onButton() }
                 .padding(horizontal = 46.dp, vertical = 16.dp)
         ) { Text(buttonText, color = Color(0xFF9A5D00), fontSize = com.voiceludo.app.ui.common.cfgFont(buttonKey, 22).sp, fontWeight = FontWeight.Black) }
+        }
+    }
+}
+
+@Composable
+private fun RoomTile(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LbRowBg)
+            .clickable { SoundManager.playClick(); onClick() }
+    ) {
+        CfgBgArt("plbRowBg")
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            AvatarImage(r.avatar, 84.dp)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                r.name, color = LbRowName, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+            )
         }
     }
 }
