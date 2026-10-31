@@ -203,6 +203,7 @@ sealed class ServerMessage {
         val moments: List<PartyMoment>, val notice: String,
         val seatsOpen: Int = 5, val seats10Available: Boolean = false, val seatsShown: Int = 10
     ) : ServerMessage()
+    data class PartySticker(val name: String, val gameId: Long, val stickerId: String) : ServerMessage()
     data class PartyChatMsg(val name: String, val gameId: Long, val text: String, val official: Boolean = false) : ServerMessage()
     data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "", val joined: Boolean = false, val announcement: String = "")
     data class PartyRooms(val rooms: List<PartyRoomItem>, val myRoomId: String = "", val myRoom: PartyRoomItem? = null, val joinedRooms: List<PartyRoomItem> = emptyList()) : ServerMessage()
@@ -671,6 +672,10 @@ object BackendClient {
     // field = "post" (str = text) | "delete" (str = moment id)
     fun partyMoment(field: String, str: String) {
         send(JSONObject().put("type", "party_moment").put("field", field).put("str", str))
+    }
+    // Sticker bhejo: id "s001".."s144" (assets/stickers/). Server room ke sab ko "party_sticker" bhejta hai.
+    fun partySticker(id: String) {
+        send(JSONObject().put("type", "party_sticker").put("text", id))
     }
     fun partyChat(text: String) {
         val t = text.trim()
@@ -1194,6 +1199,7 @@ object BackendClient {
                         notice = obj.optString("notice")
                     )
                 }
+                "party_sticker" -> ServerMessage.PartySticker(obj.optString("name"), obj.optLong("game_id"), obj.optString("sticker"))
                 "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false))
                 "party_rooms" -> {
                     val arr = obj.optJSONArray("rooms")
