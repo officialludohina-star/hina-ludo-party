@@ -1436,12 +1436,14 @@ fun PartyRoomScreen(navController: NavController) {
         GiftBannerOverlay(PartyStore.bannerQueue)
         if (showGifts) {
             StickerSheet(
-                // Mic par baithe pehle, phir room ke baaki log (apne aap ko nahi)
+                // Mic par baithe pehle, phir room ke baaki log — apne aap ko bhi gift bhej sakte hain ("Me")
                 recipients = run {
                     val s = PartyStore.state
+                    val me = BackendClient.gameId
                     val fromSeats = (s?.seats ?: emptyList()).filter { it.taken }.map { GiftRecipient(it.gameId, it.name, it.avatar) }
                     val fromUsers = (s?.users ?: emptyList()).map { GiftRecipient(it.gameId, it.name, it.avatar) }
-                    (fromSeats + fromUsers).filter { it.gameId != 0L && it.gameId != BackendClient.gameId }.distinctBy { it.gameId }
+                    (fromSeats + fromUsers).filter { it.gameId != 0L }.distinctBy { it.gameId }
+                        .map { if (it.gameId == me) it.copy(name = "Me") else it }
                 },
                 onSend = { id, n, to -> BackendClient.partyGift(id, n, to); showGifts = false },
                 onDismiss = { showGifts = false }

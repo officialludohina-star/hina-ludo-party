@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -34,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +45,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerMessage
@@ -104,17 +110,29 @@ internal fun RoomUserCardSheet(
     FriendsStore.ensure(context)
     val isFriend = FriendsStore.friends.any { it.gameId == user.gameId }
 
-    // Add Friend ka jawab (Friend request sent / already friends / banned ...) toast mein
+    // Is user ko mile hue gifts (server se) — card ke neeche "Gifts" section mein
+    var recvGifts by remember(user.gameId) { mutableStateOf<List<ServerMessage.ReceivedGift>>(emptyList()) }
+    var recvTotal by remember(user.gameId) { mutableStateOf(0L) }
+    var recvLoaded by remember(user.gameId) { mutableStateOf(false) }
+
+    // Add Friend ka jawab (Friend request sent / already friends / banned ...) toast mein;
+    // aur is user ke gifts (card kholte hi mangao, naya gift aane par dobara)
     DisposableEffect(user.gameId) {
         val main = Handler(Looper.getMainLooper())
         val l: (ServerMessage) -> Unit = { m ->
             if (m is ServerMessage.FriendResult && m.action == "request" && m.gameId == user.gameId) {
                 main.post { Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show() }
+            } else if (m is ServerMessage.PartyUserGifts && m.gameId == user.gameId) {
+                main.post { recvGifts = m.gifts; recvTotal = m.total; recvLoaded = true }
+            } else if (m is ServerMessage.PartyGift && m.toGameId == user.gameId) {
+                main.post { BackendClient.partyUserGifts(user.gameId) }
             }
         }
         BackendClient.addListener(l)
+        BackendClient.partyUserGifts(user.gameId)
         onDispose { BackendClient.removeListener(l) }
     }
+    val maxCardH = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
 
     Box(
         Modifier.fillMaxSize().background(Color(0x88000000))
@@ -125,7 +143,10 @@ internal fun RoomUserCardSheet(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                 .background(Brush.verticalGradient(listOf(UcTop, UcBottom)))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
-                .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 18.dp),
+                .navigationBarsPadding()
+                .heightIn(max = maxCardH)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // ---- DP (+ ban par 🚫), naam, ID, role ----
@@ -200,6 +221,49 @@ internal fun RoomUserCardSheet(
                         UcTileBtn("\uD83D\uDEAB", "Ban", Modifier.weight(1f)) { confirm = "ban" }
                     }
                     UcTileBtn("\uD83D\uDEAA", "Remove from Room", Modifier.weight(1f)) { showKickChoice = true }
+                }
+            }
+
+            // ---- Gifts: is user ko mile hue (neeche scroll karke) ----
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(UcLine))
+            Spacer(Modifier.height(12.dp))
+            Text(
+                if (recvTotal > 0) "Gifts  ($recvTotal)" else "Gifts",
+                color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            if (recvGifts.isEmpty()) {
+                Text(
+                    if (recvLoaded) "No gifts yet" else "Loading...",
+                    color = Color(0xFF8E9AB8), fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), textAlign = TextAlign.Center
+                )
+            } else {
+                recvGifts.chunked(4).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        rowItems.forEach { g ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    Modifier.size(62.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x1AFFFFFF)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AsyncImage(
+                                        model = stickerUrl(g.id), contentDescription = null,
+                                        contentScale = ContentScale.Fit, modifier = Modifier.size(54.dp)
+                                    )
+                                }
+                                Text(
+                                    g.name, color = Color(0xFFBBC6E0), fontSize = 10.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                                )
+                                Text("x${g.count}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                        // Aakhri adhoori row mein barabar jagah rakho
+                        repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
             Spacer(Modifier.height(4.dp))
