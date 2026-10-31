@@ -403,6 +403,20 @@ private fun HouseIcon(size: Dp, color: Color) {
 
 private fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
+// Gift bhejne ke baad 4 second mein server se kuch bhi (gift / wallet / error) na aaye to saaf batao —
+// matlab server (Railway) par purana backend chal raha hai jo party_gift samajhta hi nahi.
+private fun giftReplyWatch(ctx: Context) {
+    val got = java.util.concurrent.atomic.AtomicBoolean(false)
+    val l: (ServerMessage) -> Unit = { m ->
+        if (m is ServerMessage.PartyGift || m is ServerMessage.Wallet || m is ServerMessage.Err) got.set(true)
+    }
+    BackendClient.addListener(l)
+    Handler(Looper.getMainLooper()).postDelayed({
+        BackendClient.removeListener(l)
+        if (!got.get()) Toast.makeText(ctx, "Server did not reply to the gift. The backend on Railway needs the latest update.", Toast.LENGTH_LONG).show()
+    }, 4000L)
+}
+
 // ============================================================================
 // 1) LOBBY — "Create my room" wali screen (aap ki pehli photo jaisi)
 // ============================================================================
@@ -1436,14 +1450,16 @@ fun PartyRoomScreen(navController: NavController) {
         GiftBannerOverlay(PartyStore.bannerQueue)
         if (showGifts) {
             StickerSheet(
-                // Mic par baithe pehle, phir room ke baaki log (apne aap ko nahi)
+                // Mic par baithe pehle, phir room ke baaki log — apne aap ko bhi gift bhej sakte hain ("Me")
                 recipients = run {
                     val s = PartyStore.state
+                    val me = BackendClient.gameId
                     val fromSeats = (s?.seats ?: emptyList()).filter { it.taken }.map { GiftRecipient(it.gameId, it.name, it.avatar) }
                     val fromUsers = (s?.users ?: emptyList()).map { GiftRecipient(it.gameId, it.name, it.avatar) }
-                    (fromSeats + fromUsers).filter { it.gameId != 0L && it.gameId != BackendClient.gameId }.distinctBy { it.gameId }
+                    (fromSeats + fromUsers).filter { it.gameId != 0L }.distinctBy { it.gameId }
+                        .map { if (it.gameId == me) it.copy(name = "Me") else it }
                 },
-                onSend = { id, n, to -> BackendClient.partyGift(id, n, to); showGifts = false },
+                onSend = { id, n, to -> BackendClient.partyGift(id, n, to); showGifts = false; giftReplyWatch(context) },
                 onDismiss = { showGifts = false }
             )
         }

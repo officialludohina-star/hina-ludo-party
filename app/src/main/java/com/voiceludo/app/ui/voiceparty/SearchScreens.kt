@@ -604,6 +604,10 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
     // Add Friend: self | friend | pending_out | pending_in | none ("" = abhi pata nahi / purana server)
     var relation by remember { mutableStateOf("") }
     var friendBusy by remember { mutableStateOf(false) }
+    // Is user ko mile hue gifts (server se) — profile ke neeche "Gifts" card mein
+    var recvGifts by remember { mutableStateOf<List<ServerMessage.ReceivedGift>>(emptyList()) }
+    var recvTotal by remember { mutableStateOf(0L) }
+    var recvLoaded by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         FriendsStore.ensure(context)
@@ -622,6 +626,14 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
                             friendBusy = false
                             if (m.relation.isNotBlank()) relation = m.relation
                             srToast(context, m.message)
+                        }
+                    }
+                    is ServerMessage.PartyUserGifts -> {
+                        val shownId = result?.card?.gameId ?: 0L
+                        if (m.gameId.toString() == gameId || (shownId != 0L && m.gameId == shownId)) {
+                            recvGifts = m.gifts
+                            recvTotal = m.total
+                            recvLoaded = true
                         }
                     }
                     is ServerMessage.Err -> if (phase == "loading") {
@@ -650,6 +662,14 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
         if (phase == "loading") {
             errorText = "Network is slow. Please try again."
             phase = "error"
+        }
+    }
+
+    // Profile aate hi is user ke gifts mangao
+    LaunchedEffect(phase) {
+        if (phase == "done") {
+            val sid = result?.card?.gameId ?: 0L
+            BackendClient.partyUserGifts(if (sid != 0L) sid else (gameId.toLongOrNull() ?: 0L))
         }
     }
 
@@ -795,6 +815,42 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
                                 SrPersonIcon(20.dp, Color(0xFF3FBF9A))
                                 Spacer(Modifier.width(4.dp))
                                 Text("${room.members}", color = SrTealText, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                    }
+
+                    // ---- Gifts card (is user ko mile hue gifts) ----
+                    Spacer(Modifier.height(16.dp))
+                    SrSectionCard(if (recvTotal > 0) "Gifts ($recvTotal)" else "Gifts") {
+                        if (recvGifts.isEmpty()) {
+                            Text(
+                                if (recvLoaded) "No gifts yet" else "Loading...",
+                                color = Color(0xFF6FAF9B), fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                            )
+                        } else {
+                            recvGifts.chunked(4).forEach { rowItems ->
+                                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                                    rowItems.forEach { g ->
+                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Box(
+                                                Modifier.size(62.dp).clip(RoundedCornerShape(12.dp)).background(Color.White),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                AsyncImage(
+                                                    model = stickerUrl(g.id), contentDescription = null,
+                                                    contentScale = ContentScale.Fit, modifier = Modifier.size(54.dp)
+                                                )
+                                            }
+                                            Text(
+                                                g.name, color = Color(0xFF4F8F7C), fontSize = 10.sp,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                                            )
+                                            Text("x${g.count}", color = SrTealText, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                        }
+                                    }
+                                    repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                                }
                             }
                         }
                     }

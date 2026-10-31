@@ -334,7 +334,7 @@ fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) ->
                     }
                 }
             }
-            // ---- Kisko bhejna hai: mic par baithe DUSRE log (apne aap ko gift nahi ja sakta; server bhi rokta hai) ----
+            // ---- Kisko bhejna hai: room ke log (apne aap ko bhi — "Me" naam se) ----
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -342,7 +342,7 @@ fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) ->
                 Text("To", color = Color(0xFFBBC6E0), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(10.dp))
                 if (recipients.isEmpty()) {
-                    Text("No one else is in this room yet", color = Color(0xFF8E9AB8), fontSize = 12.sp)
+                    Text("No one is in this room yet", color = Color(0xFF8E9AB8), fontSize = 12.sp)
                 } else {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(recipients.size) { k ->
