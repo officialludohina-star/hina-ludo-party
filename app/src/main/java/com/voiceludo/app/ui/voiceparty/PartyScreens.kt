@@ -223,6 +223,8 @@ object PartyStore {
     var notice by mutableStateOf<String?>(null)
     var joinBanner by mutableStateOf<PartyJoinBanner?>(null)
     val chat = mutableStateListOf<PartyChatLine>()
+    // Room mein aaye stickers ki line (StickerOverlay ek ek karke dikhata hai)
+    val stickerQueue = mutableStateListOf<PartyStickerEvent>()
 
     private val main = Handler(Looper.getMainLooper())
     private var registered = false
@@ -243,6 +245,10 @@ object PartyStore {
             is ServerMessage.PartyChatMsg -> {
                 chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official))
                 while (chat.size > 80) chat.removeAt(0)
+            }
+            is ServerMessage.PartySticker -> if (state != null) {
+                stickerQueue.add(PartyStickerEvent(System.nanoTime(), msg.name, msg.stickerId, msg.count))
+                while (stickerQueue.size > 6) stickerQueue.removeAt(0)
             }
             is ServerMessage.PartyJoin -> if (state != null) joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime())
             is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom; joinedRooms = msg.joinedRooms }
@@ -272,6 +278,7 @@ object PartyStore {
         joinBanner = null
         notice = null
         chat.clear()
+        stickerQueue.clear()
     }
 }
 
@@ -880,7 +887,7 @@ fun PartyRoomScreen(navController: NavController) {
     var draft by remember { mutableStateOf("") }
     var showPanel by remember { mutableStateOf(false) }     // DP tap -> Profile / Members / Moments
     var showSettings by remember { mutableStateOf(false) }  // panel ya Members ke gear se -> Settings
-    var showGifts by remember { mutableStateOf(false) }     // gift icon -> asli Gifts dialog (admin ke Gifts tab wale)
+    var showGifts by remember { mutableStateOf(false) }     // gift icon -> neeche Stickers ka sheet (4-4 ki line)
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
@@ -1405,6 +1412,14 @@ fun PartyRoomScreen(navController: NavController) {
                 DmChatScreen(navController, dmWith.toString(), onBack = { dmWith = 0L })
             }
         }
+        // Stickers: sab ke liye jo sticker aaye woh screen par; gift icon dabane par neeche 4-4 ka sheet
+        StickerOverlay(PartyStore.stickerQueue)
+        if (showGifts) {
+            StickerSheet(
+                onSend = { id, n -> BackendClient.partySticker(id, n); showGifts = false },
+                onDismiss = { showGifts = false }
+            )
+        }
         // Admin panel ke aage / sabse upar wale items (icons, GIF, text, buttons)
         ConfigScreenElements("room", navController, "front")
         ConfigScreenElements("room", navController, "top")
@@ -1412,7 +1427,6 @@ fun PartyRoomScreen(navController: NavController) {
     }
 
     // ---- Dialogs ----
-    if (showGifts) GiftsDialog(onDismiss = { showGifts = false })
     if (confirmExit) {
         AlertDialog(
             onDismissRequest = { confirmExit = false },
