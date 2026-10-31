@@ -336,7 +336,7 @@ private fun TopBar(
 
         Box(modifier = Modifier.homeLayout("coinPill").clickable { SoundManager.playClick(); onCoinClick() }) {
             Pill(
-                iconUrl = cfgImg("coinPill", "file:///android_asset/img/coin-icon.webp"),
+                iconUrl = cfgImg("coinPill", "file:///android_asset/img/coin-v.png"),
                 value = BackendClient.coinsText.ifBlank { formatAmount(coins) },
                 valueColor = Color(0xFFffd700),
                 addBg = Color.Transparent,

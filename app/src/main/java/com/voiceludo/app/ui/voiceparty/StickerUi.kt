@@ -1,0 +1,517 @@
+package com.voiceludo.app.ui.voiceparty
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import com.voiceludo.app.net.ServerMessage
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.voiceludo.app.audio.SoundManager
+import com.voiceludo.app.net.AppConfigStore
+import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.ui.ludo.coinIconUrl
+import com.voiceludo.app.ui.ludo.formatCoins
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+// ============================================================================
+// Room GIFTS — gift icon dabao -> neeche sheet: har gift ka naam + price (diamond/coin icon ke saath).
+// Gift select karo -> uske gird ring ghoomti hai + icon dhadakta hai. Neeche Send dabao ->
+// room ke sab logon ki screen par woh gift animation ke saath aata hai.
+//
+//   Tasveerein : app/src/main/assets/stickers/s001.webp ... s144.webp (transparent)
+//   Bhejna     : BackendClient.partySticker("s017", count) -> server -> "party_sticker" sab ko
+//   Naam / price badalna ho : neeche GIFTS list mein (order = s001, s002, ... s144)
+//   Naya gift jodna ho: file s145.webp assets/stickers mein rakho, GIFTS mein ek Gift(...) jodo,
+//                       STICKER_COUNT 145 karo aur backend party.go mein partyStickerCount bhi 145 karo.
+// ============================================================================
+
+const val STICKER_COUNT = 144
+
+data class PartyStickerEvent(val id: Long, val name: String, val stickerId: String, val count: Int = 1, val toName: String = "")
+
+// Bade gift ki patti (upar chalti hai)
+data class GiftBannerEvent(val id: Long, val name: String, val toName: String, val giftId: String, val giftName: String, val count: Int = 1)
+
+// Gift kis ko bheja ja sakta hai (mic par baithe DUSRE log)
+data class GiftRecipient(val gameId: Long, val name: String, val avatar: String)
+
+// Server ki asli gift list + prices. Khali ho to neeche ki local list dikhti hai; katta HAMESHA server ke price par hai.
+val giftPrices = mutableStateMapOf<String, ServerMessage.PartyGiftInfo>()
+
+fun stickerId(n: Int): String = "s" + n.toString().padStart(3, '0')
+fun stickerUrl(id: String): String = "file:///android_asset/stickers/$id.webp"
+
+// price: diamond mein (coin = true ho to coin mein). Naam wahi jo gift-list mein dikhta hai.
+private data class Gift(val name: String, val price: Int, val coin: Boolean = false)
+
+private val GIFTS = listOf(
+    Gift("Balloon", 1000, true), Gift("Speed Enco..", 5999), Gift("Snuggling S..", 1299), Gift("Evening Con..", 2999), Gift("Avocado", 9), Gift("Sweet Honey", 19), Gift("Manor After..", 5999), Gift("Naughty Chi..", 29),
+    Gift("Watermelon..", 3), Gift("Moonlight D..", 5999), Gift("Romantic Fl..", 5999), Gift("A Bottle of..", 9), Gift("Leisurely Va..", 3999), Gift("Splattered T..", 1099), Gift("Surfing", 3999), Gift("Gold Glove", 199),
+    Gift("Butterfly Fir..", 1299), Gift("Love at Sun..", 2999), Gift("Awesome Y..", 1099), Gift("Erupting Vol..", 5999), Gift("Beach Iced..", 9), Gift("Heart Gem", 29), Gift("Overflowing..", 29), Gift("Gold Medal", 399),
+    Gift("Ferris Wheel", 169999), Gift("Taco", 47500, true), Gift("Aerobatic T..", 169999), Gift("Merry-Go-R..", 34999), Gift("Throne", 54999), Gift("Hand Heart", 1999), Gift("Wolf & Moon", 43999), Gift("Island", 169999),
+    Gift("Forever Love", 2999), Gift("Yacht", 6999), Gift("Meteor Sho..", 199999), Gift("Donkey", 399), Gift("Castle", 199999), Gift("Hi", 9), Gift("Motorcycle", 7999), Gift("Helicopter", 6999),
+    Gift("Attention Fo..", 13999), Gift("Blue Rose", 199), Gift("Oh no!", 9), Gift("Love for You", 9), Gift("Roaring Lion", 43999), Gift("Cupid's Arro..", 1999), Gift("Race Car", 13999), Gift("Sweets for..", 1099),
+    Gift("Love Blessi..", 1299), Gift("Kiss", 399), Gift("Pink Sports..", 13999), Gift("Crow", 9), Gift("Purple Butte..", 19), Gift("Yellow Spor..", 6999), Gift("Golden Limo", 8999), Gift("Love Airdrop", 3999),
+    Gift("Heart Bubbl..", 4999), Gift("Fantasy Hor..", 6999), Gift("Crystal Dia..", 1999), Gift("Through the..", 5999), Gift("Rushing Co..", 169999), Gift("Love Diamo..", 15999), Gift("Love Conne..", 9999), Gift("Reborn Tiger", 6999),
+    Gift("Polar Bear", 5999), Gift("Feathers Bl..", 2999), Gift("Confession..", 5999), Gift("Custom Cro..", 2999), Gift("Luxury Yacht", 7999), Gift("Black Panth..", 8999), Gift("Moonlight L..", 5999), Gift("Red Sports..", 5999),
+    Gift("Puzzle of Lo..", 5999), Gift("AAAA", 2999), Gift("Galloping wi..", 6999), Gift("Black Luxur..", 5999), Gift("Reborn Lion", 6999), Gift("Happy Ferri..", 5999), Gift("Glory Road", 5999), Gift("Sweet Choc..", 1299),
+    Gift("Love Motto", 399), Gift("Romantic Pr..", 8999), Gift("Red Rose", 19), Gift("Love of Dia..", 5999), Gift("Jumping Do..", 5999), Gift("Flying Flower", 3999), Gift("Above the..", 5999), Gift("Race Car's..", 5999),
+    Gift("Legacy of R..", 8999), Gift("Best Biker", 6999), Gift("Eagle King", 8999), Gift("Luxury Car..", 5999), Gift("Romantic D..", 6999), Gift("King and Dr..", 7999), Gift("Private Jet", 6999), Gift("Waving Bear", 399),
+    Gift("Jet Ski Ride", 6999), Gift("Golden Mel..", 5999), Gift("Thunder Me..", 6999), Gift("I LOVE YOU!", 5999), Gift("Love Birds", 399), Gift("True Love R..", 5999), Gift("Diamond S..", 99), Gift("Galaxy Rose", 5999),
+    Gift("Congrats!", 999), Gift("Fireworks", 4999), Gift("Flying Carp..", 5999), Gift("Sapphire Ne..", 199), Gift("Ain Dubai", 5999), Gift("Skyline Flig..", 5999), Gift("Mini Carous..", 99), Gift("Romantic Tr..", 6999),
+    Gift("Apology Let..", 999), Gift("Congratulati..", 999), Gift("Leopard King", 8999), Gift("Dragon of Bl..", 5999), Gift("Cute Snow..", 99), Gift("Urban Night..", 5999), Gift("Drink Tea", 399), Gift("Surprise Gift", 399),
+    Gift("Heart of Oc..", 13999), Gift("Sweet Milk..", 699), Gift("Coastal Rush", 5999), Gift("Fire Extingu..", 699), Gift("Flamingos i..", 2999), Gift("Antelope", 399), Gift("Confession..", 999), Gift("Thank-You..", 999),
+    Gift("Desert Ante..", 4999), Gift("Desert Raci..", 5999), Gift("Mystery Gift..", 299), Gift("Desert Cam..", 1299), Gift("Ocean Rom..", 4999), Gift("Gold Lion", 699), Gift("Magic Castle", 5999), Gift("Beautiful M..", 999),
+    Gift("Shooting St..", 799), Gift("Messenger..", 69), Gift("The Gala Ar..", 5999), Gift("Palm Tree", 3999), Gift("Burning Win..", 5999), Gift("Sky Fleet", 5999), Gift("Romantic J..", 8999), Gift("Heartbeat..", 29)
+)
+
+private val GIFT_COUNTS = listOf(1, 5, 10, 20, 50, 99)
+
+private fun giftAt(idx: Int): Gift {
+    val g0 = GIFTS[idx]
+    val sg = giftPrices[stickerId(idx + 1)] ?: return g0
+    return Gift(sg.name.ifBlank { g0.name }, sg.price.toInt(), sg.coins)
+}
+private val GEM_TEXT = Color(0xFF3FC3FF)
+private val COIN_TEXT = Color(0xFFFFD700)
+
+// ---- Icons: diamond = wohi jo home/profile par hai (admin panel "gemPill"), coin = "coinPill" ----
+@Composable
+private fun CoinIcon(size: Dp) {
+    val url = coinIconUrl()
+    AsyncImage(model = url, contentDescription = null, modifier = Modifier.size(size))
+}
+
+@Composable
+private fun GemIcon(size: Dp) {
+    val url = AppConfigStore.element("gemPill").image
+    if (url.isNotBlank()) {
+        AsyncImage(model = url, contentDescription = null, modifier = Modifier.size(size))
+    } else {
+        // Panel mein image na ho to khud bana hua diamond
+        Canvas(Modifier.size(size)) {
+            val w = this.size.width
+            val h = this.size.height
+            val top = Path().apply {
+                moveTo(w * 0.22f, h * 0.08f); lineTo(w * 0.78f, h * 0.08f)
+                lineTo(w, h * 0.38f); lineTo(0f, h * 0.38f); close()
+            }
+            val bottom = Path().apply {
+                moveTo(0f, h * 0.38f); lineTo(w, h * 0.38f); lineTo(w * 0.5f, h); close()
+            }
+            drawPath(top, Brush.verticalGradient(listOf(Color(0xFF9BF3FF), Color(0xFF2EC4FF))))
+            drawPath(bottom, Brush.verticalGradient(listOf(Color(0xFF2EC4FF), Color(0xFF1565D8))))
+            drawLine(Color(0x88FFFFFF), Offset(w * 0.35f, h * 0.38f), Offset(w * 0.5f, h * 0.08f), strokeWidth = w * 0.04f)
+            drawLine(Color(0x88FFFFFF), Offset(w * 0.65f, h * 0.38f), Offset(w * 0.5f, h * 0.08f), strokeWidth = w * 0.04f)
+        }
+    }
+}
+
+@Composable
+private fun PriceTag(price: Int, coin: Boolean, iconSize: Dp, fontSize: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        if (coin) CoinIcon(iconSize) else GemIcon(iconSize)
+        Spacer(Modifier.width(3.dp))
+        Text(
+            price.toString(), color = if (coin) COIN_TEXT else GEM_TEXT,
+            fontSize = fontSize.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun BalancePill(coin: Boolean) {
+    val text = if (coin) BackendClient.coinsText.ifBlank { formatCoins(BackendClient.coins) }
+    else BackendClient.diamondsText.ifBlank { formatCoins(BackendClient.diamonds) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.height(30.dp).clip(RoundedCornerShape(15.dp))
+            .background(Color(0x33FFFFFF)).padding(horizontal = 9.dp)
+    ) {
+        if (coin) CoinIcon(16.dp) else GemIcon(16.dp)
+        Spacer(Modifier.width(4.dp))
+        Text(text, color = if (coin) COIN_TEXT else GEM_TEXT, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+// Select hue gift ke gird ghoomti rangeen ring + halki chamak
+private fun Modifier.selectedRing(angle: Float, glow: Float): Modifier = drawBehind {
+    val r = 16.dp.toPx()
+    val bw = 2.5.dp.toPx()
+    drawRoundRect(
+        brush = Brush.radialGradient(
+            listOf(Color(0xFF4FA3FF).copy(alpha = 0.16f + 0.22f * glow), Color.Transparent),
+            center = center, radius = size.maxDimension * 0.8f
+        ),
+        cornerRadius = CornerRadius(r, r)
+    )
+    val outer = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r, r))) }
+    val inner = Path().apply {
+        addRoundRect(RoundRect(bw, bw, size.width - bw, size.height - bw, CornerRadius(r - bw, r - bw)))
+    }
+    val ring = Path.combine(PathOperation.Difference, outer, inner)
+    clipPath(ring) {
+        rotate(angle, pivot = center) {
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    listOf(
+                        Color(0xFF4FA3FF), Color(0xFF00E5FF), Color(0xFFFFD700),
+                        Color(0xFFFF4FD8), Color(0xFF4FA3FF)
+                    ),
+                    center = center
+                ),
+                radius = size.maxDimension, center = center
+            )
+        }
+    }
+}
+
+@Composable
+private fun GiftCell(idx: Int, selected: Boolean, onClick: () -> Unit) {
+    val g = giftAt(idx)
+    var pulse = 1f
+    var angle = 0f
+    if (selected) {
+        val t = rememberInfiniteTransition(label = "giftSel")
+        val s by t.animateFloat(
+            1f, 1.14f, infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse"
+        )
+        val a by t.animateFloat(
+            0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "ring"
+        )
+        pulse = s
+        angle = a
+    }
+    val glow = ((pulse - 1f) / 0.14f).coerceIn(0f, 1f)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .then(if (selected) Modifier.background(Color(0x224FA3FF)).selectedRing(angle, glow) else Modifier)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
+            .padding(horizontal = 3.dp, vertical = 6.dp)
+    ) {
+        AsyncImage(
+            model = stickerUrl(stickerId(idx + 1)), contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).padding(8.dp)
+                .graphicsLayer { scaleX = pulse; scaleY = pulse }
+        )
+        Text(
+            g.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(2.dp))
+        PriceTag(g.price, g.coin, 13.dp, 12)
+    }
+}
+
+// ---- Neeche ka sheet: 4 gifts ek line mein (naam + price), upar-neeche scroll, neeche Send bar ----
+@Composable
+fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) -> Unit, onDismiss: () -> Unit) {
+    BackHandler { onDismiss() }
+    LaunchedEffect(Unit) { BackendClient.partyGifts() } // server se asli prices
+    var sel by remember { mutableStateOf(-1) }
+    var toId by remember { mutableStateOf(0L) }
+    val to = if (recipients.any { it.gameId == toId }) toId else (recipients.firstOrNull()?.gameId ?: 0L)
+    var countIdx by remember { mutableStateOf(0) }
+    val count = GIFT_COUNTS[countIdx]
+    Box(Modifier.fillMaxSize()) {
+        // Piche andhera — us par tap = sheet band
+        Box(
+            Modifier.fillMaxSize().background(Color(0x66000000)).clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null
+            ) { onDismiss() }
+        )
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.6f)
+                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF16213E), Color(0xFF0B1226))))
+                .pointerInput(Unit) { detectTapGestures { } } // sheet par tap piche wale tak na jaye
+                .navigationBarsPadding()
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Gifts", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.weight(1f)
+                )
+                BalancePill(coin = true)
+                Spacer(Modifier.width(6.dp))
+                BalancePill(coin = false)
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.size(32.dp).clip(CircleShape).background(Color(0x33FFFFFF)).clickable { onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) { Text("\u2715", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) {
+                // Server ne jo gift band kar diye wo na dikhein (list aane ke baad)
+                val visible = (0 until GIFTS.size).filter { giftPrices.isEmpty() || giftPrices.containsKey(stickerId(it + 1)) }
+                items(visible.size) { k ->
+                    val i = visible[k]
+                    GiftCell(i, selected = sel == i) {
+                        SoundManager.playClick()
+                        sel = if (sel == i) -1 else i
+                    }
+                }
+            }
+            // ---- Kisko bhejna hai: mic par baithe DUSRE log (apne aap ko gift nahi ja sakta; server bhi rokta hai) ----
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("To", color = Color(0xFFBBC6E0), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                if (recipients.isEmpty()) {
+                    Text("No one else is in this room yet", color = Color(0xFF8E9AB8), fontSize = 12.sp)
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(recipients.size) { k ->
+                            val u = recipients[k]
+                            val on = u.gameId == to
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.width(56.dp).clickable(
+                                    interactionSource = remember { MutableInteractionSource() }, indication = null
+                                ) { SoundManager.playClick(); toId = u.gameId }
+                            ) {
+                                Box(
+                                    Modifier.size(40.dp).clip(CircleShape)
+                                        .border(2.dp, if (on) Color(0xFF2F9BFF) else Color.Transparent, CircleShape)
+                                ) { AvatarImage(u.avatar, 40.dp) }
+                                Text(
+                                    u.name, color = if (on) Color.White else Color(0xFFBBC6E0), fontSize = 10.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            // ---- Neeche bar: selected gift | quantity | Send ----
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp))
+                        .border(1.5.dp, Color(0xFF2F6FD6), RoundedCornerShape(23.dp))
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (sel < 0) {
+                        Text("--", color = Color(0xFFBBC6E0), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        val g = giftAt(sel)
+                        Text(
+                            g.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        PriceTag(g.price * count, g.coin, 14.dp, 13)
+                    }
+                }
+                Row(
+                    Modifier.height(46.dp).clip(RoundedCornerShape(23.dp))
+                        .border(1.5.dp, Color(0xFF2F6FD6), RoundedCornerShape(23.dp))
+                        .clickable { SoundManager.playClick(); countIdx = (countIdx + 1) % GIFT_COUNTS.size }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("x$count", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.width(6.dp))
+                    Text("^", color = Color(0xFFBBC6E0), fontSize = 15.sp, fontWeight = FontWeight.Black)
+                }
+                Box(
+                    Modifier.height(46.dp).width(92.dp).clip(RoundedCornerShape(23.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                if (sel >= 0 && to != 0L) listOf(Color(0xFF1E90FF), Color(0xFF2563EB))
+                                else listOf(Color(0x661E90FF), Color(0x662563EB))
+                            )
+                        )
+                        .clickable(enabled = sel >= 0 && to != 0L) {
+                            SoundManager.playClick()
+                            onSend(stickerId(sel + 1), count, to)
+                        },
+                    contentAlignment = Alignment.Center
+                ) { Text("Send", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black) }
+            }
+        }
+    }
+}
+
+// ---- Bade gift ki patti: screen ke upar, dayen se bayen chalti hai (sab rooms mein, server bhejta hai) ----
+@Composable
+fun GiftBannerOverlay(queue: List<GiftBannerEvent>) {
+    val current = queue.firstOrNull() ?: return
+    key(current.id) {
+        var boxW by remember { mutableStateOf(0) }
+        var contentW by remember { mutableStateOf(0) }
+        val x = remember { Animatable(0f) }
+        LaunchedEffect(boxW, contentW) {
+            if (boxW > 0 && contentW > 0) {
+                x.snapTo(boxW.toFloat())
+                x.animateTo(-contentW.toFloat(), tween(durationMillis = 7000, easing = LinearEasing))
+                PartyStore.bannerQueue.removeAll { it.id == current.id }
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(top = 104.dp).fillMaxWidth().height(34.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xE6B4005A), Color(0xE66A1BDB), Color(0xE61E5BFF))))
+                    .onSizeChanged { boxW = it.width }
+            ) {
+                Row(
+                    Modifier.align(Alignment.CenterStart).wrapContentWidth(Alignment.Start, unbounded = true)
+                        .onSizeChanged { contentW = it.width }
+                        .offset { IntOffset(x.value.toInt(), 0) }
+                        .graphicsLayer { this.alpha = if (boxW > 0 && contentW > 0) 1f else 0f },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AsyncImage(
+                        model = stickerUrl(current.giftId), contentDescription = null,
+                        contentScale = ContentScale.Fit, modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        current.name + " sent " + current.giftName + (if (current.count > 1) " x" + current.count else "") +
+                            " to " + current.toName,
+                        color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    AsyncImage(
+                        model = stickerUrl(current.giftId), contentDescription = null,
+                        contentScale = ContentScale.Fit, modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---- Room ki screen par aata hua gift (pop-in, ruk kar, halka upar ja kar gayab) ----
+@Composable
+fun StickerOverlay(queue: List<PartyStickerEvent>) {
+    val current = queue.firstOrNull() ?: return
+    key(current.id) {
+        val scale = remember { Animatable(0.2f) }
+        val alpha = remember { Animatable(0f) }
+        val lift = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            launch { scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
+            launch { alpha.animateTo(1f, tween(180)) }
+            // Bahut gifts line mein hon to jaldi jaldi dikhao
+            delay(if (queue.size > 2) 900L else 2300L)
+            launch { lift.animateTo(-60f, tween(450)) }
+            alpha.animateTo(0f, tween(450))
+            PartyStore.stickerQueue.removeAll { it.id == current.id }
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.offset(y = (-40).dp).graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    this.alpha = alpha.value
+                    translationY = lift.value
+                }
+            ) {
+                AsyncImage(
+                    model = stickerUrl(current.stickerId), contentDescription = null,
+                    contentScale = ContentScale.Fit, modifier = Modifier.size(230.dp)
+                )
+                Text(
+                    (if (current.toName.isNotBlank()) current.name + " \u2192 " + current.toName else current.name) +
+                        (if (current.count > 1) "  x" + current.count else ""),
+                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x99000000))
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}

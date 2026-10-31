@@ -223,6 +223,10 @@ object PartyStore {
     var notice by mutableStateOf<String?>(null)
     var joinBanner by mutableStateOf<PartyJoinBanner?>(null)
     val chat = mutableStateListOf<PartyChatLine>()
+    // Room mein aaye stickers ki line (StickerOverlay ek ek karke dikhata hai)
+    val stickerQueue = mutableStateListOf<PartyStickerEvent>()
+    // Bade gift ki patti (sab rooms mein upar chalti hai)
+    val bannerQueue = mutableStateListOf<GiftBannerEvent>()
 
     private val main = Handler(Looper.getMainLooper())
     private var registered = false
@@ -243,6 +247,26 @@ object PartyStore {
             is ServerMessage.PartyChatMsg -> {
                 chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official))
                 while (chat.size > 80) chat.removeAt(0)
+            }
+            is ServerMessage.PartySticker -> if (state != null) {
+                stickerQueue.add(PartyStickerEvent(System.nanoTime(), msg.name, msg.stickerId, msg.count))
+                while (stickerQueue.size > 6) stickerQueue.removeAt(0)
+            }
+            is ServerMessage.PartyGift -> if (state != null) {
+                stickerQueue.add(PartyStickerEvent(System.nanoTime(), msg.name, msg.giftId, msg.count, msg.toName))
+                while (stickerQueue.size > 6) stickerQueue.removeAt(0)
+                // Jis ko gift mila usko batao kitne diamonds mile
+                if (msg.payout > 0 && msg.toGameId != 0L && msg.toGameId == BackendClient.gameId) {
+                    notice = "You received " + msg.payout + " diamonds from " + msg.name
+                }
+            }
+            is ServerMessage.PartyGiftBanner -> if (state != null) {
+                bannerQueue.add(GiftBannerEvent(System.nanoTime(), msg.name, msg.toName, msg.giftId, msg.giftName, msg.count))
+                while (bannerQueue.size > 5) bannerQueue.removeAt(0)
+            }
+            is ServerMessage.PartyGifts -> {
+                giftPrices.clear()
+                msg.gifts.forEach { giftPrices[it.id] = it }
             }
             is ServerMessage.PartyJoin -> if (state != null) joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime())
             is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom; joinedRooms = msg.joinedRooms }
@@ -272,6 +296,8 @@ object PartyStore {
         joinBanner = null
         notice = null
         chat.clear()
+        stickerQueue.clear()
+        bannerQueue.clear()
     }
 }
 
@@ -880,7 +906,7 @@ fun PartyRoomScreen(navController: NavController) {
     var draft by remember { mutableStateOf("") }
     var showPanel by remember { mutableStateOf(false) }     // DP tap -> Profile / Members / Moments
     var showSettings by remember { mutableStateOf(false) }  // panel ya Members ke gear se -> Settings
-    var showGifts by remember { mutableStateOf(false) }     // gift icon -> asli Gifts dialog (admin ke Gifts tab wale)
+    var showGifts by remember { mutableStateOf(false) }     // gift icon -> neeche Stickers ka sheet (4-4 ki line)
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
@@ -1405,6 +1431,22 @@ fun PartyRoomScreen(navController: NavController) {
                 DmChatScreen(navController, dmWith.toString(), onBack = { dmWith = 0L })
             }
         }
+        // Stickers: sab ke liye jo sticker aaye woh screen par; gift icon dabane par neeche 4-4 ka sheet
+        StickerOverlay(PartyStore.stickerQueue)
+        GiftBannerOverlay(PartyStore.bannerQueue)
+        if (showGifts) {
+            StickerSheet(
+                // Mic par baithe pehle, phir room ke baaki log (apne aap ko nahi)
+                recipients = run {
+                    val s = PartyStore.state
+                    val fromSeats = (s?.seats ?: emptyList()).filter { it.taken }.map { GiftRecipient(it.gameId, it.name, it.avatar) }
+                    val fromUsers = (s?.users ?: emptyList()).map { GiftRecipient(it.gameId, it.name, it.avatar) }
+                    (fromSeats + fromUsers).filter { it.gameId != 0L && it.gameId != BackendClient.gameId }.distinctBy { it.gameId }
+                },
+                onSend = { id, n, to -> BackendClient.partyGift(id, n, to); showGifts = false },
+                onDismiss = { showGifts = false }
+            )
+        }
         // Admin panel ke aage / sabse upar wale items (icons, GIF, text, buttons)
         ConfigScreenElements("room", navController, "front")
         ConfigScreenElements("room", navController, "top")
@@ -1412,7 +1454,6 @@ fun PartyRoomScreen(navController: NavController) {
     }
 
     // ---- Dialogs ----
-    if (showGifts) GiftsDialog(onDismiss = { showGifts = false })
     if (confirmExit) {
         AlertDialog(
             onDismissRequest = { confirmExit = false },

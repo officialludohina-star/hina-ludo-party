@@ -156,7 +156,7 @@ fun LudoModeSelectScreen(navController: NavController) {
                             .background(Color.Black.copy(alpha = 0.35f))
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
-                        AsyncImage(model = COIN_ICON, contentDescription = null, modifier = Modifier.size(22.dp))
+                        AsyncImage(model = coinIconUrl(), contentDescription = null, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(formatCoins(bet), color = Color(0xFFffe066), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                     }
