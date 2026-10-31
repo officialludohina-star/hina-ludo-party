@@ -169,7 +169,9 @@ const val PARTY_WELCOME_TEXT = "Welcome to Voice Ludo Party. Please respect each
 // ============================================================================
 // PartyStore — backend ke party messages ek hi jagah jama karta hai (lobby aur room dono dekhte hain)
 // ============================================================================
-data class PartyChatLine(val name: String, val text: String, val mine: Boolean, val official: Boolean = false)
+data class PartyChatLine(val name: String, val text: String, val mine: Boolean, val official: Boolean = false, val gift: PartyGiftLine? = null)
+// Chat mein khadi rehne wali gift line (room chhodne par chat ke saath saaf ho jati hai)
+data class PartyGiftLine(val giftId: String, val giftName: String, val count: Int, val toName: String, val fromGameId: Long, val toGameId: Long, val fromAvatar: String = "")
 // Koi room mein aaya -> chat ke upar 3 sec "entered the room" effect (DP + role + naam). seq har baar naya, taake wohi banda dobara aaye to bhi dikhe.
 data class PartyJoinBanner(val name: String, val avatar: String, val role: String, val seq: Long)
 
@@ -246,13 +248,21 @@ object PartyStore {
             }
             is ServerMessage.PartyChatMsg -> {
                 chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official))
-                while (chat.size > 80) chat.removeAt(0)
+                while (chat.size > 150) chat.removeAt(0)
             }
             is ServerMessage.PartySticker -> if (state != null) {
                 stickerQueue.add(PartyStickerEvent(System.nanoTime(), msg.name, msg.stickerId, msg.count))
                 while (stickerQueue.size > 6) stickerQueue.removeAt(0)
             }
             is ServerMessage.PartyGift -> if (state != null) {
+                // Dene wale ki DP (room ki list / mic seats se), taake wo chat line mein dikhe — baad mein room chhod de to bhi
+                val fromAv = state?.users?.firstOrNull { it.gameId == msg.gameId }?.avatar?.takeIf { it.isNotBlank() }
+                    ?: state?.seats?.firstOrNull { it.taken && it.gameId == msg.gameId }?.avatar ?: ""
+                chat.add(PartyChatLine(
+                    msg.name, "", msg.gameId != 0L && msg.gameId == BackendClient.gameId,
+                    gift = PartyGiftLine(msg.giftId, msg.giftName, msg.count, msg.toName, msg.gameId, msg.toGameId, fromAv)
+                ))
+                while (chat.size > 150) chat.removeAt(0)
                 stickerQueue.add(PartyStickerEvent(System.nanoTime(), msg.name, msg.giftId, msg.count, msg.toName))
                 while (stickerQueue.size > 6) stickerQueue.removeAt(0)
                 // Jis ko gift mila usko batao kitne diamonds mile
@@ -403,17 +413,38 @@ private fun HouseIcon(size: Dp, color: Color) {
 
 private fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
-// Gift bhejne ke baad 4 second mein server se kuch bhi (gift / wallet / error) na aaye to saaf batao —
-// matlab server (Railway) par purana backend chal raha hai jo party_gift samajhta hi nahi.
-private fun giftReplyWatch(ctx: Context) {
-    val got = java.util.concurrent.atomic.AtomicBoolean(false)
-    val l: (ServerMessage) -> Unit = { m ->
-        if (m is ServerMessage.PartyGift || m is ServerMessage.Wallet || m is ServerMessage.Err) got.set(true)
+// Gift bhejne ke baad server ke jawab ka intezar. Jawab (gift / wallet) aaye => onOk (sheet ab band hogi).
+// Error aaye ya 4 second mein kuch na aaye => sheet khuli rehti hai taake user dobara koshish kar sake.
+// Timeout ka matlab: server (Railway) par purana backend chal raha hai jo party_gift samajhta hi nahi.
+private var giftPending = false
+
+private fun giftReplyWatch(ctx: Context, onOk: () -> Unit) {
+    giftPending = true
+    val done = java.util.concurrent.atomic.AtomicBoolean(false)
+    lateinit var l: (ServerMessage) -> Unit
+    l = { m ->
+        if (!done.get()) {
+            when (m) {
+                is ServerMessage.PartyGift, is ServerMessage.Wallet -> {
+                    done.set(true); giftPending = false
+                    BackendClient.removeListener(l)
+                    onOk()
+                }
+                is ServerMessage.Err -> {
+                    done.set(true); giftPending = false
+                    BackendClient.removeListener(l)
+                }
+                else -> {}
+            }
+        }
     }
     BackendClient.addListener(l)
     Handler(Looper.getMainLooper()).postDelayed({
-        BackendClient.removeListener(l)
-        if (!got.get()) Toast.makeText(ctx, "Server did not reply to the gift. The backend on Railway needs the latest update.", Toast.LENGTH_LONG).show()
+        if (done.compareAndSet(false, true)) {
+            giftPending = false
+            BackendClient.removeListener(l)
+            Toast.makeText(ctx, "Server did not reply to the gift. The backend on Railway needs the latest update.", Toast.LENGTH_LONG).show()
+        }
     }, 4000L)
 }
 
@@ -920,6 +951,7 @@ fun PartyRoomScreen(navController: NavController) {
     var draft by remember { mutableStateOf("") }
     var showPanel by remember { mutableStateOf(false) }     // DP tap -> Profile / Members / Moments
     var showSettings by remember { mutableStateOf(false) }  // panel ya Members ke gear se -> Settings
+    var giftTo by remember { mutableStateOf(0L) }            // chat ke return-gift icon se: sheet mein pehle se select hone wala banda (0 = koi nahi)
     var showGifts by remember { mutableStateOf(false) }     // gift icon -> neeche Stickers ka sheet (4-4 ki line)
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
@@ -1282,6 +1314,16 @@ fun PartyRoomScreen(navController: NavController) {
                         )
                         return@items
                     }
+                    val g = line.gift
+                    if (g != null) {
+                        GiftChatLine(
+                            line = g, senderName = line.name, mine = line.mine,
+                            // Return-gift icon sirf us ko jise gift mila
+                            showReturn = g.toGameId != 0L && g.toGameId == BackendClient.gameId,
+                            onReturn = { SoundManager.playClick(); giftTo = g.fromGameId; showGifts = true }
+                        )
+                        return@items
+                    }
                     Text(
                         androidx.compose.ui.text.buildAnnotatedString {
                             pushStyle(androidx.compose.ui.text.SpanStyle(color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontWeight = FontWeight.Black))
@@ -1450,6 +1492,7 @@ fun PartyRoomScreen(navController: NavController) {
         GiftBannerOverlay(PartyStore.bannerQueue)
         if (showGifts) {
             StickerSheet(
+                initialTo = giftTo,
                 // Mic par baithe pehle, phir room ke baaki log — apne aap ko bhi gift bhej sakte hain ("Me")
                 recipients = run {
                     val s = PartyStore.state
@@ -1459,8 +1502,14 @@ fun PartyRoomScreen(navController: NavController) {
                     (fromSeats + fromUsers).filter { it.gameId != 0L }.distinctBy { it.gameId }
                         .map { if (it.gameId == me) it.copy(name = "Me") else it }
                 },
-                onSend = { id, n, to -> BackendClient.partyGift(id, n, to); showGifts = false; giftReplyWatch(context) },
-                onDismiss = { showGifts = false }
+                onSend = { id, n, to ->
+                    // Pichla gift abhi process ho raha ho to dobara na bhejo (double charge se bachne ke liye)
+                    if (!giftPending) {
+                        BackendClient.partyGift(id, n, to)
+                        giftReplyWatch(context) { showGifts = false; giftTo = 0L }
+                    }
+                },
+                onDismiss = { showGifts = false; giftTo = 0L }
             )
         }
         // Admin panel ke aage / sabse upar wale items (icons, GIF, text, buttons)
