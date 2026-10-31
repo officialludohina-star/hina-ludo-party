@@ -203,6 +203,14 @@ sealed class ServerMessage {
         val moments: List<PartyMoment>, val notice: String,
         val seatsOpen: Int = 5, val seats10Available: Boolean = false, val seatsShown: Int = 10
     ) : ServerMessage()
+    data class PartySticker(val name: String, val gameId: Long, val stickerId: String, val count: Int = 1) : ServerMessage()
+    // PAID gift: server ne paisa kaat liya, room ke sab ko aata hai (bhejne wala -> lene wala)
+    data class PartyGift(val name: String, val gameId: Long, val toName: String, val toGameId: Long, val giftId: String, val giftName: String, val count: Int = 1, val coins: Boolean = false, val payout: Long = 0L) : ServerMessage()
+    // Bade gift par SAB rooms mein upar chalne wali patti
+    data class PartyGiftBanner(val name: String, val gameId: Long, val toName: String, val toGameId: Long, val giftId: String, val giftName: String, val count: Int = 1, val coins: Boolean = false, val room: String = "") : ServerMessage()
+    // Server ki asli gift list + prices (app inhi ko dikhati hai)
+    data class PartyGiftInfo(val id: String, val name: String, val price: Long, val coins: Boolean)
+    data class PartyGifts(val gifts: List<PartyGiftInfo>) : ServerMessage()
     data class PartyChatMsg(val name: String, val gameId: Long, val text: String, val official: Boolean = false) : ServerMessage()
     data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "", val joined: Boolean = false, val announcement: String = "")
     data class PartyRooms(val rooms: List<PartyRoomItem>, val myRoomId: String = "", val myRoom: PartyRoomItem? = null, val joinedRooms: List<PartyRoomItem> = emptyList()) : ServerMessage()
@@ -671,6 +679,18 @@ object BackendClient {
     // field = "post" (str = text) | "delete" (str = moment id)
     fun partyMoment(field: String, str: String) {
         send(JSONObject().put("type", "party_moment").put("field", field).put("str", str))
+    }
+    // Sticker bhejo: id "s001".."s144" (assets/stickers/). Server room ke sab ko "party_sticker" bhejta hai.
+    fun partySticker(id: String, count: Int = 1) {
+        send(JSONObject().put("type", "party_sticker").put("text", id).put("count", count))
+    }
+    // PAID gift: toGameId = jis ko dena hai (apne aap ko nahi ja sakta). Price/balance sab server dekhta hai.
+    fun partyGift(id: String, count: Int, toGameId: Long) {
+        send(JSONObject().put("type", "party_gift").put("text", id).put("count", count).put("game_id", toGameId))
+    }
+    // Server se gift list + asli prices mangao
+    fun partyGifts() {
+        send(JSONObject().put("type", "party_gifts"))
     }
     fun partyChat(text: String) {
         val t = text.trim()
@@ -1194,6 +1214,26 @@ object BackendClient {
                         notice = obj.optString("notice")
                     )
                 }
+                "party_gift" -> ServerMessage.PartyGift(
+                    obj.optString("name"), obj.optLong("game_id"), obj.optString("to_name"), obj.optLong("to_game_id"),
+                    obj.optString("gift"), obj.optString("gift_name"), obj.optInt("count", 1), obj.optBoolean("coins", false), obj.optLong("payout", 0L)
+                )
+                "party_gift_banner" -> ServerMessage.PartyGiftBanner(
+                    obj.optString("name"), obj.optLong("game_id"), obj.optString("to_name"), obj.optLong("to_game_id"),
+                    obj.optString("gift"), obj.optString("gift_name"), obj.optInt("count", 1), obj.optBoolean("coins", false), obj.optString("room")
+                )
+                "party_gifts" -> {
+                    val arr = obj.optJSONArray("gifts")
+                    val list = ArrayList<ServerMessage.PartyGiftInfo>()
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val g = arr.optJSONObject(i) ?: continue
+                            list.add(ServerMessage.PartyGiftInfo(g.optString("id"), g.optString("name"), g.optLong("price"), g.optBoolean("coins", false)))
+                        }
+                    }
+                    ServerMessage.PartyGifts(list)
+                }
+                "party_sticker" -> ServerMessage.PartySticker(obj.optString("name"), obj.optLong("game_id"), obj.optString("sticker"), obj.optInt("count", 1))
                 "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false))
                 "party_rooms" -> {
                     val arr = obj.optJSONArray("rooms")
