@@ -421,6 +421,9 @@ fun ProfileEditScreen(navController: NavController) {
                 }
             }
 
+            // ---- Mile hue gifts (game mein jo gift laga wo yahan neeche dikhta hai) ----
+            ProfileGiftsCard(gameId)
+
             Spacer(Modifier.height(28.dp))
         }
         // Panel ke items jo "Icons ke AAGE" set hain
@@ -542,6 +545,72 @@ fun ProfileEditScreen(navController: NavController) {
 
 // Label jo har field box ke upar dikhta hai (jaisa "Username (0/3 times per
 // day)", "Gender", "Country", "Bio" reference image mein).
+// ---- Apni profile ke neeche: jo gifts mile (room ke card jaisa hi data, mint theme mein) ----
+@Composable
+private fun ProfileGiftsCard(gameId: Long) {
+    var gifts by remember(gameId) { mutableStateOf<List<com.voiceludo.app.net.ServerMessage.ReceivedGift>>(emptyList()) }
+    var total by remember(gameId) { mutableStateOf(0L) }
+    var loaded by remember(gameId) { mutableStateOf(false) }
+    DisposableEffect(gameId) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val l: (com.voiceludo.app.net.ServerMessage) -> Unit = { m ->
+            if (m is com.voiceludo.app.net.ServerMessage.PartyUserGifts && m.gameId == gameId) {
+                main.post { gifts = m.gifts; total = m.total; loaded = true }
+            } else if (m is com.voiceludo.app.net.ServerMessage.PartyGift && m.toGameId == gameId) {
+                main.post { BackendClient.partyUserGifts(gameId) }
+            }
+        }
+        BackendClient.addListener(l)
+        if (gameId > 0L) BackendClient.partyUserGifts(gameId)
+        onDispose { BackendClient.removeListener(l) }
+    }
+    Column(
+        Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp)).background(CardBg).border(1.dp, CardBorder, RoundedCornerShape(20.dp))
+            .padding(18.dp)
+    ) {
+        Text(
+            if (total > 0) "Gifts  ($total)" else "Gifts",
+            color = CardLabelColor, fontSize = 15.sp, fontWeight = FontWeight.Black
+        )
+        Spacer(Modifier.height(10.dp))
+        if (gifts.isEmpty()) {
+            Text(
+                if (loaded) "No gifts yet" else "Loading...",
+                color = CardPlaceholderColor, fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        } else {
+            gifts.chunked(4).forEach { rowItems ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    rowItems.forEach { g ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.size(62.dp).clip(RoundedCornerShape(12.dp)).background(CardFieldBoxBg)
+                                    .border(1.dp, CardFieldBoxBorder, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AsyncImage(
+                                    model = stickerUrl(g.id), contentDescription = null,
+                                    contentScale = ContentScale.Fit, modifier = Modifier.size(54.dp)
+                                )
+                            }
+                            Text(
+                                g.name, color = CardValueColor, fontSize = 10.sp,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Text("x${g.count}", color = CardLabelColor, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                    repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun FieldLabel(text: String) {
     Text(
