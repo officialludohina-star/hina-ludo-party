@@ -201,8 +201,14 @@ sealed class ServerMessage {
         val isOwner: Boolean, val isAdmin: Boolean, val isMember: Boolean,
         val members: List<PartyMember>, val blocked: List<PartyBlockedUser>, val ops: List<PartyOp>,
         val moments: List<PartyMoment>, val notice: String,
-        val seatsOpen: Int = 5, val seats10Available: Boolean = false, val seatsShown: Int = 10
+        val seatsOpen: Int = 5, val seats10Available: Boolean = false, val seatsShown: Int = 10,
+        // Room type (0 Standard ... 5 Villa) aur Upgrade screen ke liye saari tiers
+        val tier: Int = 0, val tiers: List<RoomTierInfo> = emptyList()
     ) : ServerMessage()
+    data class RoomTierInfo(
+        val name: String, val liveMax: Int, val adminMax: Int, val deputyMax: Int, val memberMax: Int,
+        val pop: Double, val price: Long, val welcome: Boolean = false, val autoClean: Boolean = false
+    )
     data class PartySticker(val name: String, val gameId: Long, val stickerId: String, val count: Int = 1) : ServerMessage()
     // PAID gift: server ne paisa kaat liya, room ke sab ko aata hai (bhejne wala -> lene wala)
     data class PartyGift(val name: String, val gameId: Long, val toName: String, val toGameId: Long, val giftId: String, val giftName: String, val count: Int = 1, val coins: Boolean = false, val payout: Long = 0L) : ServerMessage()
@@ -696,6 +702,10 @@ object BackendClient {
         send(JSONObject().put("type", "party_gifts"))
     }
     // Kisi user (Game ID) ko ab tak mile gifts mangao -> ServerMessage.PartyUserGifts
+    // Room ko ooncha type (0..5) par le jao — us type ke diamonds katte hain (sirf room owner)
+    fun partyUpgrade(tier: Int) {
+        send(JSONObject().put("type", "party_upgrade").put("count", tier))
+    }
     fun partyUserGifts(gameId: Long) {
         if (gameId != 0L) send(JSONObject().put("type", "party_user_gifts").put("game_id", gameId))
     }
@@ -1197,6 +1207,14 @@ object BackendClient {
                         fee = obj.optLong("fee"), autoRemove = obj.optBoolean("auto_remove"),
                         seatsOpen = obj.optInt("seats_open", 5), seats10Available = obj.optBoolean("seats10_available"),
                         seatsShown = obj.optInt("seats_shown", 10),
+                        tier = obj.optInt("tier", 0),
+                        tiers = arrOf("tiers") { o ->
+                            ServerMessage.RoomTierInfo(
+                                o.optString("name"), o.optInt("live_max"), o.optInt("admin_max"), o.optInt("deputy_max"),
+                                o.optInt("member_max"), o.optDouble("pop", 1.0), o.optLong("price"),
+                                o.optBoolean("welcome"), o.optBoolean("auto_clean")
+                            )
+                        },
                         memberCount = obj.optInt("member_count"), memberMax = obj.optInt("member_max", 1000),
                         isOwner = obj.optBoolean("is_owner"), isAdmin = obj.optBoolean("is_admin"), isMember = obj.optBoolean("is_member"),
                         members = arrOf("members") { o ->

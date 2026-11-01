@@ -98,6 +98,158 @@ private val StSmallBtnText: Color get() = com.voiceludo.app.ui.common.cfgColor("
 
 private fun rsToast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
+// ============================================================================
+// Upgrade Room — Standard se Villa tak. Tier chuno, capacity dekho, owner diamonds se upgrade kare.
+// Tiers ka data server se aata hai (party_tier.go), yahan sirf dikhaya jata hai.
+// Apni tasveerein lagani hon to drawable mein room_tier_0 ... room_tier_5 naam se daal do; warna emoji dikhte hain.
+// ============================================================================
+private val TierEmoji = listOf("\uD83D\uDC8D", "\uD83D\uDCFF", "\uD83D\uDD2E", "\uD83D\uDECB", "\uD83C\uDFF0", "\uD83D\uDC51")
+private val TierColors = listOf(
+    Color(0xFFBDEFCB) to Color(0xFF7ED69A), Color(0xFFB9ECFA) to Color(0xFF5CC8E8), Color(0xFF8EEBDD) to Color(0xFF2FC1B0),
+    Color(0xFFD9C8FA) to Color(0xFF9C84E8), Color(0xFFFFE680) to Color(0xFFF5B82E), Color(0xFFFFB38A) to Color(0xFFE5533D)
+)
+
+@Composable
+private fun TierInfoRow(icon: String, title: String, text: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(icon, fontSize = 22.sp, modifier = Modifier.width(34.dp))
+        Column {
+            Text(title, color = Color(0xFF1E5B46), fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Text(text, color = Color(0xFF3DBB7B), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun RoomUpgradeDialog(info: ServerMessage.PartyInfo, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val tiers = info.tiers
+    var sel by remember { mutableStateOf(info.tier.coerceIn(0, (tiers.size - 1).coerceAtLeast(0))) }
+    var confirm by remember { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1B6B55), Color(0xFF0E4A3E))))) {
+            // ---- title + close ----
+            Box(Modifier.fillMaxWidth().padding(top = 34.dp, bottom = 10.dp, start = 12.dp, end = 12.dp)) {
+                Text("Upgrade Room", color = Color(0xFF7DF0AE), fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
+                Box(
+                    Modifier.align(Alignment.CenterEnd).size(34.dp).clip(CircleShape).background(Color(0xFF3DDC84)).clickable { onClose() },
+                    contentAlignment = Alignment.Center
+                ) { Text("\u2715", color = Color(0xFF0E4A3E), fontSize = 16.sp, fontWeight = FontWeight.Black) }
+            }
+            if (tiers.isEmpty()) {
+                Text(
+                    "Room types are not available yet. Please update the app and try again.", color = Color.White,
+                    fontSize = 14.sp, modifier = Modifier.padding(20.dp)
+                )
+                return@Column
+            }
+            // ---- tiers ki patti ----
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().height(120.dp)
+            ) {
+                items(tiers.size) { i ->
+                    val on = i == sel
+                    val (c1, c2) = TierColors[i.coerceIn(0, TierColors.size - 1)]
+                    Column(
+                        Modifier.width(if (on) 92.dp else 82.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)
+                            .clickable { sel = i }.padding(bottom = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().height(if (on) 76.dp else 66.dp).background(Brush.verticalGradient(listOf(c1, c2))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val resId = remember(i) { context.resources.getIdentifier("room_tier_$i", "drawable", context.packageName) }
+                            if (resId != 0) {
+                                androidx.compose.foundation.Image(
+                                    painter = androidx.compose.ui.res.painterResource(resId), contentDescription = null,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Text(TierEmoji[i.coerceIn(0, TierEmoji.size - 1)], fontSize = if (on) 36.sp else 30.sp)
+                            }
+                            if (i == info.tier) {
+                                Text(
+                                    "My Room", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
+                                    modifier = Modifier.align(Alignment.TopStart).background(Color(0xFF2F7DE8), RoundedCornerShape(bottomEnd = 8.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            if (on) {
+                                Box(
+                                    Modifier.align(Alignment.BottomEnd).padding(3.dp).size(20.dp).clip(CircleShape).background(Color.White),
+                                    contentAlignment = Alignment.Center
+                                ) { Text("\u2713", color = Color(0xFF22C55E), fontSize = 14.sp, fontWeight = FontWeight.Black) }
+                            }
+                        }
+                        Text(tiers[i].name, color = Color(0xFF1E5B46), fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    }
+                }
+            }
+            // ---- selected tier ki tafseel ----
+            val t = tiers[sel.coerceIn(0, tiers.size - 1)]
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Color(0xFFEAF8F1)).padding(14.dp)
+            ) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    TierInfoRow("\uD83D\uDCCA", "Room Capacity", "Maximum ${t.liveMax} users are allowed in a room at the same time\n(Room owner excluded)")
+                    TierInfoRow(
+                        "\uD83D\uDC64", "Room Admin",
+                        "Maximum ${t.adminMax} admins" + if (t.deputyMax > 0) " (including ${t.deputyMax} deputy owner)" else ""
+                    )
+                    TierInfoRow("\uD83E\uDDD1", "Room Member", "Maximum ${t.memberMax} room members")
+                    TierInfoRow(
+                        "\uD83C\uDFC5", "Room Rank",
+                        "Room popularity index increases ${t.pop} times. The higher the popularity index, the higher the rank on the room lists."
+                    )
+                    if (t.welcome) TierInfoRow("\uD83C\uDF89", "Welcome Message", "Users can receive Welcome Message when entering this type of rooms")
+                    if (t.autoClean) TierInfoRow(
+                        "\uD83E\uDDF9", "Auto Remove Inactive Members",
+                        "The room owner can turn on the feature to automatically remove inactive members in the room regularly."
+                    )
+                }
+                // ---- neeche: Upgrade button ya sirf likha hua ----
+                Spacer(Modifier.height(8.dp))
+                if (sel > info.tier && info.isOwner) {
+                    Box(
+                        Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(14.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFFFFE04A), Color(0xFFF2A900))))
+                            .clickable { confirm = true }.padding(horizontal = 44.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("\uD83D\uDC8E ${t.price}", color = Color(0xFF7A4B00), fontSize = 22.sp, fontWeight = FontWeight.Black)
+                            Text("Upgrade", color = Color(0xFF7A4B00), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                } else {
+                    Text(
+                        if (sel > info.tier) "Only the room owner can upgrade the room"
+                        else "Your room type is ${tiers[info.tier.coerceIn(0, tiers.size - 1)].name}",
+                        color = Color(0xFF9DB4A9), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+    if (confirm) {
+        val t = tiers[sel.coerceIn(0, tiers.size - 1)]
+        RsConfirmDialog("Upgrade to ${t.name}?", "\uD83D\uDC8E ${t.price} diamonds will be used.", "Upgrade", { confirm = false }) {
+            confirm = false
+            if (BackendClient.diamonds < t.price) rsToast(context, "Not enough diamonds") else BackendClient.partyUpgrade(sel)
+        }
+    }
+}
+
 private fun rsAgo(at: Long): String {
     val d = (System.currentTimeMillis() - at) / 1000
     return when {
@@ -261,6 +413,7 @@ fun RoomPanelOverlay(navController: androidx.navigation.NavController, modifier:
 private fun RsProfileTab(info: ServerMessage.PartyInfo) {
     val context = LocalContext.current
     var dlg by remember { mutableStateOf("") } // name | ann | leave | join
+    var showUpgrade by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -330,6 +483,18 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo) {
             }
         }
 
+        // ---- Room Type + Upgrade ----
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PnCard)
+                .clickable { showUpgrade = true }.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Room Type", color = PnHint, fontSize = 13.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            Text(info.tiers.getOrNull(info.tier)?.name ?: "Standard", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.width(8.dp))
+            Text(if (info.isOwner) "Upgrade \u25B6" else "View \u25B6", color = PnBlue, fontSize = 12.sp, fontWeight = FontWeight.Black)
+        }
+
         // ---- Announcement ----
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PnCard)
@@ -391,6 +556,8 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo) {
         }
         Spacer(Modifier.height(8.dp))
     }
+
+    if (showUpgrade) RoomUpgradeDialog(info) { showUpgrade = false }
 
     when (dlg) {
         "name" -> RsInputDialog("Room Name", info.name, "Room name", 30, onDismiss = { dlg = "" }) {

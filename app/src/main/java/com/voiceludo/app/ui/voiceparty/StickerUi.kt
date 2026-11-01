@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import com.voiceludo.app.net.ServerMessage
@@ -278,11 +279,11 @@ private fun GiftCell(idx: Int, selected: Boolean, onClick: () -> Unit) {
 
 // ---- Neeche ka sheet: 4 gifts ek line mein (naam + price), upar-neeche scroll, neeche Send bar ----
 @Composable
-fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) -> Unit, onDismiss: () -> Unit) {
+fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) -> Unit, onDismiss: () -> Unit, initialTo: Long = 0L) {
     BackHandler { onDismiss() }
     LaunchedEffect(Unit) { BackendClient.partyGifts() } // server se asli prices
     var sel by remember { mutableStateOf(-1) }
-    var toId by remember { mutableStateOf(0L) }
+    var toId by remember { mutableStateOf(initialTo) }
     val to = if (recipients.any { it.gameId == toId }) toId else (recipients.firstOrNull()?.gameId ?: 0L)
     var countIdx by remember { mutableStateOf(0) }
     val count = GIFT_COUNTS[countIdx]
@@ -473,6 +474,24 @@ fun GiftBannerOverlay(queue: List<GiftBannerEvent>) {
 }
 
 // ---- Room ki screen par aata hua gift (pop-in, ruk kar, halka upar ja kar gayab) ----
+// Combo ginti: 1 se N tak ek ek kar ke chalti hai (17 diya to 1,2,3 ... 17).
+// N bada ho (20 se zyada) to chhalang lagate hain (1, 3, 7, 12 ...) taake jaldi poora ho; aakhri number hamesha N hi hota hai.
+internal fun comboSteps(n: Int): List<Int> {
+    val total = n.coerceAtLeast(1)
+    if (total <= 20) return (1..total).toList()
+    val out = ArrayList<Int>()
+    var cur = 1
+    out.add(cur)
+    val base = (total / 12).coerceAtLeast(2)
+    var k = 0
+    while (cur < total) {
+        cur += base + (k % 3) * (base / 2 + 1)
+        k++
+        out.add(minOf(cur, total))
+    }
+    return out
+}
+
 @Composable
 fun StickerOverlay(queue: List<PartyStickerEvent>) {
     val current = queue.firstOrNull() ?: return
@@ -480,11 +499,24 @@ fun StickerOverlay(queue: List<PartyStickerEvent>) {
         val scale = remember { Animatable(0.2f) }
         val alpha = remember { Animatable(0f) }
         val lift = remember { Animatable(0f) }
+        // Combo ginti (x1 se xN tak) — har number par chhota sa "pop"
+        val steps = remember { comboSteps(current.count) }
+        val shown = remember { mutableStateOf(steps.first()) }
+        val pop = remember { Animatable(1f) }
+        val busy = queue.size > 2
+        val tick = if (busy) 35L else if (steps.size > 12) 55L else 80L
         LaunchedEffect(Unit) {
             launch { scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
             launch { alpha.animateTo(1f, tween(180)) }
-            // Bahut gifts line mein hon to jaldi jaldi dikhao
-            delay(if (queue.size > 2) 900L else 2300L)
+            launch {
+                for (v in steps) {
+                    shown.value = v
+                    launch { pop.snapTo(1.4f); pop.animateTo(1f, tween(110)) }
+                    delay(tick)
+                }
+            }
+            // Ginti poori hone tak ruko; bahut gifts line mein hon to jaldi jaldi dikhao
+            delay(maxOf(if (busy) 900L else 2300L, steps.size * tick + (if (busy) 500L else 1200L)))
             launch { lift.animateTo(-60f, tween(450)) }
             alpha.animateTo(0f, tween(450))
             PartyStore.stickerQueue.removeAll { it.id == current.id }
@@ -501,15 +533,67 @@ fun StickerOverlay(queue: List<PartyStickerEvent>) {
             ) {
                 AsyncImage(
                     model = stickerUrl(current.stickerId), contentDescription = null,
-                    contentScale = ContentScale.Fit, modifier = Modifier.size(230.dp)
+                    contentScale = ContentScale.Fit, modifier = Modifier.size(120.dp)
                 )
                 Text(
-                    (if (current.toName.isNotBlank()) current.name + " \u2192 " + current.toName else current.name) +
-                        (if (current.count > 1) "  x" + current.count else ""),
-                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black,
+                    "x" + shown.value, color = Color(0xFFFFD84A), fontSize = 30.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+                )
+                Text(
+                    if (current.toName.isNotBlank()) current.name + " \u2192 " + current.toName else current.name,
+                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x99000000))
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+// ---- Chat mein khadi gift ki line (card): [DP]  naam [return icon] / » lene wala / [gift ki tasveer] xN ----
+// Return icon sirf us ke liye jise gift mila; tap karne par gift sheet khulti hai aur dene wala pehle se select hota hai.
+// Teen alag lines ki wajah se line kabhi chaudai se bahar nahi jati (pehle tasveer aur xN kat jate the).
+@Composable
+fun GiftChatLine(line: PartyGiftLine, senderName: String, mine: Boolean, showReturn: Boolean, onReturn: () -> Unit) {
+    Row(
+        modifier = Modifier.widthIn(max = 250.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x66101030))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        AvatarImage(absAvatarUrl(line.fromAvatar), 36.dp)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            // 1) dene wale ka naam (+ return icon, sirf jise gift mila)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    senderName, color = if (mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF),
+                    fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (showReturn) {
+                    Spacer(Modifier.width(6.dp))
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.icon_return_gift),
+                        contentDescription = "Return gift",
+                        modifier = Modifier.size(28.dp).clickable { onReturn() }
+                    )
+                }
+            }
+            // 2) lene wale ka naam
+            Text(
+                "\u00BB " + line.toName, color = Color(0xFFBBC6E0),
+                fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            // 3) gift ki tasveer + kitne
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = stickerUrl(line.giftId), contentDescription = null,
+                    contentScale = ContentScale.Fit, modifier = Modifier.size(46.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "x" + line.count, color = Color(0xFFFFD84A), fontSize = 22.sp, fontWeight = FontWeight.Black
                 )
             }
         }
