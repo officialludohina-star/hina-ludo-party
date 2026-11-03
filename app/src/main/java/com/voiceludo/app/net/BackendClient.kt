@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 // istemal nahi hota — matchmaking, dice, moves sab is server se aate hain.
 // ============================================================================
 
-private const val WS_URL = "wss://voice-party-bekend-sarver-production.up.railway.app/ws"
+private const val WS_URL = "wss://hina-jani-a8a8.novahost.my.id/ws"
 // Avatar upload REST endpoint isi bekend host par hai, sirf wss:// ki jagah
 // https:// aur path /avatar (WS_URL se hi derive kar lete hain taake host
 // do jagah maintain na karna pare).
