@@ -265,10 +265,7 @@ object PartyStore {
                 while (chat.size > 150) chat.removeAt(0)
                 stickerQueue.add(PartyStickerEvent(System.nanoTime(), msg.name, msg.giftId, msg.count, msg.toName))
                 while (stickerQueue.size > 6) stickerQueue.removeAt(0)
-                // Jis ko gift mila usko batao kitne diamonds mile
-                if (msg.payout > 0 && msg.toGameId != 0L && msg.toGameId == BackendClient.gameId) {
-                    notice = "You received " + msg.payout + " diamonds from " + msg.name
-                }
+                // "You received N diamonds" wala message ab nahi dikhta (user ki request)
             }
             is ServerMessage.PartyGiftBanner -> if (state != null) {
                 bannerQueue.add(GiftBannerEvent(System.nanoTime(), msg.name, msg.toName, msg.giftId, msg.giftName, msg.count))
@@ -334,7 +331,7 @@ internal fun AvatarImage(url: String, size: Dp) {
     } else {
         Box(Modifier.size(size).clip(CircleShape).background(Color(0xFFDADADA))) {
             AsyncImage(
-                model = url, contentDescription = null,
+                model = absAvatarUrl(url), contentDescription = null,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
             )
         }
