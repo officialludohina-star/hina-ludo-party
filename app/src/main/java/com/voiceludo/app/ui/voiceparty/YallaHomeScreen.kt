@@ -174,9 +174,9 @@ fun YallaHomeScreen(navController: NavController) {
                 TopBar(
                     onAvatarClick = { tap("avatar") { navController.navigate("vp_profile_edit") { launchSingleTop = true } } },
                     onSettingsClick = { tap("settings") { showSettingsDialog = true } },
-                    onShopClick = { tap("shop") { } },
-                    onCoinClick = { tap("coinPill") { } },
-                    onGemClick = { tap("gemPill") { } }
+                    onShopClick = { tap("shop") { ShopStore.tab = 0; navController.navigate("vp_shop") { launchSingleTop = true } } },
+                    onCoinClick = { tap("coinPill") { ShopStore.tab = 0; navController.navigate("vp_shop") { launchSingleTop = true } } },
+                    onGemClick = { tap("gemPill") { ShopStore.tab = 1; navController.navigate("vp_shop") { launchSingleTop = true } } }
                 )
                 Spacer(Modifier.height(6.dp))
                 StatRow(tap = tap)
@@ -185,6 +185,7 @@ fun YallaHomeScreen(navController: NavController) {
             }
             BottomNav(
                 tap = tap,
+                onEvents = { navController.navigate("vp_events") { launchSingleTop = true } },
                 onChat = { navController.navigate("vp_party") { launchSingleTop = true } },
                 onSocial = { navController.navigate("vp_social") { launchSingleTop = true } }
             )
@@ -521,7 +522,7 @@ private fun ModeCard(
 }
 
 @Composable
-private fun BottomNav(tap: (String, () -> Unit) -> Unit, onChat: () -> Unit = {}, onSocial: () -> Unit = {}) {
+private fun BottomNav(tap: (String, () -> Unit) -> Unit, onEvents: () -> Unit = {}, onChat: () -> Unit = {}, onSocial: () -> Unit = {}) {
     var active by remember { mutableStateOf("Events") }
     // Panel mein icon par "Tap par kaam" (jaise Page kholo) set ho to wohi chalta hai.
     val go: (String) -> Unit = { key -> tap(key) { } }
@@ -532,7 +533,7 @@ private fun BottomNav(tap: (String, () -> Unit) -> Unit, onChat: () -> Unit = {}
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
-        NavItem(cfgImg("navEvents", "file:///android_asset/img/Events.png"), cfgLabel("navEvents", "Events"), active == "Events", Modifier.homeLayout("navEvents"), cfgFont("navEvents", 12)) { active = "Events"; go("navEvents") }
+        NavItem(cfgImg("navEvents", "file:///android_asset/img/Events.png"), cfgLabel("navEvents", "Events"), active == "Events", Modifier.homeLayout("navEvents"), cfgFont("navEvents", 12)) { active = "Events"; tap("navEvents") { onEvents() } }
         NavItem(cfgImg("navBattle", "file:///android_asset/img/Battle.png"), cfgLabel("navBattle", "Battle"), active == "Battle", Modifier.homeLayout("navBattle"), cfgFont("navBattle", 12)) { active = "Battle"; go("navBattle") }
         NavItem(cfgImg("navChat", "file:///android_asset/img/Chat.png"), cfgLabel("navChat", "Chat"), active == "Chat", Modifier.homeLayout("navChat"), cfgFont("navChat", 12)) { active = "Chat"; tap("navChat") { onChat() } }
         NavItem(cfgImg("navSocial", "file:///android_asset/img/Social.png"), cfgLabel("navSocial", "Social"), active == "Social", Modifier.homeLayout("navSocial"), cfgFont("navSocial", 12), badge = FriendsStore.totalUnread()) { active = "Social"; tap("navSocial") { onSocial() } }

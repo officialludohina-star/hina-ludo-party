@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 // istemal nahi hota — matchmaking, dice, moves sab is server se aate hain.
 // ============================================================================
 
-private const val WS_URL = "wss://hina-jani-a8a8.novahost.my.id/ws"
+private const val WS_URL = "wss://voice-party-bekend-sarver-production.up.railway.app/ws"
 // Avatar upload REST endpoint isi bekend host par hai, sirf wss:// ki jagah
 // https:// aur path /avatar (WS_URL se hi derive kar lete hain taake host
 // do jagah maintain na karna pare).
@@ -105,6 +105,90 @@ data class GameSnapshot(
     val heldPass: Boolean = false
 )
 
+// ---- Events screen (Daily Reward / Tasks / Level Reward / Gold Chest / VIP) ----
+data class EvDay(val day: Int, val c: Long, val d: Long)
+data class EvTask(val id: String, val title: String, val target: Long, val prog: Long, val c: Long, val d: Long, val claimed: Boolean)
+data class EvLevelRow(val level: Long, val c: Long, val d: Long, val ready: Boolean)
+data class EvState(
+    val level: Long, val xp: Long, val xpCur: Long, val xpNeed: Long,
+    val dailyDone: Int, val dailyClaimedToday: Boolean, val dailyDays: List<EvDay>,
+    val chestReady: Boolean, val chestWaitSec: Long, val chestCoins: Long, val chestHours: Long,
+    val lvPending: Int, val lvRows: List<EvLevelRow>,
+    val tasks: List<EvTask>,
+    val vipActive: Boolean, val vipTier: String, val vipDaysLeft: Long, val vipDailyC: Long, val vipDailyD: Long, val vipBonusReady: Boolean,
+    val claimKind: String = "", val claimC: Long = 0L, val claimD: Long = 0L
+)
+
+// ---- Shop (Golds / Diamonds / Subscriptions) ----
+data class ShopItem(
+    val id: String, val kind: String, val amount: Long, val price: Double, val tag: String,
+    val tier: String, val days: Long, val dailyC: Long, val dailyD: Long
+)
+data class ShopOrderRow(val id: String, val label: String, val price: Double, val currency: String, val status: String, val note: String)
+data class ShopState(
+    val currency: String, val payInfo: String, val whatsapp: String, val items: List<ShopItem>,
+    val vipActive: Boolean, val vipTier: String, val vipDaysLeft: Long
+)
+
+internal fun parseShopState(o: JSONObject): ShopState {
+    val items = ArrayList<ShopItem>()
+    o.optJSONArray("items")?.let { a ->
+        for (i in 0 until a.length()) {
+            val x = a.optJSONObject(i) ?: continue
+            items.add(
+                ShopItem(
+                    x.optString("id"), x.optString("kind"), x.optLong("amount"), x.optDouble("price"), x.optString("tag"),
+                    x.optString("tier"), x.optLong("days"), x.optLong("daily_c"), x.optLong("daily_d")
+                )
+            )
+        }
+    }
+    val vip = o.optJSONObject("vip") ?: JSONObject()
+    return ShopState(
+        o.optString("currency", "USD"), o.optString("pay_info"), o.optString("whatsapp"), items,
+        vip.optBoolean("active"), vip.optString("tier"), vip.optLong("days_left")
+    )
+}
+
+internal fun parseEvState(o: JSONObject): EvState {
+    val daily = o.optJSONObject("daily") ?: JSONObject()
+    val days = ArrayList<EvDay>()
+    daily.optJSONArray("days")?.let { a ->
+        for (i in 0 until a.length()) {
+            val x = a.optJSONObject(i) ?: continue
+            days.add(EvDay(x.optInt("day"), x.optLong("c"), x.optLong("d")))
+        }
+    }
+    val chest = o.optJSONObject("chest") ?: JSONObject()
+    val lv = o.optJSONObject("level_reward") ?: JSONObject()
+    val lvRows = ArrayList<EvLevelRow>()
+    lv.optJSONArray("rows")?.let { a ->
+        for (i in 0 until a.length()) {
+            val x = a.optJSONObject(i) ?: continue
+            lvRows.add(EvLevelRow(x.optLong("level"), x.optLong("c"), x.optLong("d"), x.optString("state") == "ready"))
+        }
+    }
+    val tasks = ArrayList<EvTask>()
+    o.optJSONArray("tasks")?.let { a ->
+        for (i in 0 until a.length()) {
+            val x = a.optJSONObject(i) ?: continue
+            tasks.add(EvTask(x.optString("id"), x.optString("title"), x.optLong("target"), x.optLong("prog"), x.optLong("c"), x.optLong("d"), x.optBoolean("claimed")))
+        }
+    }
+    val vip = o.optJSONObject("vip") ?: JSONObject()
+    val claim = o.optJSONObject("claim")
+    return EvState(
+        level = o.optLong("level", 1), xp = o.optLong("xp"), xpCur = o.optLong("xp_cur"), xpNeed = o.optLong("xp_need", 100),
+        dailyDone = daily.optInt("done"), dailyClaimedToday = daily.optBoolean("claimed_today"), dailyDays = days,
+        chestReady = chest.optBoolean("ready"), chestWaitSec = chest.optLong("wait_sec"), chestCoins = chest.optLong("coins"), chestHours = chest.optLong("hours", 4),
+        lvPending = lv.optInt("pending"), lvRows = lvRows,
+        tasks = tasks,
+        vipActive = vip.optBoolean("active"), vipTier = vip.optString("tier", "knight"), vipDaysLeft = vip.optLong("days_left"),
+        vipDailyC = vip.optLong("daily_c"), vipDailyD = vip.optLong("daily_d"), vipBonusReady = vip.optBoolean("bonus_ready"),
+        claimKind = claim?.optString("kind") ?: "", claimC = claim?.optLong("c") ?: 0L, claimD = claim?.optLong("d") ?: 0L
+    )
+}
+
 sealed class ServerMessage {
     data class Auth(
         val playerId: String,
@@ -151,6 +235,12 @@ sealed class ServerMessage {
     data class OpponentDisconnected(val color: String, val seconds: Int) : ServerMessage()
     data class OpponentReconnected(val color: String) : ServerMessage()
     data class Wallet(val color: String?, val coins: Long?, val diamonds: Long?, val message: String?) : ServerMessage()
+    data class EvStateMsg(val s: EvState) : ServerMessage()
+    data class EvError(val message: String) : ServerMessage()
+    data class ShopStateMsg(val s: ShopState) : ServerMessage()
+    data class ShopOrderOk(val label: String, val price: Double, val currency: String, val gameId: Long) : ServerMessage()
+    data class ShopOrders(val orders: List<ShopOrderRow>) : ServerMessage()
+    data class ShopError(val message: String) : ServerMessage()
     data class OpponentLeft(val color: String) : ServerMessage()
     // Kisi opponent ne mid-game apna naam/avatar badla (updateProfile bheja) —
     // isay real-time update karne ke liye.
@@ -220,6 +310,9 @@ sealed class ServerMessage {
     // Kisi user ko ab tak mile gifts (profile card ke "Gifts" section ke liye)
     data class ReceivedGift(val id: String, val name: String, val count: Long)
     data class PartyUserGifts(val gameId: Long, val total: Long, val gifts: List<ReceivedGift>) : ServerMessage()
+    // Room ki Trophy: kis ne kitne diamonds gifts par kharch kiye (mode "24h" ya "7d")
+    data class TrophyRow(val gameId: Long, val name: String, val avatar: String, val amount: Long)
+    data class PartyTrophy(val mode: String, val total: Long, val rows: List<TrophyRow>) : ServerMessage()
     data class PartyChatMsg(val name: String, val gameId: Long, val text: String, val official: Boolean = false) : ServerMessage()
     data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "", val joined: Boolean = false, val announcement: String = "")
     data class PartyRooms(val rooms: List<PartyRoomItem>, val myRoomId: String = "", val myRoom: PartyRoomItem? = null, val joinedRooms: List<PartyRoomItem> = emptyList()) : ServerMessage()
@@ -337,7 +430,7 @@ object BackendClient {
     @Volatile private var retryAttempt = 0
     @Volatile private var downSince = 0L
     private val retryTask = Runnable { ensureConnected() }
-    private const val PARTY_REJOIN_MAX_MS = 90_000L
+    private const val PARTY_REJOIN_MAX_MS = 180_000L // net chala jaye to 3 minute tak wapas judne ki koshish (pehle 90 second)
 
     // Party room: connection toot'ne par room se bahar nahi phenkte — wapis jud kar usi room (aur seat) mein khud lautte hain.
     @Volatile private var partyRoomId: String? = null
@@ -352,7 +445,8 @@ object BackendClient {
     }
 
     private fun scheduleReconnect() {
-        if (!appForeground && !inGame) return
+        // Background mein bhi (party room mein ho to) connection wapas jodte rehte hain — sirf net na ho tab toota rehta hai
+        if (!appForeground && !inGame && partyRoomId == null) return
         if (partyRoomId != null && downSince > 0L && System.currentTimeMillis() - downSince > PARTY_REJOIN_MAX_MS) {
             abandonParty("Connection lost. Please try again.")
         }
@@ -705,6 +799,32 @@ object BackendClient {
     // Room ko ooncha type (0..5) par le jao — us type ke diamonds katte hain (sirf room owner)
     fun partyUpgrade(tier: Int) {
         send(JSONObject().put("type", "party_upgrade").put("count", tier))
+    }
+    // Events screen: state mangao / reward lo (daily | chest | level | vip_buy | vip_bonus | task:<id>)
+    // Shop: packs / VIP ki list, order dena, apne orders
+    fun shopGet() {
+        send(JSONObject().put("type", "shop_get"))
+    }
+
+    fun shopOrder(itemId: String, note: String) {
+        send(JSONObject().put("type", "shop_order").put("text", itemId).put("query", note))
+    }
+
+    fun shopOrders() {
+        send(JSONObject().put("type", "shop_orders"))
+    }
+
+    fun eventsGet() {
+        send(JSONObject().put("type", "events_get"))
+    }
+
+    fun eventsClaim(action: String) {
+        send(JSONObject().put("type", "events_claim").put("text", action))
+    }
+
+    // Trophy record mangao ("24h" ya "7d") -> ServerMessage.PartyTrophy
+    fun partyTrophy(mode: String) {
+        send(JSONObject().put("type", "party_trophy").put("text", mode))
     }
     fun partyUserGifts(gameId: Long) {
         if (gameId != 0L) send(JSONObject().put("type", "party_user_gifts").put("game_id", gameId))
@@ -1268,6 +1388,33 @@ object BackendClient {
                         }
                     }
                     ServerMessage.PartyUserGifts(obj.optLong("game_id"), obj.optLong("total"), list)
+                }
+                "shop_state" -> ServerMessage.ShopStateMsg(parseShopState(obj))
+                "shop_order_ok" -> ServerMessage.ShopOrderOk(obj.optString("label"), obj.optDouble("price"), obj.optString("currency", "USD"), obj.optLong("game_id"))
+                "shop_orders" -> {
+                    val arr = obj.optJSONArray("orders")
+                    val list = ArrayList<ShopOrderRow>()
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val o = arr.optJSONObject(i) ?: continue
+                            list.add(ShopOrderRow(o.optString("id"), o.optString("label"), o.optDouble("price"), o.optString("currency", "USD"), o.optString("status"), o.optString("note")))
+                        }
+                    }
+                    ServerMessage.ShopOrders(list)
+                }
+                "shop_error" -> ServerMessage.ShopError(obj.optString("message", "Something went wrong."))
+                "events_state" -> ServerMessage.EvStateMsg(parseEvState(obj))
+                "events_error" -> ServerMessage.EvError(obj.optString("message", "Something went wrong."))
+                "party_trophy" -> {
+                    val arr = obj.optJSONArray("rows")
+                    val list = ArrayList<ServerMessage.TrophyRow>()
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val o = arr.optJSONObject(i) ?: continue
+                            list.add(ServerMessage.TrophyRow(o.optLong("game_id"), o.optString("name"), o.optString("avatar"), o.optLong("amount")))
+                        }
+                    }
+                    ServerMessage.PartyTrophy(obj.optString("mode", "24h"), obj.optLong("total"), list)
                 }
                 "party_sticker" -> ServerMessage.PartySticker(obj.optString("name"), obj.optLong("game_id"), obj.optString("sticker"), obj.optInt("count", 1))
                 "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false))

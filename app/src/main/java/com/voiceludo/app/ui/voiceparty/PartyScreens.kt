@@ -232,6 +232,10 @@ object PartyStore {
 
     private val main = Handler(Looper.getMainLooper())
     private var registered = false
+    // Chat / gift ka record: usi room mein wapas aao (background se, reconnect se, ya bahar ja kar, kitni bhi der baad)
+    // to kayam rehta hai. Sirf doosre room mein jaane par (ya doosre account se login par) naya shuru hota hai.
+    private var chatRoomId: String? = null
+    private var chatOwnerGameId = 0L
 
     fun ensure() {
         if (registered) return
@@ -242,7 +246,13 @@ object PartyStore {
     private fun handle(msg: ServerMessage) {
         when (msg) {
             is ServerMessage.PartyState -> {
-                if (state?.roomId != msg.roomId) { chat.clear(); info = null; joinBanner = null }
+                if (state?.roomId != msg.roomId) {
+                    val sameRoomSameUser = chatRoomId == msg.roomId && chatOwnerGameId == BackendClient.gameId
+                    if (!sameRoomSameUser) chat.clear()
+                    chatRoomId = msg.roomId
+                    chatOwnerGameId = BackendClient.gameId
+                    info = null; joinBanner = null
+                }
                 state = msg
                 closedReason = null
             }
@@ -265,10 +275,7 @@ object PartyStore {
                 while (chat.size > 150) chat.removeAt(0)
                 stickerQueue.add(PartyStickerEvent(System.nanoTime(), msg.name, msg.giftId, msg.count, msg.toName))
                 while (stickerQueue.size > 6) stickerQueue.removeAt(0)
-                // Jis ko gift mila usko batao kitne diamonds mile
-                if (msg.payout > 0 && msg.toGameId != 0L && msg.toGameId == BackendClient.gameId) {
-                    notice = "You received " + msg.payout + " diamonds from " + msg.name
-                }
+                // "You received N diamonds" wala message ab nahi dikhta (user ki request)
             }
             is ServerMessage.PartyGiftBanner -> if (state != null) {
                 bannerQueue.add(GiftBannerEvent(System.nanoTime(), msg.name, msg.toName, msg.giftId, msg.giftName, msg.count))
@@ -301,11 +308,12 @@ object PartyStore {
     }
 
     fun reset() {
+        chatRoomId = state?.roomId ?: chatRoomId
         state = null
         info = null
         joinBanner = null
         notice = null
-        chat.clear()
+        // chat ko yahan saaf nahi karte — wapas usi room mein aane par purana record dikhta rahe
         stickerQueue.clear()
         bannerQueue.clear()
     }
@@ -334,7 +342,7 @@ internal fun AvatarImage(url: String, size: Dp) {
     } else {
         Box(Modifier.size(size).clip(CircleShape).background(Color(0xFFDADADA))) {
             AsyncImage(
-                model = url, contentDescription = null,
+                model = absAvatarUrl(url), contentDescription = null,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
             )
         }
@@ -943,6 +951,22 @@ fun PartyRoomScreen(navController: NavController) {
 
     var confirmExit by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
+    var showTrophy by remember { mutableStateOf(false) }
+    var trophy24 by remember { mutableStateOf(0L) }
+    // Trophy chip ka number: is room mein pichle 24 ghante mein gifts par kharch diamonds (naya gift aane par dobara)
+    DisposableEffect(Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m ->
+            if (m is ServerMessage.PartyTrophy && m.mode == "24h") {
+                main.post { trophy24 = m.total }
+            } else if (m is ServerMessage.PartyGift) {
+                main.postDelayed({ BackendClient.partyTrophy("24h") }, 2000)
+            }
+        }
+        BackendClient.addListener(l)
+        BackendClient.partyTrophy("24h")
+        onDispose { BackendClient.removeListener(l) }
+    }
     var seatMenu by remember { mutableStateOf(false) }
     var userMicOn by remember { mutableStateOf(true) }
     var dmWith by remember { mutableStateOf(0L) }            // user card se Message -> room ke andar hi DM chat
@@ -1183,14 +1207,14 @@ fun PartyRoomScreen(navController: NavController) {
             ) {
                 Row(
                     Modifier.cfgElement("rmTrophy").clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
-                        .background(Color(0x66808090)).padding(horizontal = 10.dp, vertical = 6.dp),
+                        .background(Color(0x66808090)).clickable { showTrophy = true }.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val trophyImg = AppConfigStore.element("rmTrophy").image
                     if (trophyImg.isNotBlank()) RemoteArt(trophyImg, Modifier.size(26.dp), ContentScale.Fit)
                     else Text("\uD83C\uDFC6", fontSize = 22.sp)
                     Spacer(Modifier.width(10.dp))
-                    Text("0 >", color = Color(0xFF3FD3FF), fontSize = 15.sp, fontWeight = FontWeight.Black)
+                    Text(trophyShort(trophy24) + " >", color = Color(0xFF3FD3FF), fontSize = 15.sp, fontWeight = FontWeight.Black)
                 }
                 Spacer(Modifier.weight(1f))
                 // Room mein jo log hain unki DP (3-4 tak); kisi par tap -> neeche card
@@ -1514,6 +1538,7 @@ fun PartyRoomScreen(navController: NavController) {
                 onDismiss = { showGifts = false; giftTo = 0L }
             )
         }
+        if (showTrophy) TrophyDialog(onDismiss = { showTrophy = false })
         // Admin panel ke aage / sabse upar wale items (icons, GIF, text, buttons)
         ConfigScreenElements("room", navController, "front")
         ConfigScreenElements("room", navController, "top")
@@ -1727,6 +1752,109 @@ private fun MusicNotes(modifier: Modifier = Modifier) {
                     scaleY = 0.8f + prog * 0.5f
                 }
             )
+        }
+    }
+}
+
+
+// ---- Trophy: is room mein kis ne kitne diamonds gifts par kharch kiye (24 Hours / 7 Days) ----
+
+private fun trophyShort(n: Long): String = when {
+    n >= 1_000_000L -> String.format("%.1fM", n / 1_000_000.0)
+    n >= 10_000L -> String.format("%.1fK", n / 1_000.0)
+    else -> n.toString()
+}
+
+private fun trophyFull(n: Long): String = java.text.NumberFormat.getIntegerInstance().format(n)
+
+@Composable
+private fun TrophyDialog(onDismiss: () -> Unit) {
+    var tab by remember { mutableStateOf(0) } // 0 = 24 Hours, 1 = 7 Days
+    var rows24 by remember { mutableStateOf<List<ServerMessage.TrophyRow>?>(null) }
+    var rows7 by remember { mutableStateOf<List<ServerMessage.TrophyRow>?>(null) }
+    var total24 by remember { mutableStateOf(0L) }
+    var total7 by remember { mutableStateOf(0L) }
+    DisposableEffect(Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m ->
+            if (m is ServerMessage.PartyTrophy) {
+                main.post {
+                    if (m.mode == "7d") { rows7 = m.rows; total7 = m.total } else { rows24 = m.rows; total24 = m.total }
+                }
+            }
+        }
+        BackendClient.addListener(l)
+        BackendClient.partyTrophy("24h")
+        BackendClient.partyTrophy("7d")
+        onDispose { BackendClient.removeListener(l) }
+    }
+    val list = if (tab == 0) rows24 else rows7
+    val total = if (tab == 0) total24 else total7
+    Box(
+        Modifier.fillMaxSize().background(Color(0x99000000))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            Modifier.fillMaxWidth().fillMaxHeight(0.72f)
+                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF2B1B5A), Color(0xFF14103A))))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                .padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("\uD83C\uDFC6", fontSize = 24.sp)
+                Spacer(Modifier.width(8.dp))
+                Text("Trophy", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.weight(1f))
+                Text("\u2715", color = Color(0xFFB8B8D8), fontSize = 20.sp, modifier = Modifier.clickable { onDismiss() }.padding(6.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("24 Hours", "7 Days").forEachIndexed { i, label ->
+                    val sel = tab == i
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
+                            .background(if (sel) Color(0xFFFFB300) else Color(0x33FFFFFF))
+                            .clickable { tab = i }.padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, color = if (sel) Color(0xFF2A1A00) else Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("Diamonds used on gifts in this room: " + trophyFull(total), color = Color(0xFF9FE8FF), fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            if (list == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading...", color = Color(0xFFB8B8D8), fontSize = 14.sp) }
+            } else if (list.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No record yet", color = Color(0xFFB8B8D8), fontSize = 14.sp) }
+            } else {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(list.size) { i ->
+                        val r = list[i]
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                (i + 1).toString(),
+                                color = if (i < 3) Color(0xFFFFD54F) else Color(0xFFB8B8D8),
+                                fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.width(30.dp)
+                            )
+                            AvatarImage(r.avatar, 42.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (r.name.isBlank()) "Player" else r.name,
+                                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                                Text("ID: " + r.gameId, color = Color(0xFFB8B8D8), fontSize = 12.sp)
+                            }
+                            Text("\uD83D\uDC8E " + trophyFull(r.amount), color = Color(0xFF3FD3FF), fontWeight = FontWeight.Black, fontSize = 15.sp)
+                        }
+                    }
+                }
+            }
         }
     }
 }

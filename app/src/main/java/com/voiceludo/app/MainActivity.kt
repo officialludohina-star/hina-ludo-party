@@ -51,6 +51,8 @@ import com.voiceludo.app.ui.voiceparty.SetPasswordScreen
 import com.voiceludo.app.ui.voiceparty.YallaHomeScreen
 import com.voiceludo.app.ui.voiceparty.PartyLobbyScreen
 import com.voiceludo.app.ui.voiceparty.PartyRoomScreen
+import com.voiceludo.app.ui.voiceparty.EventsScreen
+import com.voiceludo.app.ui.voiceparty.ShopScreen
 import com.voiceludo.app.ui.voiceparty.ProfileEditScreen
 import com.voiceludo.app.ui.voiceparty.SearchScreen
 import com.voiceludo.app.ui.voiceparty.UserProfileScreen
@@ -258,6 +260,8 @@ class MainActivity : ComponentActivity() {
                                 UserProfileScreen(navController, entry.arguments?.getString("gameId") ?: "")
                             }
                             composable("vp_social") { SocialScreen(navController) }
+                            composable("vp_events") { EventsScreen(navController) }
+                            composable("vp_shop") { ShopScreen(navController) }
                             // Dost ke saath private chat (Game Friends / Messages / profile ka "Message" button)
                             composable("vp_dm/{gameId}") { entry ->
                                 DmChatScreen(navController, entry.arguments?.getString("gameId") ?: "")

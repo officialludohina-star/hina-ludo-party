@@ -474,20 +474,19 @@ fun GiftBannerOverlay(queue: List<GiftBannerEvent>) {
 }
 
 // ---- Room ki screen par aata hua gift (pop-in, ruk kar, halka upar ja kar gayab) ----
-// Combo ginti: 1 se N tak ek ek kar ke chalti hai (17 diya to 1,2,3 ... 17).
-// N bada ho (20 se zyada) to chhalang lagate hain (1, 3, 7, 12 ...) taake jaldi poora ho; aakhri number hamesha N hi hota hai.
+// Combo ginti: 1 se N tak aram aram chalti hai (17 diya to 1,2,3 ... 17).
+// N bada ho (20 se zyada) to chhote qadam lagate hain (100 ke liye 1, 4, 7 ... 100, kul ~34 qadam) taake ginti
+// dheere dheere barhti dikhe; aakhri number hamesha N hi hota hai.
 internal fun comboSteps(n: Int): List<Int> {
     val total = n.coerceAtLeast(1)
     if (total <= 20) return (1..total).toList()
+    val step = ((total + 39) / 40).coerceAtLeast(1)
     val out = ArrayList<Int>()
     var cur = 1
     out.add(cur)
-    val base = (total / 12).coerceAtLeast(2)
-    var k = 0
     while (cur < total) {
-        cur += base + (k % 3) * (base / 2 + 1)
-        k++
-        out.add(minOf(cur, total))
+        cur = minOf(cur + step, total)
+        out.add(cur)
     }
     return out
 }
@@ -504,7 +503,7 @@ fun StickerOverlay(queue: List<PartyStickerEvent>) {
         val shown = remember { mutableStateOf(steps.first()) }
         val pop = remember { Animatable(1f) }
         val busy = queue.size > 2
-        val tick = if (busy) 35L else if (steps.size > 12) 55L else 80L
+        val tick = if (busy) 40L else if (steps.size > 12) 110L else 90L
         LaunchedEffect(Unit) {
             launch { scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
             launch { alpha.animateTo(1f, tween(180)) }

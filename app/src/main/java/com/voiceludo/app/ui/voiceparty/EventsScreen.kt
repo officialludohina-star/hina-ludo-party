@@ -1,0 +1,625 @@
+package com.voiceludo.app.ui.voiceparty
+
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
+import com.voiceludo.app.net.AppConfigStore
+import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.net.EvState
+import com.voiceludo.app.net.ServerMessage
+import com.voiceludo.app.ui.common.ConfigScreenBackground
+import com.voiceludo.app.ui.common.ConfigScreenElements
+import com.voiceludo.app.ui.common.RemoteArt
+import kotlinx.coroutines.delay
+
+// Events screen (Yalla Ludo jaisi): Gold Chest, VIP, Daily Tasks, Daily Reward, Level Reward.
+// Admin panel se: Screens > Events (wallpaper + extra icons / buttons) aur har card ki image / naam (evBg*, evLbl*).
+// Rewards ka hisaab server (events.go) karta hai.
+
+private val EvTop = Color(0xFF0F6B52)
+private val EvBottom = Color(0xFF082F27)
+internal val EvGold = Color(0xFFFFC83D)
+internal val EvGoldDark = Color(0xFFE29A00)
+internal val EvGreenBtn = Color(0xFF22C55E)
+
+internal const val EV_GEM = "\uD83D\uDC8E"
+
+internal fun evNum(n: Long): String = java.text.NumberFormat.getIntegerInstance().format(n)
+
+private fun evClock(sec: Long): String {
+    val s = if (sec < 0) 0 else sec
+    return String.format("%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+}
+
+@Composable
+fun EventsScreen(navController: NavController) {
+    val context = LocalContext.current
+    var st by remember { mutableStateOf<EvState?>(null) }
+    var coins by remember { mutableStateOf(BackendClient.coins) }
+    var diamonds by remember { mutableStateOf(BackendClient.diamonds) }
+    var sheet by remember { mutableStateOf("") } // "", daily, tasks, level, vip
+    var popup by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var chestLeft by remember { mutableStateOf(0L) }
+
+    DisposableEffect(Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m ->
+            when (m) {
+                is ServerMessage.EvStateMsg -> main.post {
+                    st = m.s
+                    busy = false
+                    if (m.s.claimKind.isNotEmpty() && (m.s.claimC > 0L || m.s.claimD > 0L)) {
+                        popup = Triple(m.s.claimKind, m.s.claimC, m.s.claimD)
+                    }
+                }
+                is ServerMessage.EvError -> main.post {
+                    busy = false
+                    Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show()
+                }
+                is ServerMessage.Wallet -> main.post {
+                    m.coins?.let { coins = it }
+                    m.diamonds?.let { diamonds = it }
+                }
+                is ServerMessage.Auth -> main.post { coins = m.coins; diamonds = m.diamonds }
+                else -> {}
+            }
+        }
+        BackendClient.addListener(l)
+        BackendClient.eventsGet()
+        onDispose { BackendClient.removeListener(l) }
+    }
+
+    // Gold Chest ka countdown
+    LaunchedEffect(st) {
+        chestLeft = st?.chestWaitSec ?: 0L
+        while (chestLeft > 0L) {
+            delay(1000L)
+            chestLeft -= 1L
+        }
+    }
+    // Server ka jawab na aaye to button hamesha ke liye na atke
+    LaunchedEffect(busy) {
+        if (busy) {
+            delay(8000L)
+            busy = false
+        }
+    }
+    LaunchedEffect(popup) {
+        if (popup != null) {
+            delay(2400L)
+            popup = null
+        }
+    }
+    BackHandler(enabled = sheet.isNotEmpty() || popup != null) {
+        if (popup != null) popup = null else sheet = ""
+    }
+
+    val claim: (String) -> Unit = { a ->
+        if (!busy) {
+            busy = true
+            BackendClient.eventsClaim(a)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(EvTop, EvBottom)))) {
+        // Admin panel (Screens > Events): wallpaper + peeche wale items
+        ConfigScreenBackground("events")
+        ConfigScreenElements("events", navController, "back")
+
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            // ---- upar ki patti: back, level, coins, diamonds ----
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "\u2039", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.clickable { navController.popBackStack() }.padding(horizontal = 8.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                EvLevelBadge(st?.level ?: 1L, 40.dp)
+                Spacer(Modifier.weight(1f))
+                EvPill(coinText = evNum(coins), isCoin = true)
+                Spacer(Modifier.width(8.dp))
+                EvPill(coinText = evNum(diamonds), isCoin = false)
+            }
+
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 24.dp)
+            ) {
+                item { EvBanner() }
+
+                // 1. Gold Chest
+                item {
+                    val s = st
+                    EvCard(
+                        bgKey = "evBgChest", lblKey = "evLblChest", defLabel = "Golds Chest", icon = "\uD83D\uDCB0",
+                        grad = listOf(Color(0xFF5B3FD0), Color(0xFF2E7DB8)), onClick = { if (s != null && chestLeft <= 0L) claim("chest") }
+                    ) {
+                        if (s == null) {
+                            Text("...", color = Color.White, fontSize = 14.sp)
+                        } else if (chestLeft <= 0L) {
+                            EvButton("Collect", EvGold, Color(0xFF5A3A00)) { claim("chest") }
+                        } else {
+                            Text("\u23F1 " + evClock(chestLeft), color = Color(0xFFFFE9A8), fontSize = 17.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+                // 2. VIP
+                item {
+                    val s = st
+                    EvCard(
+                        bgKey = "evBgVip", lblKey = "evLblVip", defLabel = "VIP Subscription", icon = "\uD83D\uDC51",
+                        grad = listOf(Color(0xFFE7A421), Color(0xFFB66A0A)), onClick = { sheet = "vip" }
+                    ) {
+                        if (s != null && s.vipActive) {
+                            Text("VIP \u2022 " + s.vipDaysLeft + " days left", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            if (s.vipBonusReady) EvDot()
+                        }
+                    }
+                }
+                // 3. Daily Tasks
+                item {
+                    val s = st
+                    val ready = s?.tasks?.count { !it.claimed && it.prog >= it.target } ?: 0
+                    val done = s?.tasks?.count { it.claimed } ?: 0
+                    EvCard(
+                        bgKey = "evBgTasks", lblKey = "evLblTasks", defLabel = "Daily Tasks", icon = "\uD83D\uDCCB",
+                        grad = listOf(Color(0xFF14B8A6), Color(0xFF0E7C86)), onClick = { sheet = "tasks" }
+                    ) {
+                        if (s != null) {
+                            Text("$done/${s.tasks.size} claimed", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            if (ready > 0) EvDot()
+                        }
+                    }
+                }
+                // 4. Daily Reward
+                item {
+                    val s = st
+                    EvCard(
+                        bgKey = "evBgDaily", lblKey = "evLblDaily", defLabel = "Daily Reward", icon = "\uD83D\uDCC5",
+                        grad = listOf(Color(0xFF1FBF8F), Color(0xFF1B8E6A)), onClick = { sheet = "daily" }
+                    ) {
+                        if (s != null) {
+                            EvBar(s.dailyDone / 7f, "Day " + s.dailyDone + "/7")
+                            if (!s.dailyClaimedToday) EvDot()
+                        }
+                    }
+                }
+                // 5. Level Reward
+                item {
+                    val s = st
+                    EvCard(
+                        bgKey = "evBgLevel", lblKey = "evLblLevel", defLabel = "Level Reward", icon = "\uD83C\uDFC5",
+                        grad = listOf(Color(0xFFD99A1E), Color(0xFF8D5A0B)), onClick = { sheet = "level" }
+                    ) {
+                        if (s != null) {
+                            Text("Level " + s.level, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            if (s.lvPending > 0) EvDot()
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- neeche se khulne wale sheets ----
+        val s = st
+        if (s != null) {
+            when (sheet) {
+                "daily" -> EvSheet("Daily Reward", onClose = { sheet = "" }) { EvDailySheet(s, busy) { claim("daily") } }
+                "tasks" -> EvSheet("Daily Tasks", onClose = { sheet = "" }) { EvTasksSheet(s, busy) { id -> claim("task:$id") } }
+                "level" -> EvSheet("Level Reward", onClose = { sheet = "" }) { EvLevelSheet(s, busy) { claim("level") } }
+                "vip" -> EvSheet("VIP Subscription", onClose = { sheet = "" }) {
+                    EvVipSheet(s, busy, { claim("vip_bonus") }) {
+                        sheet = ""
+                        ShopStore.tab = 2
+                        navController.navigate("vp_shop") { launchSingleTop = true }
+                    }
+                }
+            }
+        }
+
+        // ---- reward mila: popup ----
+        val pp = popup
+        if (pp != null) {
+            Box(
+                Modifier.fillMaxSize().background(Color(0x99000000))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { popup = null },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    Modifier.clip(RoundedCornerShape(24.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFF3B2A8A), Color(0xFF1A1250))))
+                        .border(2.dp, EvGold, RoundedCornerShape(24.dp))
+                        .padding(horizontal = 36.dp, vertical = 26.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("\uD83C\uDF89", fontSize = 44.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text("You got", color = Color(0xFFD8D4FF), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    if (pp.second > 0L) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            EvCoin(26.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("+" + evNum(pp.second), color = EvGold, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                    if (pp.third > 0L) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(EV_GEM, fontSize = 24.sp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("+" + evNum(pp.third), color = Color(0xFF6FE3FF), fontSize = 26.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Admin panel (Screens > Events) ke extra icons / buttons (sab se upar)
+        ConfigScreenElements("events", navController, "front")
+    }
+}
+
+// ---------------- chhote hisse ----------------
+
+@Composable
+internal fun EvCoin(size: Dp) {
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFE27A), EvGoldDark)))
+            .border(2.dp, Color(0xFFFFF3B0), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text("C", color = Color(0xFF8A5A00), fontSize = (size.value * 0.5f).sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+internal fun EvPill(coinText: String, isCoin: Boolean) {
+    Row(
+        Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0x66000000)).padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isCoin) EvCoin(24.dp) else Text(EV_GEM, fontSize = 20.sp, modifier = Modifier.padding(start = 4.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(coinText, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+internal fun EvLevelBadge(level: Long, size: Dp) {
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .background(Brush.verticalGradient(listOf(Color(0xFFB36BFF), Color(0xFF5B2BD0))))
+            .border(2.dp, EvGold, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(level.toString(), color = Color.White, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun EvDot() {
+    Box(Modifier.padding(top = 4.dp).size(12.dp).clip(CircleShape).background(Color(0xFFFF3B3B)).border(1.5.dp, Color.White, CircleShape))
+}
+
+@Composable
+internal fun EvButton(text: String, bg: Color, fg: Color, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(22.dp))
+            .background(if (enabled) Brush.verticalGradient(listOf(bg, bg.copy(alpha = 0.82f))) else Brush.verticalGradient(listOf(Color(0xFF8A8A8A), Color(0xFF6E6E6E))))
+            .border(1.5.dp, Color(0x66FFFFFF), RoundedCornerShape(22.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 26.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = if (enabled) fg else Color(0xFFDDDDDD), fontSize = 15.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun EvBar(frac: Float, label: String) {
+    val f = if (frac < 0f) 0f else if (frac > 1f) 1f else frac
+    Box(
+        Modifier.width(150.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF0B3B2E))
+            .border(1.5.dp, Color(0x55FFFFFF), RoundedCornerShape(12.dp))
+    ) {
+        if (f > 0f) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(Brush.horizontalGradient(listOf(Color(0xFF2EE05A), Color(0xFF14A83B)))))
+        }
+        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
+    }
+}
+
+// Upar ka bada banner (admin panel: Events > "evBanner" image). Image na ho to default rang wala banner.
+@Composable
+private fun EvBanner() {
+    val cfg = AppConfigStore.element("evBanner")
+    val title = AppConfigStore.element("evTitle").label.ifBlank { "Events" }
+    Box(
+        Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(18.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF8E3DD8), Color(0xFFD63DA8))))
+            .border(2.dp, EvGold, RoundedCornerShape(18.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (cfg.image.isNotBlank()) {
+            RemoteArt(cfg.image, Modifier.fillMaxSize(), ContentScale.Crop)
+        } else {
+            Text(title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
+        }
+    }
+}
+
+// Ek card. Background image / naam admin panel se (evBg*, evLbl*) badal sakte ho, chhupa bhi sakte ho.
+@Composable
+private fun EvCard(
+    bgKey: String, lblKey: String, defLabel: String, icon: String, grad: List<Color>,
+    onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit
+) {
+    val lbl = AppConfigStore.element(lblKey)
+    if (!lbl.visible) return
+    val bg = AppConfigStore.element(bgKey)
+    val title = lbl.label.ifBlank { defLabel }
+    val fs = if (lbl.fontSize > 0) lbl.fontSize else 24
+    Box(
+        Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(20.dp))
+            .background(Brush.horizontalGradient(grad))
+            .border(2.dp, Color(0x88FFE9A8), RoundedCornerShape(20.dp))
+            .clickable { onClick() }
+    ) {
+        if (bg.image.isNotBlank()) RemoteArt(bg.image, Modifier.fillMaxSize(), ContentScale.Crop)
+        else Text(icon, fontSize = 54.sp, modifier = Modifier.align(Alignment.CenterStart).padding(start = 18.dp))
+        Column(
+            Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).fillMaxHeight(),
+            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(title, color = Color.White, fontSize = fs.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            content()
+        }
+    }
+}
+
+// Neeche se khulne wala sheet
+@Composable
+internal fun EvSheet(title: String, onClose: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(Color(0x99000000))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() },
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            Modifier.fillMaxWidth().fillMaxHeight(0.82f)
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF16705A), Color(0xFF0A3A2F))))
+                .border(2.dp, Color(0x66FFE9A8), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                .padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.weight(1f))
+                Text("\u2715", color = Color(0xFFD6F5EA), fontSize = 22.sp, modifier = Modifier.clickable { onClose() }.padding(6.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { body() }
+        }
+    }
+}
+
+@Composable
+private fun EvRewardText(c: Long, d: Long, small: Boolean = false) {
+    val fs = if (small) 13.sp else 15.sp
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (c > 0L) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                EvCoin(if (small) 14.dp else 18.dp)
+                Spacer(Modifier.width(4.dp))
+                Text(evNum(c), color = EvGold, fontSize = fs, fontWeight = FontWeight.Black)
+            }
+        }
+        if (d > 0L) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(EV_GEM, fontSize = if (small) 13.sp else 16.sp)
+                Spacer(Modifier.width(4.dp))
+                Text(evNum(d), color = Color(0xFF6FE3FF), fontSize = fs, fontWeight = FontWeight.Black)
+            }
+        }
+    }
+}
+
+// ---------------- Daily Reward ----------------
+
+@Composable
+private fun EvDailySheet(s: EvState, busy: Boolean, onClaim: () -> Unit) {
+    val next = if (s.dailyClaimedToday) -1 else s.dailyDone + 1
+    Text(
+        "Roz app khol kar reward lo. Ek din chhoota to din 1 se dobara shuru hoga.",
+        color = Color(0xFFD6F5EA), fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp)
+    )
+    val rows = listOf(s.dailyDays.take(4), s.dailyDays.drop(4))
+    for (row in rows) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (d in row) {
+                val done = d.day <= s.dailyDone
+                val today = d.day == next
+                Column(
+                    Modifier.weight(1f).height(116.dp).clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (today) Brush.verticalGradient(listOf(Color(0xFFFFE08A), Color(0xFFE8A21A)))
+                            else Brush.verticalGradient(listOf(Color(0xFF1F8A70), Color(0xFF126352)))
+                        )
+                        .border(if (today) 3.dp else 1.5.dp, if (today) Color.White else Color(0x55FFFFFF), RoundedCornerShape(16.dp))
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Day " + d.day, color = if (today) Color(0xFF5A3A00) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    if (done) {
+                        Text("\u2714", color = Color(0xFF7CFFA1), fontSize = 30.sp, fontWeight = FontWeight.Black)
+                    } else {
+                        Text(if (d.d > 0L && d.c > 0L) "\uD83C\uDF81" else if (d.d > 0L) EV_GEM else "\uD83D\uDCB0", fontSize = 28.sp)
+                    }
+                    Box(Modifier.alpha(if (done) 0.5f else 1f)) { EvRewardText(d.c, d.d, small = true) }
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (s.dailyClaimedToday) EvButton("Come back tomorrow", EvGreenBtn, Color.White, enabled = false) {}
+        else EvButton(if (busy) "..." else "Claim Day " + (s.dailyDone + 1), EvGold, Color(0xFF5A3A00), enabled = !busy) { onClaim() }
+    }
+}
+
+// ---------------- Daily Tasks ----------------
+
+@Composable
+private fun EvTasksSheet(s: EvState, busy: Boolean, onClaim: (String) -> Unit) {
+    Text("Tasks roz naye ho jate hain.", color = Color(0xFFD6F5EA), fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+    for (t in s.tasks) {
+        val ready = !t.claimed && t.prog >= t.target
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp))
+                .background(Color(0x33000000)).border(1.5.dp, Color(0x44FFFFFF), RoundedCornerShape(16.dp)).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(t.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(6.dp))
+                EvBar(if (t.target > 0L) t.prog.toFloat() / t.target.toFloat() else 0f, "" + (if (t.prog > t.target) t.target else t.prog) + "/" + t.target)
+            }
+            Spacer(Modifier.width(10.dp))
+            EvRewardText(t.c, t.d, small = true)
+            Spacer(Modifier.width(10.dp))
+            when {
+                t.claimed -> Text("\u2714", color = Color(0xFF7CFFA1), fontSize = 26.sp, fontWeight = FontWeight.Black)
+                ready -> EvButton(if (busy) "..." else "Claim", EvGold, Color(0xFF5A3A00), enabled = !busy) { onClaim(t.id) }
+                else -> Text("Go", color = Color(0xFFB8D8CE), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+// ---------------- Level Reward ----------------
+
+@Composable
+private fun EvLevelSheet(s: EvState, busy: Boolean, onClaim: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        EvLevelBadge(s.level, 54.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Level " + s.level, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.height(4.dp))
+            EvBar(if (s.xpNeed > 0L) s.xpCur.toFloat() / s.xpNeed.toFloat() else 0f, "XP " + s.xpCur + "/" + s.xpNeed)
+        }
+    }
+    Text(
+        "Game jeeto (50 XP), haaro (20 XP), daily reward aur tasks se XP milta hai. Level up par reward milta hai.",
+        color = Color(0xFFD6F5EA), fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp)
+    )
+    for (r in s.lvRows) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (r.ready) Color(0x55FFC83D) else Color(0x33000000))
+                .border(1.5.dp, if (r.ready) EvGold else Color(0x33FFFFFF), RoundedCornerShape(14.dp)).padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            EvLevelBadge(r.level, 34.dp)
+            Spacer(Modifier.width(12.dp))
+            Text("Level " + r.level, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            EvRewardText(r.c, r.d, small = true)
+            Spacer(Modifier.width(10.dp))
+            Text(if (r.ready) "\u2714 Ready" else "\uD83D\uDD12", color = if (r.ready) Color(0xFF7CFFA1) else Color(0xFFB8D8CE), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (s.lvPending > 0) EvButton(if (busy) "..." else "Claim all (" + s.lvPending + ")", EvGold, Color(0xFF5A3A00), enabled = !busy) { onClaim() }
+        else EvButton("No reward yet", EvGreenBtn, Color.White, enabled = false) {}
+    }
+}
+
+// ---------------- VIP ----------------
+
+@Composable
+private fun EvVipSheet(s: EvState, busy: Boolean, onBonus: () -> Unit, onShop: () -> Unit) {
+    val baron = s.vipTier == "baron"
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(if (baron) "\u2694\uFE0F" else "\uD83D\uDEE1\uFE0F", fontSize = 64.sp)
+    }
+    Text(
+        if (s.vipActive) "VIP " + (if (baron) "Baron" else "Knight") + " \u2022 " + s.vipDaysLeft + " days left" else "You are not VIP yet",
+        color = if (s.vipActive) EvGold else Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black,
+        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+    )
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x33000000)).padding(14.dp)
+    ) {
+        Text("Daily benefits", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.height(8.dp))
+        EvRewardText(s.vipDailyC, s.vipDailyD)
+    }
+    if (s.vipActive && s.vipBonusReady) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+            EvButton(if (busy) "..." else "Collect daily bonus", EvGreenBtn, Color.White, enabled = !busy) { onBonus() }
+        }
+    } else if (s.vipActive) {
+        Text("Today's VIP bonus collected \u2714", color = Color(0xFF7CFFA1), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+    }
+    Spacer(Modifier.height(8.dp))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        EvButton(if (s.vipActive) "Renew / Upgrade VIP" else "Get VIP", EvGold, Color(0xFF5A3A00)) { onShop() }
+    }
+}

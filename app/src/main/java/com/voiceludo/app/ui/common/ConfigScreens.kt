@@ -266,12 +266,12 @@ fun runConfigAction(
         action == "back" -> navController.popBackStack()
         action == "openSettings" -> onOpenSettings()
         action == "openGifts" -> onOpenGifts()
-        action == "openShop" ->
-            Toast.makeText(context, "Shop coming soon", Toast.LENGTH_SHORT).show()
+        action == "openShop" -> navController.navigate("vp_shop") { launchSingleTop = true }
         action == "openProfile" -> navController.navigate("vp_profile_edit") { launchSingleTop = true }
         action == "openModeSelect" -> navController.navigate("ludo_mode_select") { launchSingleTop = true }
         action == "openHome" -> navController.navigate("vp_home") { launchSingleTop = true }
         action == "openParty" -> navController.navigate("vp_party") { launchSingleTop = true }
+        action == "openEvents" -> navController.navigate("vp_events") { launchSingleTop = true }
         action.startsWith("openPage:") -> {
             val id = action.removePrefix("openPage:")
             navController.navigate("vp_page/$id") { launchSingleTop = true }
