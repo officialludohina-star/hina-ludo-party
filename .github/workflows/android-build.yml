@@ -33,7 +33,7 @@ jobs:
         run: bash download_images.sh
 
       - name: Build debug APK
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleDebug
 
       # ---- Play Store ke liye signed AAB ----
       - name: Decode upload keystore
@@ -45,7 +45,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle bundleRelease --stacktrace
+        run: gradle bundleRelease
 
       # APK goes to GitHub Releases (does not use Actions artifact storage quota)
       - name: Upload APK to Release
