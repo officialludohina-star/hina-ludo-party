@@ -151,8 +151,13 @@ fun RemoteArt(
     } else if (url.startsWith(HTTP_BASE) && url.contains("/a/") && url.endsWith(".svg")) {
         SvgWebArt(url, modifier, cover = contentScale == ContentScale.Crop)
     } else {
+        // Image bade size mein decode hoti hai (1024 tak) — panel se Size % bada karne par (graphicsLayer scale) blur / dhundhli na ho.
+        val ctx = LocalContext.current
+        val req = remember(url) {
+            coil.request.ImageRequest.Builder(ctx).data(url).size(coil.size.Size(1024, 1024)).build()
+        }
         AsyncImage(
-            model = url,
+            model = req,
             contentDescription = contentDescription,
             modifier = modifier,
             contentScale = contentScale,
