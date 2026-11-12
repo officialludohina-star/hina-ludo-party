@@ -5,3 +5,5 @@ build/
 .vscode/
 *.apk
 .env
+upload.keystore
+*.jks
