@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -73,6 +74,13 @@ internal val EvGoldDark = Color(0xFFE29A00)
 internal val EvGreenBtn = Color(0xFF22C55E)
 
 internal const val EV_GEM = "\uD83D\uDC8E"
+
+// Naye card PNG (assets/img): naam + icon image mein hi bana hua hai. Upar-neeche ka safed hissa cut kiya hua.
+private const val EV_IMG_CHEST = "file:///android_asset/img/ev_card_chest.webp"
+private const val EV_IMG_VIP = "file:///android_asset/img/ev_card_vip.webp"
+private const val EV_IMG_TASKS = "file:///android_asset/img/ev_card_tasks.webp"
+private const val EV_IMG_DAILY = "file:///android_asset/img/ev_card_daily.webp"
+private const val EV_IMG_LEVEL = "file:///android_asset/img/ev_card_level.webp"
 
 // Admin panel (Screens > Events > "Card ka size"): unchai / gap / kone / side ki jagah. Khali = pehle jaisa.
 private fun evSetInt(key: String, def: Int, lo: Int, hi: Int): Int =
@@ -190,6 +198,7 @@ fun EventsScreen(navController: NavController) {
                     val s = st
                     EvCard(
                         bgKey = "evBgChest", lblKey = "evLblChest", defLabel = "Golds Chest", icon = "\uD83D\uDCB0",
+                        defImage = EV_IMG_CHEST, aspect = 2.91f,
                         grad = listOf(Color(0xFF5B3FD0), Color(0xFF2E7DB8)), onClick = { if (s != null && chestLeft <= 0L) claim("chest") }
                     ) {
                         if (s == null) {
@@ -206,6 +215,7 @@ fun EventsScreen(navController: NavController) {
                     val s = st
                     EvCard(
                         bgKey = "evBgVip", lblKey = "evLblVip", defLabel = "VIP Subscription", icon = "\uD83D\uDC51",
+                        defImage = EV_IMG_VIP, aspect = 3.667f,
                         grad = listOf(Color(0xFFE7A421), Color(0xFFB66A0A)), onClick = { sheet = "vip" }
                     ) {
                         if (s != null && s.vipActive) {
@@ -221,6 +231,7 @@ fun EventsScreen(navController: NavController) {
                     val done = s?.tasks?.count { it.claimed } ?: 0
                     EvCard(
                         bgKey = "evBgTasks", lblKey = "evLblTasks", defLabel = "Daily Tasks", icon = "\uD83D\uDCCB",
+                        defImage = EV_IMG_TASKS, aspect = 4.348f,
                         grad = listOf(Color(0xFF14B8A6), Color(0xFF0E7C86)), onClick = { sheet = "tasks" }
                     ) {
                         if (s != null) {
@@ -234,6 +245,7 @@ fun EventsScreen(navController: NavController) {
                     val s = st
                     EvCard(
                         bgKey = "evBgDaily", lblKey = "evLblDaily", defLabel = "Daily Reward", icon = "\uD83D\uDCC5",
+                        defImage = EV_IMG_DAILY, aspect = 3.716f,
                         grad = listOf(Color(0xFF1FBF8F), Color(0xFF1B8E6A)), onClick = { sheet = "daily" }
                     ) {
                         if (s != null) {
@@ -247,6 +259,7 @@ fun EventsScreen(navController: NavController) {
                     val s = st
                     EvCard(
                         bgKey = "evBgLevel", lblKey = "evLblLevel", defLabel = "Level Reward", icon = "\uD83C\uDFC5",
+                        defImage = EV_IMG_LEVEL, aspect = 4.089f,
                         grad = listOf(Color(0xFFD99A1E), Color(0xFF8D5A0B)), onClick = { sheet = "level" }
                     ) {
                         if (s != null) {
@@ -403,10 +416,12 @@ private fun EvBanner() {
     }
 }
 
-// Ek card. Background image / naam admin panel se (evBg*, evLbl*) badal sakte ho, chhupa bhi sakte ho.
+// Ek card. Default: app ke andar ki naye PNG (naam + icon image mein hi hai). Admin panel ki purani evBg* image tabhi chalti hai
+// jab setting "ev_use_admin_img" = 1 ho. Naam / icon / info admin se ab bhi badal sakte ho.
 @Composable
 private fun EvCard(
     bgKey: String, lblKey: String, defLabel: String, icon: String, grad: List<Color>,
+    defImage: String, aspect: Float,
     onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit
 ) {
     val lbl = AppConfigStore.element(lblKey)
@@ -419,35 +434,42 @@ private fun EvCard(
     val ic = AppConfigStore.element(iconKey)
     val title = lbl.label.ifBlank { defLabel }
     val fs = if (lbl.fontSize > 0) lbl.fontSize else 24
+    val useAdminImg = bg.image.isNotBlank() && AppConfigStore.setting("ev_use_admin_img", "").trim() == "1"
+    val img = if (useAdminImg) bg.image else defImage
+    val bundled = !useAdminImg
+    val customH = AppConfigStore.setting("ev_h_" + suffix.lowercase(), "").trim().toIntOrNull()
     // Admin: "Card ka rang / kinara hatao" — halki / transparent image par card ka rang na chadhe (image saaf dikhe)
-    val plain = AppConfigStore.setting("ev_plain_" + suffix.lowercase(), "").trim() == "1"
+    val plain = bundled || AppConfigStore.setting("ev_plain_" + suffix.lowercase(), "").trim() == "1"
+    val shape = RoundedCornerShape(evSetInt("ev_rad", 20, 0, 60).dp)
+    val naturalH = bundled && customH == null
     Box(
-        Modifier.fillMaxWidth().height(evSetInt("ev_h_" + suffix.lowercase(), 112, 50, 300).dp)
-            .clip(RoundedCornerShape(evSetInt("ev_rad", 20, 0, 60).dp))
+        Modifier.fillMaxWidth()
+            .then(if (naturalH) Modifier.aspectRatio(aspect) else Modifier.height(evSetInt("ev_h_" + suffix.lowercase(), 112, 50, 300).dp))
+            // Naye PNG ke kone pehle se gol / transparent hain — upar se clip nahi karte
+            .then(if (bundled) Modifier else Modifier.clip(shape))
             .then(
                 if (plain) Modifier else Modifier
                     .background(Brush.horizontalGradient(listOf(cfgColor("ev_" + suffix.lowercase() + "A", grad[0]), cfgColor("ev_" + suffix.lowercase() + "B", grad[1]))))
-                    .border(2.dp, cfgColor("ev_border", Color(0x88FFE9A8)), RoundedCornerShape(evSetInt("ev_rad", 20, 0, 60).dp))
+                    .border(2.dp, cfgColor("ev_border", Color(0x88FFE9A8)), shape)
             )
             .clickable { onClick() }
     ) {
-        if (bg.image.isNotBlank()) RemoteArt(bg.image, Modifier.fillMaxSize(), ContentScale.Crop)
-        // Icon: admin se image lagao to wahi dikhti hai (jagah / size bhi badal sakte ho). Poore card ki bg image ho to icon tabhi dikhta hai jab uski apni image lagi ho.
-        if (bg.image.isBlank() || ic.image.isNotBlank()) {
+        RemoteArt(img, Modifier.fillMaxSize(), if (naturalH) ContentScale.FillBounds else ContentScale.Crop)
+        // Icon: image mein pehle se hai. Emoji icon sirf tab jab admin ne alag icon image lagayi ho.
+        if (ic.image.isNotBlank()) {
             Box(Modifier.align(Alignment.CenterStart).padding(start = 18.dp)) {
                 CfgIcon(iconKey, 64.dp, 64.dp) { Text(icon, fontSize = 54.sp) }
             }
         }
-        Column(
-            Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).fillMaxHeight(),
-            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Naam: text ya (admin se) uski jagah photo / GIF; jagah aur size bhi badal sakte ho
-            CfgIcon(lblKey, 170.dp, 64.dp) {
-                Text(title, color = Color.White, fontSize = fs.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        // Naam image mein hai. Admin ne alag naam / image di ho to hi upar dikhao. Collect / timer / status neeche-right mein.
+        if (lbl.label.isNotBlank() || lbl.image.isNotBlank()) {
+            Box(Modifier.align(Alignment.TopEnd).padding(end = 18.dp, top = 8.dp)) {
+                CfgIcon(lblKey, 170.dp, 64.dp) {
+                    Text(title, color = Color.White, fontSize = fs.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
-            Spacer(Modifier.height(6.dp))
-            // Collect button / status / timer / lal nishan — admin se chhupa sakte ho ya apni image laga sakte ho
+        }
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 10.dp)) {
             CfgItem(infoKey) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { content() }
             }
