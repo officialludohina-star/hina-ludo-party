@@ -54,7 +54,10 @@ import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.EvState
 import com.voiceludo.app.net.ServerMessage
+import com.voiceludo.app.ui.common.CfgIcon
+import com.voiceludo.app.ui.common.CfgItem
 import com.voiceludo.app.ui.common.ConfigScreenBackground
+import com.voiceludo.app.ui.common.cfgColor
 import com.voiceludo.app.ui.common.ConfigScreenElements
 import com.voiceludo.app.ui.common.RemoteArt
 import kotlinx.coroutines.delay
@@ -70,6 +73,10 @@ internal val EvGoldDark = Color(0xFFE29A00)
 internal val EvGreenBtn = Color(0xFF22C55E)
 
 internal const val EV_GEM = "\uD83D\uDC8E"
+
+// Admin panel (Screens > Events > "Card ka size"): unchai / gap / kone / side ki jagah. Khali = pehle jaisa.
+private fun evSetInt(key: String, def: Int, lo: Int, hi: Int): Int =
+    (AppConfigStore.setting(key, "").trim().toIntOrNull() ?: def).coerceIn(lo, hi)
 
 internal fun evNum(n: Long): String = java.text.NumberFormat.getIntegerInstance().format(n)
 
@@ -160,12 +167,11 @@ fun EventsScreen(navController: NavController) {
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "\u2039", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.clickable { navController.popBackStack() }.padding(horizontal = 8.dp)
-                )
+                CfgIcon("evBack", 44.dp, 44.dp, onTap = { navController.popBackStack() }) {
+                    Text("\u2039", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black)
+                }
                 Spacer(Modifier.width(4.dp))
-                EvLevelBadge(st?.level ?: 1L, 40.dp)
+                CfgIcon("evLevelBadge", 40.dp, 40.dp) { EvLevelBadge(st?.level ?: 1L, 40.dp) }
                 Spacer(Modifier.weight(1f))
                 EvPill(coinText = evNum(coins), isCoin = true)
                 Spacer(Modifier.width(8.dp))
@@ -174,8 +180,8 @@ fun EventsScreen(navController: NavController) {
 
             LazyColumn(
                 Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 24.dp)
+                verticalArrangement = Arrangement.spacedBy(evSetInt("ev_gap", 12, 0, 60).dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = evSetInt("ev_padx", 14, 0, 90).dp, end = evSetInt("ev_padx", 14, 0, 90).dp, top = 4.dp, bottom = 24.dp)
             ) {
                 item { EvBanner() }
 
@@ -316,14 +322,8 @@ fun EventsScreen(navController: NavController) {
 
 @Composable
 internal fun EvCoin(size: Dp) {
-    Box(
-        Modifier.size(size).clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Color(0xFFFFE27A), EvGoldDark)))
-            .border(2.dp, Color(0xFFFFF3B0), CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Text("C", color = Color(0xFF8A5A00), fontSize = (size.value * 0.5f).sp, fontWeight = FontWeight.Black)
-    }
+    // Apna V coin (admin ki "coinPill" image, warna bundled coin-v.png) — har jagah wahi.
+    com.voiceludo.app.ui.common.RemoteArt(com.voiceludo.app.ui.ludo.coinIconUrl(), Modifier.size(size), androidx.compose.ui.layout.ContentScale.Fit)
 }
 
 @Composable
@@ -332,7 +332,8 @@ internal fun EvPill(coinText: String, isCoin: Boolean) {
         Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0x66000000)).padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (isCoin) EvCoin(24.dp) else Text(EV_GEM, fontSize = 20.sp, modifier = Modifier.padding(start = 4.dp))
+        if (isCoin) CfgIcon("evCoinIcon", 24.dp, 24.dp) { EvCoin(24.dp) }
+        else CfgIcon("evGemIcon", 28.dp, 24.dp) { Text(EV_GEM, fontSize = 20.sp, modifier = Modifier.padding(start = 4.dp)) }
         Spacer(Modifier.width(6.dp))
         Text(coinText, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
     }
@@ -389,9 +390,9 @@ private fun EvBanner() {
     val cfg = AppConfigStore.element("evBanner")
     val title = AppConfigStore.element("evTitle").label.ifBlank { "Events" }
     Box(
-        Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(18.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF8E3DD8), Color(0xFFD63DA8))))
-            .border(2.dp, EvGold, RoundedCornerShape(18.dp)),
+        Modifier.fillMaxWidth().height(evSetInt("ev_bannerH", 110, 40, 260).dp).clip(RoundedCornerShape(evSetInt("ev_rad", 20, 0, 60).dp))
+            .background(Brush.horizontalGradient(listOf(cfgColor("ev_banA", Color(0xFF8E3DD8)), cfgColor("ev_banB", Color(0xFFD63DA8)))))
+            .border(2.dp, cfgColor("ev_banBorder", EvGold), RoundedCornerShape(evSetInt("ev_rad", 20, 0, 60).dp)),
         contentAlignment = Alignment.Center
     ) {
         if (cfg.image.isNotBlank()) {
@@ -409,25 +410,42 @@ private fun EvCard(
     onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit
 ) {
     val lbl = AppConfigStore.element(lblKey)
-    if (!lbl.visible) return
+    // Admin: "Card" band = poora card chhup jata hai; "naam" band = sirf naam; "Info" band = Collect / status / timer
+    val suffix = bgKey.removePrefix("evBg")
+    val infoKey = "evInfo" + suffix
+    if (!AppConfigStore.element("evCard" + suffix).visible) return
     val bg = AppConfigStore.element(bgKey)
+    val iconKey = "evIcon" + suffix
+    val ic = AppConfigStore.element(iconKey)
     val title = lbl.label.ifBlank { defLabel }
     val fs = if (lbl.fontSize > 0) lbl.fontSize else 24
     Box(
-        Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(20.dp))
-            .background(Brush.horizontalGradient(grad))
-            .border(2.dp, Color(0x88FFE9A8), RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().height(evSetInt("ev_h_" + suffix.lowercase(), 112, 50, 300).dp)
+            .clip(RoundedCornerShape(evSetInt("ev_rad", 20, 0, 60).dp))
+            .background(Brush.horizontalGradient(listOf(cfgColor("ev_" + suffix.lowercase() + "A", grad[0]), cfgColor("ev_" + suffix.lowercase() + "B", grad[1]))))
+            .border(2.dp, cfgColor("ev_border", Color(0x88FFE9A8)), RoundedCornerShape(evSetInt("ev_rad", 20, 0, 60).dp))
             .clickable { onClick() }
     ) {
         if (bg.image.isNotBlank()) RemoteArt(bg.image, Modifier.fillMaxSize(), ContentScale.Crop)
-        else Text(icon, fontSize = 54.sp, modifier = Modifier.align(Alignment.CenterStart).padding(start = 18.dp))
+        // Icon: admin se image lagao to wahi dikhti hai (jagah / size bhi badal sakte ho). Poore card ki bg image ho to icon tabhi dikhta hai jab uski apni image lagi ho.
+        if (bg.image.isBlank() || ic.image.isNotBlank()) {
+            Box(Modifier.align(Alignment.CenterStart).padding(start = 18.dp)) {
+                CfgIcon(iconKey, 64.dp, 64.dp) { Text(icon, fontSize = 54.sp) }
+            }
+        }
         Column(
             Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).fillMaxHeight(),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(title, color = Color.White, fontSize = fs.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Naam: text ya (admin se) uski jagah photo / GIF; jagah aur size bhi badal sakte ho
+            CfgIcon(lblKey, 170.dp, 64.dp) {
+                Text(title, color = Color.White, fontSize = fs.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             Spacer(Modifier.height(6.dp))
-            content()
+            // Collect button / status / timer / lal nishan — admin se chhupa sakte ho ya apni image laga sakte ho
+            CfgItem(infoKey) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { content() }
+            }
         }
     }
 }
