@@ -549,6 +549,15 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
     val tierName = if (baron) "Baron" else "Knight"
     val privs = if (baron) ShopBaronPrivs else ShopKnightPrivs
     val period = if ((item?.days ?: 30L) == 30L) "a month" else (item?.days ?: 30L).toString() + " days"
+    // VIP lagi ho to payment button nahi — bacha hua waqt (din / ghante / minute) dikhta hai; khatam hote hi button wapas
+    var leftSec by remember(s.vipLeftSec, s.vipTier, s.vipActive) { mutableStateOf(s.vipLeftSec) }
+    LaunchedEffect(s.vipLeftSec, s.vipTier, s.vipActive) {
+        while (s.vipActive && leftSec > 0L) {
+            delay(1000L)
+            leftSec -= 1L
+        }
+        if (s.vipActive && s.vipLeftSec > 0L) BackendClient.shopGet()
+    }
 
     Column(Modifier.fillMaxSize()) {
         // ---- Knight / Baron tabs + "?" ----
@@ -643,7 +652,19 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
                     ShopBenefitTile("shpBenChest", "1") { Text("\uD83E\uDDF0", fontSize = 26.sp) }
                 }
             }
-            if (item != null) {
+            if (item != null && active && leftSec > 0L) {
+                Column(
+                    Modifier.width(120.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x33000000))
+                        .border(1.5.dp, Color(0x66FFFFFF), RoundedCornerShape(12.dp)).padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("VIP ends in", color = Color(0xFFD6F5EA), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        (leftSec / 86400L).toString() + "d " + ((leftSec % 86400L) / 3600L) + "h " + ((leftSec % 3600L) / 60L) + "m",
+                        color = EvGold, fontSize = 17.sp, fontWeight = FontWeight.Black
+                    )
+                }
+            } else if (item != null) {
                 Column(Modifier.width(120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))

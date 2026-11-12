@@ -219,7 +219,6 @@ fun EventsScreen(navController: NavController) {
                         grad = listOf(Color(0xFFE7A421), Color(0xFFB66A0A)), onClick = { sheet = "vip" }
                     ) {
                         if (s != null && s.vipActive) {
-                            Text("VIP \u2022 " + s.vipDaysLeft + " days left", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             if (s.vipBonusReady) EvDot()
                         }
                     }

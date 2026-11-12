@@ -127,7 +127,7 @@ data class ShopItem(
 data class ShopOrderRow(val id: String, val label: String, val price: Double, val currency: String, val status: String, val note: String)
 data class ShopState(
     val currency: String, val payInfo: String, val whatsapp: String, val items: List<ShopItem>,
-    val vipActive: Boolean, val vipTier: String, val vipDaysLeft: Long
+    val vipActive: Boolean, val vipTier: String, val vipDaysLeft: Long, val vipLeftSec: Long = 0L
 )
 
 internal fun parseShopState(o: JSONObject): ShopState {
@@ -146,7 +146,7 @@ internal fun parseShopState(o: JSONObject): ShopState {
     val vip = o.optJSONObject("vip") ?: JSONObject()
     return ShopState(
         o.optString("currency", "USD"), o.optString("pay_info"), o.optString("whatsapp"), items,
-        vip.optBoolean("active"), vip.optString("tier"), vip.optLong("days_left")
+        vip.optBoolean("active"), vip.optString("tier"), vip.optLong("days_left"), vip.optLong("left_sec")
     )
 }
 
