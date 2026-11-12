@@ -54,6 +54,7 @@ import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.EvState
 import com.voiceludo.app.net.ServerMessage
+import com.voiceludo.app.ui.common.CfgIcon
 import com.voiceludo.app.ui.common.ConfigScreenBackground
 import com.voiceludo.app.ui.common.ConfigScreenElements
 import com.voiceludo.app.ui.common.RemoteArt
@@ -160,12 +161,11 @@ fun EventsScreen(navController: NavController) {
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "\u2039", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.clickable { navController.popBackStack() }.padding(horizontal = 8.dp)
-                )
+                CfgIcon("evBack", 44.dp, 44.dp, onTap = { navController.popBackStack() }) {
+                    Text("\u2039", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black)
+                }
                 Spacer(Modifier.width(4.dp))
-                EvLevelBadge(st?.level ?: 1L, 40.dp)
+                CfgIcon("evLevelBadge", 40.dp, 40.dp) { EvLevelBadge(st?.level ?: 1L, 40.dp) }
                 Spacer(Modifier.weight(1f))
                 EvPill(coinText = evNum(coins), isCoin = true)
                 Spacer(Modifier.width(8.dp))
@@ -316,14 +316,8 @@ fun EventsScreen(navController: NavController) {
 
 @Composable
 internal fun EvCoin(size: Dp) {
-    Box(
-        Modifier.size(size).clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Color(0xFFFFE27A), EvGoldDark)))
-            .border(2.dp, Color(0xFFFFF3B0), CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Text("C", color = Color(0xFF8A5A00), fontSize = (size.value * 0.5f).sp, fontWeight = FontWeight.Black)
-    }
+    // Apna V coin (admin ki "coinPill" image, warna bundled coin-v.png) — har jagah wahi.
+    com.voiceludo.app.ui.common.RemoteArt(com.voiceludo.app.ui.ludo.coinIconUrl(), Modifier.size(size), androidx.compose.ui.layout.ContentScale.Fit)
 }
 
 @Composable
@@ -332,7 +326,8 @@ internal fun EvPill(coinText: String, isCoin: Boolean) {
         Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0x66000000)).padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (isCoin) EvCoin(24.dp) else Text(EV_GEM, fontSize = 20.sp, modifier = Modifier.padding(start = 4.dp))
+        if (isCoin) CfgIcon("evCoinIcon", 24.dp, 24.dp) { EvCoin(24.dp) }
+        else CfgIcon("evGemIcon", 28.dp, 24.dp) { Text(EV_GEM, fontSize = 20.sp, modifier = Modifier.padding(start = 4.dp)) }
         Spacer(Modifier.width(6.dp))
         Text(coinText, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
     }
@@ -411,6 +406,8 @@ private fun EvCard(
     val lbl = AppConfigStore.element(lblKey)
     if (!lbl.visible) return
     val bg = AppConfigStore.element(bgKey)
+    val iconKey = "evIcon" + bgKey.removePrefix("evBg")
+    val ic = AppConfigStore.element(iconKey)
     val title = lbl.label.ifBlank { defLabel }
     val fs = if (lbl.fontSize > 0) lbl.fontSize else 24
     Box(
@@ -420,12 +417,20 @@ private fun EvCard(
             .clickable { onClick() }
     ) {
         if (bg.image.isNotBlank()) RemoteArt(bg.image, Modifier.fillMaxSize(), ContentScale.Crop)
-        else Text(icon, fontSize = 54.sp, modifier = Modifier.align(Alignment.CenterStart).padding(start = 18.dp))
+        // Icon: admin se image lagao to wahi dikhti hai (jagah / size bhi badal sakte ho). Poore card ki bg image ho to icon tabhi dikhta hai jab uski apni image lagi ho.
+        if (bg.image.isBlank() || ic.image.isNotBlank()) {
+            Box(Modifier.align(Alignment.CenterStart).padding(start = 18.dp)) {
+                CfgIcon(iconKey, 64.dp, 64.dp) { Text(icon, fontSize = 54.sp) }
+            }
+        }
         Column(
             Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).fillMaxHeight(),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(title, color = Color.White, fontSize = fs.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Naam: text ya (admin se) uski jagah photo / GIF; jagah aur size bhi badal sakte ho
+            CfgIcon(lblKey, 170.dp, 64.dp) {
+                Text(title, color = Color.White, fontSize = fs.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             Spacer(Modifier.height(6.dp))
             content()
         }
