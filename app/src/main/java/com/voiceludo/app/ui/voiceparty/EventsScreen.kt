@@ -316,14 +316,8 @@ fun EventsScreen(navController: NavController) {
 
 @Composable
 internal fun EvCoin(size: Dp) {
-    Box(
-        Modifier.size(size).clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Color(0xFFFFE27A), EvGoldDark)))
-            .border(2.dp, Color(0xFFFFF3B0), CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Text("C", color = Color(0xFF8A5A00), fontSize = (size.value * 0.5f).sp, fontWeight = FontWeight.Black)
-    }
+    // Apna V coin (admin ki "coinPill" image, warna bundled coin-v.png) — har jagah wahi.
+    com.voiceludo.app.ui.common.RemoteArt(com.voiceludo.app.ui.ludo.coinIconUrl(), Modifier.size(size), androidx.compose.ui.layout.ContentScale.Fit)
 }
 
 @Composable
