@@ -109,6 +109,18 @@ data class GameSnapshot(
 data class EvDay(val day: Int, val c: Long, val d: Long)
 data class EvTask(val id: String, val title: String, val target: Long, val prog: Long, val c: Long, val d: Long, val claimed: Boolean)
 data class EvLevelRow(val level: Long, val c: Long, val d: Long, val ready: Boolean)
+// Knight / Baron ki alag alag halat (har ka apna waqt aur roz ka bonus)
+data class VipTierInfo(
+    val active: Boolean = false, val daysLeft: Long = 0L, val leftSec: Long = 0L,
+    val dailyC: Long = 0L, val dailyD: Long = 0L, val bonusReady: Boolean = false
+)
+
+internal fun parseVipTier(o: JSONObject?): VipTierInfo =
+    if (o == null) VipTierInfo() else VipTierInfo(
+        o.optBoolean("active"), o.optLong("days_left"), o.optLong("left_sec"),
+        o.optLong("daily_c"), o.optLong("daily_d"), o.optBoolean("bonus_ready")
+    )
+
 data class EvState(
     val level: Long, val xp: Long, val xpCur: Long, val xpNeed: Long,
     val dailyDone: Int, val dailyClaimedToday: Boolean, val dailyDays: List<EvDay>,
@@ -116,7 +128,8 @@ data class EvState(
     val lvPending: Int, val lvRows: List<EvLevelRow>,
     val tasks: List<EvTask>,
     val vipActive: Boolean, val vipTier: String, val vipDaysLeft: Long, val vipDailyC: Long, val vipDailyD: Long, val vipBonusReady: Boolean,
-    val claimKind: String = "", val claimC: Long = 0L, val claimD: Long = 0L
+    val claimKind: String = "", val claimC: Long = 0L, val claimD: Long = 0L,
+    val vipKnight: VipTierInfo = VipTierInfo(), val vipBaron: VipTierInfo = VipTierInfo()
 )
 
 // ---- Shop (Golds / Diamonds / Subscriptions) ----
@@ -127,7 +140,8 @@ data class ShopItem(
 data class ShopOrderRow(val id: String, val label: String, val price: Double, val currency: String, val status: String, val note: String)
 data class ShopState(
     val currency: String, val payInfo: String, val whatsapp: String, val items: List<ShopItem>,
-    val vipActive: Boolean, val vipTier: String, val vipDaysLeft: Long, val vipLeftSec: Long = 0L
+    val vipActive: Boolean, val vipTier: String, val vipDaysLeft: Long, val vipLeftSec: Long = 0L,
+    val vipKnight: VipTierInfo = VipTierInfo(), val vipBaron: VipTierInfo = VipTierInfo()
 )
 
 internal fun parseShopState(o: JSONObject): ShopState {
@@ -146,7 +160,8 @@ internal fun parseShopState(o: JSONObject): ShopState {
     val vip = o.optJSONObject("vip") ?: JSONObject()
     return ShopState(
         o.optString("currency", "USD"), o.optString("pay_info"), o.optString("whatsapp"), items,
-        vip.optBoolean("active"), vip.optString("tier"), vip.optLong("days_left"), vip.optLong("left_sec")
+        vip.optBoolean("active"), vip.optString("tier"), vip.optLong("days_left"), vip.optLong("left_sec"),
+        parseVipTier(vip.optJSONObject("tiers")?.optJSONObject("knight")), parseVipTier(vip.optJSONObject("tiers")?.optJSONObject("baron"))
     )
 }
 
@@ -185,7 +200,9 @@ internal fun parseEvState(o: JSONObject): EvState {
         tasks = tasks,
         vipActive = vip.optBoolean("active"), vipTier = vip.optString("tier", "knight"), vipDaysLeft = vip.optLong("days_left"),
         vipDailyC = vip.optLong("daily_c"), vipDailyD = vip.optLong("daily_d"), vipBonusReady = vip.optBoolean("bonus_ready"),
-        claimKind = claim?.optString("kind") ?: "", claimC = claim?.optLong("c") ?: 0L, claimD = claim?.optLong("d") ?: 0L
+        claimKind = claim?.optString("kind") ?: "", claimC = claim?.optLong("c") ?: 0L, claimD = claim?.optLong("d") ?: 0L,
+        vipKnight = parseVipTier(vip.optJSONObject("tiers")?.optJSONObject("knight")),
+        vipBaron = parseVipTier(vip.optJSONObject("tiers")?.optJSONObject("baron"))
     )
 }
 
@@ -238,6 +255,8 @@ sealed class ServerMessage {
     data class EvStateMsg(val s: EvState) : ServerMessage()
     data class EvError(val message: String) : ServerMessage()
     data class ShopStateMsg(val s: ShopState) : ServerMessage()
+    // VIP approve hote hi server bhejta hai: kaun sa tier, kitne din, aur foran mila hua bonus
+    data class VipActivated(val tier: String, val days: Long, val c: Long, val d: Long) : ServerMessage()
     data class ShopOrderOk(val label: String, val price: Double, val currency: String, val gameId: Long) : ServerMessage()
     data class ShopOrders(val orders: List<ShopOrderRow>) : ServerMessage()
     data class ShopError(val message: String) : ServerMessage()
@@ -1390,6 +1409,7 @@ object BackendClient {
                     ServerMessage.PartyUserGifts(obj.optLong("game_id"), obj.optLong("total"), list)
                 }
                 "shop_state" -> ServerMessage.ShopStateMsg(parseShopState(obj))
+                "vip_activated" -> ServerMessage.VipActivated(obj.optString("tier", "knight"), obj.optLong("days", 30), obj.optLong("c"), obj.optLong("d"))
                 "shop_order_ok" -> ServerMessage.ShopOrderOk(obj.optString("label"), obj.optDouble("price"), obj.optString("currency", "USD"), obj.optLong("game_id"))
                 "shop_orders" -> {
                     val arr = obj.optJSONArray("orders")

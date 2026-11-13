@@ -150,6 +150,10 @@ const val BET_PLUS_ICON = "file:///android_asset/img/regression-coin-add-check.w
 const val COIN_ICON = "file:///android_asset/img/coin-v.png"
 // Coin icon har jagah ek hi: admin panel ("coinPill", wahi jo home par hai), na ho to bundled coin-v.png
 fun coinIconUrl(): String = com.voiceludo.app.net.AppConfigStore.element("coinPill").image.ifBlank { COIN_ICON }
+
+const val GEM_ICON = "file:///android_asset/img/diamond.png"
+// Diamond icon bhi har jagah ek hi: admin panel ("gemPill", wahi jo home par hai), na ho to bundled diamond.png
+fun gemIconUrl(): String = com.voiceludo.app.net.AppConfigStore.element("gemPill").image.ifBlank { GEM_ICON }
 const val GOLDEN_DICE_ICON = "file:///android_asset/img/icon-golden-dice.webp"
 
 // Coins/bet ko chhota karke dikhata hai: 10000 se neeche poora (500, 2000), uske baad

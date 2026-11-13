@@ -52,6 +52,7 @@ import com.voiceludo.app.ui.voiceparty.YallaHomeScreen
 import com.voiceludo.app.ui.voiceparty.PartyLobbyScreen
 import com.voiceludo.app.ui.voiceparty.PartyRoomScreen
 import com.voiceludo.app.ui.voiceparty.EventsScreen
+import com.voiceludo.app.ui.voiceparty.VipActivatedPopup
 import com.voiceludo.app.ui.voiceparty.ShopScreen
 import com.voiceludo.app.ui.voiceparty.ProfileEditScreen
 import com.voiceludo.app.ui.voiceparty.SearchScreen
@@ -291,6 +292,9 @@ class MainActivity : ComponentActivity() {
                         // Poori app ke upar (har route ke upar) — internet/server connection
                         // chali jaye to sabse pehle yeh nazar aata hai.
                         ConnectionStatusOverlay(modifier = Modifier.align(Alignment.TopCenter))
+
+                        // VIP approve hote hi bonus ka popup (kisi bhi screen par)
+                        VipActivatedPopup()
                     }
                     }
                 }

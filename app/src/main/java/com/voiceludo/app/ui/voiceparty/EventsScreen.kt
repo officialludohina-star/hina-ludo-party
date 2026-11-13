@@ -61,6 +61,7 @@ import com.voiceludo.app.ui.common.ConfigScreenBackground
 import com.voiceludo.app.ui.common.cfgColor
 import com.voiceludo.app.ui.common.ConfigScreenElements
 import com.voiceludo.app.ui.common.RemoteArt
+import com.voiceludo.app.ui.ludo.gemIconUrl
 import kotlinx.coroutines.delay
 
 // Events screen (Yalla Ludo jaisi): Gold Chest, VIP, Daily Tasks, Daily Reward, Level Reward.
@@ -73,7 +74,7 @@ internal val EvGold = Color(0xFFFFC83D)
 internal val EvGoldDark = Color(0xFFE29A00)
 internal val EvGreenBtn = Color(0xFF22C55E)
 
-internal const val EV_GEM = "\uD83D\uDC8E"
+internal const val EV_GEM = "\uD83D\uDC8E" // ab istemal nahi hota — har jagah EvGem() (game ka apna diamond icon)
 
 // Naye card PNG (assets/img): naam + icon image mein hi bana hua hai. Upar-neeche ka safed hissa cut kiya hua.
 private const val EV_IMG_CHEST = "file:///android_asset/img/ev_card_chest.webp"
@@ -99,7 +100,7 @@ fun EventsScreen(navController: NavController) {
     var st by remember { mutableStateOf<EvState?>(null) }
     var coins by remember { mutableStateOf(BackendClient.coins) }
     var diamonds by remember { mutableStateOf(BackendClient.diamonds) }
-    var sheet by remember { mutableStateOf("") } // "", daily, tasks, level, vip
+    var sheet by remember { mutableStateOf("") } // "", daily, tasks, level
     var popup by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var chestLeft by remember { mutableStateOf(0L) }
@@ -115,6 +116,7 @@ fun EventsScreen(navController: NavController) {
                         popup = Triple(m.s.claimKind, m.s.claimC, m.s.claimD)
                     }
                 }
+                is ServerMessage.VipActivated -> main.post { BackendClient.eventsGet() }
                 is ServerMessage.EvError -> main.post {
                     busy = false
                     Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show()
@@ -216,27 +218,26 @@ fun EventsScreen(navController: NavController) {
                     EvCard(
                         bgKey = "evBgVip", lblKey = "evLblVip", defLabel = "VIP Subscription", icon = "\uD83D\uDC51",
                         defImage = EV_IMG_VIP, aspect = 3.667f,
-                        grad = listOf(Color(0xFFE7A421), Color(0xFFB66A0A)), onClick = { sheet = "vip" }
-                    ) {
-                        if (s != null && s.vipActive) {
-                            if (s.vipBonusReady) EvDot()
+                        grad = listOf(Color(0xFFE7A421), Color(0xFFB66A0A)),
+                        onClick = {
+                            // Seedha store ka Subscriptions tab (Knight / Baron) — beech ka "Renew / Upgrade" page nahi
+                            ShopStore.tab = 2
+                            navController.navigate("vp_shop") { launchSingleTop = true }
                         }
+                    ) {
+                        if (s != null && s.vipActive && s.vipBonusReady) EvDot()
                     }
                 }
                 // 3. Daily Tasks
                 item {
                     val s = st
                     val ready = s?.tasks?.count { !it.claimed && it.prog >= it.target } ?: 0
-                    val done = s?.tasks?.count { it.claimed } ?: 0
                     EvCard(
                         bgKey = "evBgTasks", lblKey = "evLblTasks", defLabel = "Daily Tasks", icon = "\uD83D\uDCCB",
                         defImage = EV_IMG_TASKS, aspect = 4.348f,
                         grad = listOf(Color(0xFF14B8A6), Color(0xFF0E7C86)), onClick = { sheet = "tasks" }
                     ) {
-                        if (s != null) {
-                            Text("$done/${s.tasks.size} claimed", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            if (ready > 0) EvDot()
-                        }
+                        if (s != null && ready > 0) EvDot()
                     }
                 }
                 // 4. Daily Reward
@@ -277,52 +278,13 @@ fun EventsScreen(navController: NavController) {
                 "daily" -> EvSheet("Daily Reward", onClose = { sheet = "" }) { EvDailySheet(s, busy) { claim("daily") } }
                 "tasks" -> EvSheet("Daily Tasks", onClose = { sheet = "" }) { EvTasksSheet(s, busy) { id -> claim("task:$id") } }
                 "level" -> EvSheet("Level Reward", onClose = { sheet = "" }) { EvLevelSheet(s, busy) { claim("level") } }
-                "vip" -> EvSheet("VIP Subscription", onClose = { sheet = "" }) {
-                    EvVipSheet(s, busy, { claim("vip_bonus") }) {
-                        sheet = ""
-                        ShopStore.tab = 2
-                        navController.navigate("vp_shop") { launchSingleTop = true }
-                    }
-                }
             }
         }
 
         // ---- reward mila: popup ----
         val pp = popup
         if (pp != null) {
-            Box(
-                Modifier.fillMaxSize().background(Color(0x99000000))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { popup = null },
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    Modifier.clip(RoundedCornerShape(24.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xFF3B2A8A), Color(0xFF1A1250))))
-                        .border(2.dp, EvGold, RoundedCornerShape(24.dp))
-                        .padding(horizontal = 36.dp, vertical = 26.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("\uD83C\uDF89", fontSize = 44.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Text("You got", color = Color(0xFFD8D4FF), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(10.dp))
-                    if (pp.second > 0L) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            EvCoin(26.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text("+" + evNum(pp.second), color = EvGold, fontSize = 26.sp, fontWeight = FontWeight.Black)
-                        }
-                    }
-                    if (pp.third > 0L) {
-                        Spacer(Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(EV_GEM, fontSize = 24.sp)
-                            Spacer(Modifier.width(8.dp))
-                            Text("+" + evNum(pp.third), color = Color(0xFF6FE3FF), fontSize = 26.sp, fontWeight = FontWeight.Black)
-                        }
-                    }
-                }
-            }
+            EvRewardPopup("\uD83C\uDF89", "You got", "", pp.second, pp.third) { popup = null }
         }
 
         // Admin panel (Screens > Events) ke extra icons / buttons (sab se upar)
@@ -338,6 +300,12 @@ internal fun EvCoin(size: Dp) {
     com.voiceludo.app.ui.common.RemoteArt(com.voiceludo.app.ui.ludo.coinIconUrl(), Modifier.size(size), androidx.compose.ui.layout.ContentScale.Fit)
 }
 
+// Game ka apna diamond icon (admin "gemPill" image, warna bundled diamond.png) — home / shop jaisa hi.
+@Composable
+internal fun EvGem(size: Dp) {
+    RemoteArt(gemIconUrl(), Modifier.size(size), ContentScale.Fit)
+}
+
 @Composable
 internal fun EvPill(coinText: String, isCoin: Boolean) {
     Row(
@@ -345,9 +313,9 @@ internal fun EvPill(coinText: String, isCoin: Boolean) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (isCoin) CfgIcon("evCoinIcon", 24.dp, 24.dp) { EvCoin(24.dp) }
-        else CfgIcon("evGemIcon", 28.dp, 24.dp) { Text(EV_GEM, fontSize = 20.sp, modifier = Modifier.padding(start = 4.dp)) }
+        else CfgIcon("evGemIcon", 24.dp, 24.dp) { EvGem(24.dp) }
         Spacer(Modifier.width(6.dp))
-        Text(coinText, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+        Text(coinText, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
     }
 }
 
@@ -516,7 +484,7 @@ private fun EvRewardText(c: Long, d: Long, small: Boolean = false) {
         }
         if (d > 0L) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(EV_GEM, fontSize = if (small) 13.sp else 16.sp)
+                EvGem(if (small) 14.dp else 18.dp)
                 Spacer(Modifier.width(4.dp))
                 Text(evNum(d), color = Color(0xFF6FE3FF), fontSize = fs, fontWeight = FontWeight.Black)
             }
@@ -553,7 +521,9 @@ private fun EvDailySheet(s: EvState, busy: Boolean, onClaim: () -> Unit) {
                     if (done) {
                         Text("\u2714", color = Color(0xFF7CFFA1), fontSize = 30.sp, fontWeight = FontWeight.Black)
                     } else {
-                        Text(if (d.d > 0L && d.c > 0L) "\uD83C\uDF81" else if (d.d > 0L) EV_GEM else "\uD83D\uDCB0", fontSize = 28.sp)
+                        if (d.d > 0L && d.c > 0L) Text("\uD83C\uDF81", fontSize = 28.sp)
+                        else if (d.d > 0L) EvGem(30.dp)
+                        else EvCoin(30.dp)
                     }
                     Box(Modifier.alpha(if (done) 0.5f else 1f)) { EvRewardText(d.c, d.d, small = true) }
                 }
@@ -635,35 +605,71 @@ private fun EvLevelSheet(s: EvState, busy: Boolean, onClaim: () -> Unit) {
     }
 }
 
-// ---------------- VIP ----------------
+// ---------------- reward popup (Events claim + VIP khareedna, dono ek hi) ----------------
 
 @Composable
-private fun EvVipSheet(s: EvState, busy: Boolean, onBonus: () -> Unit, onShop: () -> Unit) {
-    val baron = s.vipTier == "baron"
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Text(if (baron) "\u2694\uFE0F" else "\uD83D\uDEE1\uFE0F", fontSize = 64.sp)
-    }
-    Text(
-        if (s.vipActive) "VIP " + (if (baron) "Baron" else "Knight") + " \u2022 " + s.vipDaysLeft + " days left" else "You are not VIP yet",
-        color = if (s.vipActive) EvGold else Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black,
-        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-    )
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x33000000)).padding(14.dp)
+internal fun EvRewardPopup(emoji: String, heading: String, sub: String, c: Long, d: Long, onDismiss: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(Color(0x99000000))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+        contentAlignment = Alignment.Center
     ) {
-        Text("Daily benefits", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
-        Spacer(Modifier.height(8.dp))
-        EvRewardText(s.vipDailyC, s.vipDailyD)
-    }
-    if (s.vipActive && s.vipBonusReady) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-            EvButton(if (busy) "..." else "Collect daily bonus", EvGreenBtn, Color.White, enabled = !busy) { onBonus() }
+        Column(
+            Modifier.clip(RoundedCornerShape(24.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF3B2A8A), Color(0xFF1A1250))))
+                .border(2.dp, EvGold, RoundedCornerShape(24.dp))
+                .padding(horizontal = 36.dp, vertical = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(emoji, fontSize = 44.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(heading, color = if (sub.isEmpty()) Color(0xFFD8D4FF) else EvGold, fontSize = if (sub.isEmpty()) 15.sp else 19.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+            if (sub.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(sub, color = Color(0xFFD8D4FF), fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(10.dp))
+            if (c > 0L) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    EvCoin(28.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("+" + evNum(c), color = EvGold, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                }
+            }
+            if (d > 0L) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    EvGem(28.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("+" + evNum(d), color = Color(0xFF6FE3FF), fontSize = 26.sp, fontWeight = FontWeight.Black)
+                }
+            }
         }
-    } else if (s.vipActive) {
-        Text("Today's VIP bonus collected \u2714", color = Color(0xFF7CFFA1), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
     }
-    Spacer(Modifier.height(8.dp))
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        EvButton(if (s.vipActive) "Renew / Upgrade VIP" else "Get VIP", EvGold, Color(0xFF5A3A00)) { onShop() }
+}
+
+// Poori app ke upar (MainActivity se): VIP approve hote hi, jis screen par bhi ho, bonus ka popup foran aata hai.
+@Composable
+fun VipActivatedPopup() {
+    var data by remember { mutableStateOf<ServerMessage.VipActivated?>(null) }
+    DisposableEffect(Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m -> if (m is ServerMessage.VipActivated) main.post { data = m } }
+        BackendClient.addListener(l)
+        onDispose { BackendClient.removeListener(l) }
     }
+    LaunchedEffect(data) {
+        if (data != null) {
+            delay(4500L)
+            data = null
+        }
+    }
+    val v = data ?: return
+    val baron = v.tier == "baron"
+    EvRewardPopup(
+        if (baron) "\u2694\uFE0F" else "\uD83D\uDEE1\uFE0F",
+        "VIP " + (if (baron) "Baron" else "Knight") + " activated!",
+        v.days.toString() + " days" + (if (v.c > 0L || v.d > 0L) " \u2022 Today's bonus" else ""),
+        v.c, v.d
+    ) { data = null }
 }

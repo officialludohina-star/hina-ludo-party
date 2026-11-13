@@ -71,6 +71,7 @@ import com.voiceludo.app.ui.common.RemoteArt
 import com.voiceludo.app.ui.common.cfgFont
 import com.voiceludo.app.ui.common.cfgLabel
 import com.voiceludo.app.ui.ludo.coinIconUrl
+import com.voiceludo.app.ui.ludo.gemIconUrl
 import kotlinx.coroutines.delay
 
 // Shop (Yalla Ludo jaisa): Golds / Diamonds / Subscriptions (VIP Knight + Baron, 30 din).
@@ -110,6 +111,7 @@ fun ShopScreen(navController: NavController) {
     var orderOk by remember { mutableStateOf<ServerMessage.ShopOrderOk?>(null) }
     var orders by remember { mutableStateOf<List<ShopOrderRow>?>(null) }
     var showOrders by remember { mutableStateOf(false) }
+    var rewardPopup by remember { mutableStateOf<Triple<String, Long, Long>?>(null) } // VIP daily bonus collect
 
     DisposableEffect(Unit) {
         val main = Handler(Looper.getMainLooper())
@@ -123,6 +125,18 @@ fun ShopScreen(navController: NavController) {
                     orderOk = m
                 }
                 is ServerMessage.ShopOrders -> main.post { orders = m.orders }
+                is ServerMessage.VipActivated -> main.post { BackendClient.shopGet() } // popup MainActivity ka global hai
+                is ServerMessage.EvStateMsg -> main.post {
+                    busy = false
+                    if (m.s.claimKind.startsWith("vip_bonus") && (m.s.claimC > 0L || m.s.claimD > 0L)) {
+                        rewardPopup = Triple(m.s.claimKind, m.s.claimC, m.s.claimD)
+                    }
+                    BackendClient.shopGet()
+                }
+                is ServerMessage.EvError -> main.post {
+                    busy = false
+                    Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show()
+                }
                 is ServerMessage.ShopError -> main.post {
                     busy = false
                     Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show()
@@ -145,8 +159,15 @@ fun ShopScreen(navController: NavController) {
             busy = false
         }
     }
-    BackHandler(enabled = confirm != null || orderOk != null || showOrders) {
-        if (orderOk != null) orderOk = null else if (confirm != null) confirm = null else showOrders = false
+    LaunchedEffect(rewardPopup) {
+        if (rewardPopup != null) {
+            delay(3000L)
+            rewardPopup = null
+        }
+    }
+    BackHandler(enabled = confirm != null || orderOk != null || showOrders || rewardPopup != null) {
+        if (rewardPopup != null) rewardPopup = null
+        else if (orderOk != null) orderOk = null else if (confirm != null) confirm = null else showOrders = false
     }
 
     val s = shop
@@ -165,7 +186,7 @@ fun ShopScreen(navController: NavController) {
             if (s == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading...", color = Color(0xFFD6F5EA), fontSize = 15.sp) }
             } else if (tab == 2) {
-                ShopVipTab(s, cur, vipTab, { vipTab = it }, { confirm = it }) { showOrders = true; orders = null; BackendClient.shopOrders() }
+                ShopVipTab(s, cur, vipTab, { vipTab = it }, { confirm = it }, busy, { busy = true; BackendClient.eventsClaim("vip_bonus:" + it) }) { showOrders = true; orders = null; BackendClient.shopOrders() }
             } else {
                 val kind = if (tab == 0) "coins" else "diamonds"
                 ShopPackGrid(s.items.filter { it.kind == kind }, cur, tab == 0) { confirm = it }
@@ -291,6 +312,9 @@ fun ShopScreen(navController: NavController) {
             }
         }
 
+        val rp = rewardPopup
+        if (rp != null) EvRewardPopup("\uD83C\uDF89", "You got", "", rp.second, rp.third) { rewardPopup = null }
+
         ConfigScreenElements("shop", navController, "front")
     }
 }
@@ -322,7 +346,7 @@ private fun ShopText(
 private fun ShopCoinArt(modifier: Modifier = Modifier) = RemoteArt(coinIconUrl(), modifier, ContentScale.Fit)
 
 @Composable
-private fun ShopGemArt(modifier: Modifier = Modifier) = RemoteArt("file:///android_asset/img/diamond.png", modifier, ContentScale.Fit)
+private fun ShopGemArt(modifier: Modifier = Modifier) = RemoteArt(gemIconUrl(), modifier, ContentScale.Fit)
 
 // ---------------- Upar ki patti: Royal avatar, coins, diamonds, band karo ----------------
 
@@ -541,22 +565,24 @@ private val ShopBaronPrivs = ShopKnightPrivs + listOf(
 )
 
 @Composable
-private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> Unit, onBuy: (ShopItem) -> Unit, onManage: () -> Unit) {
+private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> Unit, onBuy: (ShopItem) -> Unit, busy: Boolean, onCollect: (String) -> Unit, onManage: () -> Unit) {
     val baron = vipTab == 1
     val tier = if (baron) "baron" else "knight"
     val item = s.items.firstOrNull { it.kind == "vip" && it.tier == tier }
-    val active = s.vipActive && s.vipTier == tier
+    // Knight aur Baron ALAG hain — har ka apna waqt; ek lene se doosre ka waqt nahi hilta
+    val info = if (baron) s.vipBaron else s.vipKnight
+    val active = info.active
     val tierName = if (baron) "Baron" else "Knight"
     val privs = if (baron) ShopBaronPrivs else ShopKnightPrivs
     val period = if ((item?.days ?: 30L) == 30L) "a month" else (item?.days ?: 30L).toString() + " days"
     // VIP lagi ho to payment button nahi — bacha hua waqt (din / ghante / minute) dikhta hai; khatam hote hi button wapas
-    var leftSec by remember(s.vipLeftSec, s.vipTier, s.vipActive) { mutableStateOf(s.vipLeftSec) }
-    LaunchedEffect(s.vipLeftSec, s.vipTier, s.vipActive) {
-        while (s.vipActive && leftSec > 0L) {
+    var leftSec by remember(info.leftSec, tier, info.active) { mutableStateOf(info.leftSec) }
+    LaunchedEffect(info.leftSec, tier, info.active) {
+        while (info.active && leftSec > 0L) {
             delay(1000L)
             leftSec -= 1L
         }
-        if (s.vipActive && s.vipLeftSec > 0L) BackendClient.shopGet()
+        if (info.active && info.leftSec > 0L) BackendClient.shopGet()
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -601,7 +627,7 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
             }
             CfgBgArt("shpVipStage")
             Text(
-                if (active) "VIP " + tierName + " active \u2022 " + s.vipDaysLeft + " days left" else "You are not a VIP " + tierName + " yet.",
+                if (active) "VIP " + tierName + " active \u2022 " + info.daysLeft + " days left" else "You are not a VIP " + tierName + " yet.",
                 color = if (active) EvGold else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)
             )
             Box(Modifier.align(Alignment.Center).padding(top = 16.dp)) {
@@ -652,7 +678,14 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
                     ShopBenefitTile("shpBenChest", "1") { Text("\uD83E\uDDF0", fontSize = 26.sp) }
                 }
             }
-            if (item != null && active && leftSec > 0L) {
+            if (item != null && active && leftSec > 0L && info.bonusReady) {
+                // Is VIP ka aaj ka bonus abhi baqi hai — Collect dabao (agle din dobara aayega)
+                Column(Modifier.width(120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    EvButton(if (busy) "..." else "Collect bonus", EvGreenBtn, Color.White, enabled = !busy) { onCollect(tier) }
+                    Spacer(Modifier.height(4.dp))
+                    ShopText("shpManage", "Manage Subscription", Color(0xFFE6FFF3), 11, Modifier.clickable { onManage() })
+                }
+            } else if (item != null && active && leftSec > 0L) {
                 Column(
                     Modifier.width(120.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x33000000))
                         .border(1.5.dp, Color(0x66FFFFFF), RoundedCornerShape(12.dp)).padding(vertical = 8.dp),
