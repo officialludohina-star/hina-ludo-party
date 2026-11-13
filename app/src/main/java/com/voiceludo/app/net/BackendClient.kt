@@ -1091,7 +1091,12 @@ object BackendClient {
         val url = "$HTTP_BASE/avatar?token=$token"
         val body = bytes.toRequestBody(mimeType.toMediaTypeOrNull())
         val request = Request.Builder().url(url).post(body).header("Content-Type", mimeType).build()
-        client.newCall(request).enqueue(object : okhttp3.Callback {
+        // Video DP mein server ko convert karne ka waqt chahiye — isliye is call ke timeouts lambe
+        val uploadClient = client.newBuilder()
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .build()
+        uploadClient.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, e: IOException) {
                 mainHandler.post { onResult(null, e.message ?: "Upload failed") }
             }

@@ -163,10 +163,18 @@ fun ProfileEditScreen(navController: NavController) {
                     avatarError = "Couldn't read the photo"
                     return@rememberLauncherForActivityResult
                 }
-                // Turant local preview (upload complete hone tak)
-                val outFile = File(context.filesDir, "profile_avatar.jpg")
-                outFile.writeBytes(bytes)
-                profile = profile.copy(avatarUri = outFile.absolutePath)
+                // Video DP (Royal 3+): server MP4 ko GIF bana deta hai. Max 15MB, aur video ka local preview nahi (GIF URL milte hi dikhegi).
+                val isVideo = mime.startsWith("video/")
+                if (isVideo && bytes.size > 15 * 1024 * 1024) {
+                    avatarError = "Video is too large (max 15MB). Please pick a shorter one."
+                    return@rememberLauncherForActivityResult
+                }
+                if (!isVideo) {
+                    // Turant local preview (upload complete hone tak)
+                    val outFile = File(context.filesDir, "profile_avatar.jpg")
+                    outFile.writeBytes(bytes)
+                    profile = profile.copy(avatarUri = outFile.absolutePath)
+                }
                 avatarError = null
                 avatarPopup = com.voiceludo.app.ui.common.PopupMode.LOADING
                 BackendClient.uploadAvatar(bytes, mime) { url, err ->
@@ -255,7 +263,7 @@ fun ProfileEditScreen(navController: NavController) {
                         .clickable {
                             SoundManager.playClick()
                             pickPhoto.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                             )
                         },
                     contentAlignment = Alignment.Center
@@ -286,7 +294,7 @@ fun ProfileEditScreen(navController: NavController) {
                         .clickable {
                             SoundManager.playClick()
                             pickPhoto.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                             )
                         },
                     contentAlignment = Alignment.Center
