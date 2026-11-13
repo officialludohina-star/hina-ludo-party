@@ -5,6 +5,18 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+// ---- AUTO VERSION ----
+// GitHub Actions har run par GITHUB_RUN_NUMBER barhata hai (1, 2, 3 ...). Isi se versionCode aur
+// versionName har build par khud upgrade hote hain. Local build (AndroidIDE/Termux) par run number
+// nahi hota, to neeche wali fallback values use hoti hain.
+// Agar Play Console mein pehle se isse bara versionCode upload ho chuka ho to
+// gradle.properties mein VERSION_CODE_OFFSET=<number> daal do (code = run number + offset).
+val baseVersionName = "1.1"
+val ciRunNumber: Int? = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+val versionCodeOffset: Int = (project.findProperty("VERSION_CODE_OFFSET") as String?)?.toIntOrNull() ?: 0
+val autoVersionCode: Int = if (ciRunNumber != null) ciRunNumber + versionCodeOffset else 3
+val autoVersionName: String = if (ciRunNumber != null) "$baseVersionName.$ciRunNumber" else "$baseVersionName-local"
+
 android {
     namespace = "com.voiceludo.app"
     compileSdk = 36
@@ -13,8 +25,8 @@ android {
         applicationId = "com.voiceludo.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1"
+        versionCode = autoVersionCode
+        versionName = autoVersionName
     }
 
     // FIXED debug key: GitHub Actions har build par nayi debug key banata hai, jis se SHA-1

@@ -14,6 +14,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      # Secrets ke baghair (jaise fork PR) release AAB skip ho jata hai, build fail nahi hota
+      HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -29,17 +33,26 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      # versionCode = GITHUB_RUN_NUMBER (+ VERSION_CODE_OFFSET), versionName = 1.1.<run number>
+      # Dono app/build.gradle.kts khud calculate karti hai; yahan sirf naam/log ke liye dikhate hain.
+      - name: Show build version
+        run: |
+          echo "VERSION_NAME=1.1.${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "Build number (versionCode): ${{ github.run_number }}  |  versionName: 1.1.${{ github.run_number }}"
+
       - name: Download bundled app images
         run: bash download_images.sh
 
       - name: Build debug APK
         run: gradle assembleDebug
 
-      # ---- Play Store ke liye signed AAB ----
+      # ---- Play Store ke liye signed AAB (har build par) ----
       - name: Decode upload keystore
+        if: env.HAS_KEYSTORE == 'true'
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload.keystore"
 
       - name: Build release AAB
+        if: env.HAS_KEYSTORE == 'true'
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/upload.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -47,24 +60,33 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle bundleRelease
 
-      # APK goes to GitHub Releases (does not use Actions artifact storage quota)
-      - name: Upload APK to Release
+      - name: Rename outputs with version
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/voiceparty-${VERSION_NAME}-debug.apk"
+          if [ -f app/build/outputs/bundle/release/app-release.aab ]; then
+            cp app/build/outputs/bundle/release/app-release.aab "dist/voiceparty-${VERSION_NAME}-release.aab"
+          fi
+          ls -la dist
+
+      # APK + AAB GitHub Releases mein jate hain (Actions artifact storage quota use nahi hota)
+      - name: Upload APK + AAB to Release
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Voice Ludo Party build ${{ github.run_number }}
+          name: Voice Ludo Party v${{ env.VERSION_NAME }} (build ${{ github.run_number }})
           target_commitish: ${{ github.sha }}
           prerelease: true
           files: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/bundle/release/app-release.aab
+            dist/voiceparty-${{ env.VERSION_NAME }}-debug.apk
+            dist/voiceparty-${{ env.VERSION_NAME }}-release.aab
 
-      # Optional artifact copy; will not fail the build if quota is full
-      - name: Upload APK artifact
+      # Optional artifact copy; quota full ho to build fail nahi hoga
+      - name: Upload artifacts copy
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: voice-ludo-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: voiceparty-${{ env.VERSION_NAME }}
+          path: dist/*
           retention-days: 1
