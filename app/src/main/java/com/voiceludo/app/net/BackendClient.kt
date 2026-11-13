@@ -138,10 +138,41 @@ data class ShopItem(
     val tier: String, val days: Long, val dailyC: Long, val dailyD: Long
 )
 data class ShopOrderRow(val id: String, val label: String, val price: Double, val currency: String, val status: String, val note: String)
+// ---- Royal Level (server: royal.go) — points sirf diamonds kharidne se; fayde server se aate hain ----
+data class RoyalBenefit(val id: String, val name: String)
+data class RoyalLevelInfo(val level: Int, val need: Long, val benefits: List<RoyalBenefit>)
+data class RoyalState(
+    val points: Long = 0L,
+    val level: Int = 0,
+    val next: Long = 7000L, // agla level kholne ke total points; 0 = sab se bara level ho chuka
+    val levels: List<RoyalLevelInfo> = emptyList(),
+    val bioMax: Int = 70 // bio ke max characters (server royal.go: 70, "Longer Bio" wale level par 150)
+)
+
+internal fun parseRoyal(o: JSONObject?): RoyalState {
+    if (o == null) return RoyalState()
+    val levels = ArrayList<RoyalLevelInfo>()
+    o.optJSONArray("levels")?.let { a ->
+        for (i in 0 until a.length()) {
+            val x = a.optJSONObject(i) ?: continue
+            val bs = ArrayList<RoyalBenefit>()
+            x.optJSONArray("benefits")?.let { b ->
+                for (j in 0 until b.length()) {
+                    val y = b.optJSONObject(j) ?: continue
+                    bs.add(RoyalBenefit(y.optString("id"), y.optString("name")))
+                }
+            }
+            levels.add(RoyalLevelInfo(x.optInt("level"), x.optLong("need"), bs))
+        }
+    }
+    return RoyalState(o.optLong("points"), o.optInt("level"), o.optLong("next"), levels, o.optInt("bio_max", 70))
+}
+
 data class ShopState(
     val currency: String, val payInfo: String, val whatsapp: String, val items: List<ShopItem>,
     val vipActive: Boolean, val vipTier: String, val vipDaysLeft: Long, val vipLeftSec: Long = 0L,
-    val vipKnight: VipTierInfo = VipTierInfo(), val vipBaron: VipTierInfo = VipTierInfo()
+    val vipKnight: VipTierInfo = VipTierInfo(), val vipBaron: VipTierInfo = VipTierInfo(),
+    val royal: RoyalState = RoyalState()
 )
 
 internal fun parseShopState(o: JSONObject): ShopState {
@@ -161,7 +192,8 @@ internal fun parseShopState(o: JSONObject): ShopState {
     return ShopState(
         o.optString("currency", "USD"), o.optString("pay_info"), o.optString("whatsapp"), items,
         vip.optBoolean("active"), vip.optString("tier"), vip.optLong("days_left"), vip.optLong("left_sec"),
-        parseVipTier(vip.optJSONObject("tiers")?.optJSONObject("knight")), parseVipTier(vip.optJSONObject("tiers")?.optJSONObject("baron"))
+        parseVipTier(vip.optJSONObject("tiers")?.optJSONObject("knight")), parseVipTier(vip.optJSONObject("tiers")?.optJSONObject("baron")),
+        royal = parseRoyal(o.optJSONObject("royal"))
     )
 }
 
@@ -255,6 +287,8 @@ sealed class ServerMessage {
     data class EvStateMsg(val s: EvState) : ServerMessage()
     data class EvError(val message: String) : ServerMessage()
     data class ShopStateMsg(val s: ShopState) : ServerMessage()
+    // Diamonds order approve hote hi server naya Royal hal bhejta hai (points / level badal gaya)
+    data class RoyalStateMsg(val r: RoyalState) : ServerMessage()
     // VIP approve hote hi server bhejta hai: kaun sa tier, kitne din, aur foran mila hua bonus
     data class VipActivated(val tier: String, val days: Long, val c: Long, val d: Long) : ServerMessage()
     data class ShopOrderOk(val label: String, val price: Double, val currency: String, val gameId: Long) : ServerMessage()
@@ -1179,6 +1213,7 @@ object BackendClient {
                     myAvatar = obj.optString("avatar")
                     authed = true
                     flushPending()
+                    shopGet() // Royal level / fayde login hote hi mangwao (shop_state mein royal aata hai)
                     rejoinPartyIfNeeded()
                     VoiceSockets.kickIfDown()
                     ServerMessage.Auth(playerId!!, gameId, authToken!!, coins, diamonds, myName, myAvatar)
@@ -1409,6 +1444,7 @@ object BackendClient {
                     ServerMessage.PartyUserGifts(obj.optLong("game_id"), obj.optLong("total"), list)
                 }
                 "shop_state" -> ServerMessage.ShopStateMsg(parseShopState(obj))
+                "royal_state" -> ServerMessage.RoyalStateMsg(parseRoyal(obj.optJSONObject("royal")))
                 "vip_activated" -> ServerMessage.VipActivated(obj.optString("tier", "knight"), obj.optLong("days", 30), obj.optLong("c"), obj.optLong("d"))
                 "shop_order_ok" -> ServerMessage.ShopOrderOk(obj.optString("label"), obj.optDouble("price"), obj.optString("currency", "USD"), obj.optLong("game_id"))
                 "shop_orders" -> {

@@ -61,6 +61,7 @@ import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerMessage
 import com.voiceludo.app.net.ShopItem
 import com.voiceludo.app.net.ShopOrderRow
+import com.voiceludo.app.net.RoyalState
 import com.voiceludo.app.net.ShopState
 import com.voiceludo.app.ui.common.CfgBgArt
 import com.voiceludo.app.ui.common.CfgIcon
@@ -117,7 +118,8 @@ fun ShopScreen(navController: NavController) {
         val main = Handler(Looper.getMainLooper())
         val l: (ServerMessage) -> Unit = { m ->
             when (m) {
-                is ServerMessage.ShopStateMsg -> main.post { shop = m.s }
+                is ServerMessage.ShopStateMsg -> main.post { shop = m.s; RoyalStore.state = m.s.royal }
+                is ServerMessage.RoyalStateMsg -> main.post { RoyalStore.state = m.r }
                 is ServerMessage.ShopOrderOk -> main.post {
                     busy = false
                     confirm = null
@@ -173,13 +175,14 @@ fun ShopScreen(navController: NavController) {
     val s = shop
     val tab = ShopStore.tab
     val cur = s?.currency ?: "USD"
+    val royal = RoyalStore.state
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(ShpBgTop, ShpBgBottom)))) {
         ConfigScreenBackground("shop")
         ConfigScreenElements("shop", navController, "back")
 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            ShopHeader(coins, diamonds) { navController.popBackStack() }
+            ShopHeader(coins, diamonds, royal.level, onRoyal = { navController.navigate("vp_royal") }) { navController.popBackStack() }
             ShopTabs(tab)
             Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(3.dp).background(Color(0xFF2BA583)))
 
@@ -189,7 +192,7 @@ fun ShopScreen(navController: NavController) {
                 ShopVipTab(s, cur, vipTab, { vipTab = it }, { confirm = it }, busy, { busy = true; BackendClient.eventsClaim("vip_bonus:" + it) }) { showOrders = true; orders = null; BackendClient.shopOrders() }
             } else {
                 val kind = if (tab == 0) "coins" else "diamonds"
-                ShopPackGrid(s.items.filter { it.kind == kind }, cur, tab == 0) { confirm = it }
+                ShopPackGrid(s.items.filter { it.kind == kind }, cur, tab == 0, royal, { navController.navigate("vp_royal") }) { confirm = it }
             }
         }
 
@@ -351,16 +354,17 @@ private fun ShopGemArt(modifier: Modifier = Modifier) = RemoteArt(gemIconUrl(), 
 // ---------------- Upar ki patti: Royal avatar, coins, diamonds, band karo ----------------
 
 @Composable
-private fun ShopHeader(coins: Long, diamonds: Long, onClose: () -> Unit) {
+private fun ShopHeader(coins: Long, diamonds: Long, royalLevel: Int, onRoyal: () -> Unit, onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         CfgIcon("shpAvatar", 46.dp, 46.dp) {
             Box(Modifier.fillMaxSize()) {
                 Box(
-                    Modifier.size(42.dp).clip(CircleShape).background(ShpPill).border(2.dp, Color(0xFF7FD9B6), CircleShape),
+                    Modifier.size(42.dp).clip(CircleShape).background(ShpPill).border(2.dp, Color(0xFF7FD9B6), CircleShape)
+                        .clickable { onRoyal() },
                     contentAlignment = Alignment.Center
-                ) { Text("\uD83D\uDC51", fontSize = 20.sp) }
+                ) { RemoteArt(royalCrownUrl(royalLevel), Modifier.size(30.dp), ContentScale.Fit) }
                 Text(
-                    "R0", color = Color(0xFF7FD9B6), fontSize = 9.sp, fontWeight = FontWeight.Black,
+                    "R$royalLevel", color = Color(0xFF7FD9B6), fontSize = 9.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(6.dp)).background(ShpPill).padding(horizontal = 8.dp)
                 )
             }
@@ -424,26 +428,27 @@ private fun ShopTabs(tab: Int) {
 // ---------------- Royal Level card ----------------
 
 @Composable
-private fun ShopRoyalCard() {
+private fun ShopRoyalCard(royal: RoyalState, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 16.dp).height(109.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(Brush.horizontalGradient(listOf(Color(0xFF45D6A6), Color(0xFF2DB58A))))
             .border(2.dp, Color(0xFFC3E36E), RoundedCornerShape(12.dp))
+            .clickable { onClick() }
     ) {
         CfgBgArt("shpRoyalBg")
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                CfgIcon("shpRoyalCrown", 74.dp, 66.dp) { Text("\uD83D\uDC51", fontSize = 48.sp) }
-                ShopText("shpRoyalLv", "LV.0", Color(0xFFE6D96B), 16)
+                CfgIcon("shpRoyalCrown", 74.dp, 66.dp) { RemoteArt(royalCrownUrl(royal.level), Modifier.fillMaxSize(), ContentScale.Fit) }
+                ShopText("shpRoyalLv", "LV.${royal.level}", Color(0xFFE6D96B), 16)
             }
             Column(Modifier.weight(1f).padding(end = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                ShopText("shpRoyalTitle", "Royal Level 0", Color(0xFFD4EE72), 24)
+                ShopText("shpRoyalTitle", "Royal Level ${royal.level}", Color(0xFFD4EE72), 24)
                 Spacer(Modifier.height(10.dp))
                 Box(
                     Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF0E4A3A)),
                     contentAlignment = Alignment.Center
-                ) { ShopText("shpRoyalProgress", "0/7000", Color.White, 18) }
+                ) { ShopText("shpRoyalProgress", if (royal.next > 0L) "${royal.points}/${royal.next}" else "MAX", Color.White, 18) }
             }
         }
     }
@@ -452,10 +457,10 @@ private fun ShopRoyalCard() {
 // ---------------- Golds / Diamonds ke packs (3 x 2) ----------------
 
 @Composable
-private fun ShopPackGrid(list: List<ShopItem>, cur: String, isCoin: Boolean, onBuy: (ShopItem) -> Unit) {
+private fun ShopPackGrid(list: List<ShopItem>, cur: String, isCoin: Boolean, royal: RoyalState, onRoyal: () -> Unit, onBuy: (ShopItem) -> Unit) {
     val img = if (isCoin) "coin" else "diamond"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 64.dp)) {
-        ShopRoyalCard()
+        ShopRoyalCard(royal, onRoyal)
         for (rowStart in list.indices step 3) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (k in 0 until 3) {

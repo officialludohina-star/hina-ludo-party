@@ -472,9 +472,9 @@ fun ProfileEditScreen(navController: NavController) {
     // ---- Bio modal ----
     if (showBioDialog) {
         TextInputDialog(
-            title = "Bio (max 70 chars)",
+            title = "Bio (max ${RoyalStore.state.bioMax} chars)",
             initial = profile.bio,
-            maxLen = 70,
+            maxLen = RoyalStore.state.bioMax,
             singleLine = false,
             onDismiss = { showBioDialog = false },
             onConfirm = { t ->

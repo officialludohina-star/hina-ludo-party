@@ -106,6 +106,9 @@ internal fun RoomUserCardSheet(
     val canManage = iAmAdmin && !isSelf && user.role != "owner" && (user.role != "admin" || iAmOwner)
     var confirm by remember { mutableStateOf("") } // "" | kick2h | kick1y | ban | admin_add | admin_remove
     var showKickChoice by remember { mutableStateOf(false) }
+    // Royal "Photo Enlarge": DP par tap se badi photo (Royal 1 se)
+    var enlargeUrl by remember { mutableStateOf<String?>(null) }
+    RoyalPhotoViewer(enlargeUrl) { enlargeUrl = null }
 
     FriendsStore.ensure(context)
     val isFriend = FriendsStore.friends.any { it.gameId == user.gameId }
@@ -151,7 +154,11 @@ internal fun RoomUserCardSheet(
         ) {
             // ---- DP (+ ban par 🚫), naam, ID, role ----
             Box(contentAlignment = Alignment.Center) {
-                Box(Modifier.border(3.dp, roleColor(user.role), CircleShape).padding(3.dp)) {
+                Box(
+                    Modifier.border(3.dp, roleColor(user.role), CircleShape)
+                        .clickable { royalEnlargeTap(context, user.avatar) { enlargeUrl = it } }
+                        .padding(3.dp)
+                ) {
                     AvatarImage(user.avatar, 78.dp)
                 }
                 if (user.banned) BanBadge(30.dp, Modifier.align(Alignment.TopEnd))

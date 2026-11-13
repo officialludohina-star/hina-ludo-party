@@ -54,6 +54,7 @@ import com.voiceludo.app.ui.voiceparty.PartyRoomScreen
 import com.voiceludo.app.ui.voiceparty.EventsScreen
 import com.voiceludo.app.ui.voiceparty.VipActivatedPopup
 import com.voiceludo.app.ui.voiceparty.ShopScreen
+import com.voiceludo.app.ui.voiceparty.RoyalLevelScreen
 import com.voiceludo.app.ui.voiceparty.ProfileEditScreen
 import com.voiceludo.app.ui.voiceparty.SearchScreen
 import com.voiceludo.app.ui.voiceparty.UserProfileScreen
@@ -109,6 +110,7 @@ class MainActivity : ComponentActivity() {
         applyImmersiveFullScreen()
         com.voiceludo.app.audio.SoundManager.init(this)
         AppConfigStore.init(applicationContext)
+        com.voiceludo.app.ui.voiceparty.RoyalStore.install()
 
         // Dice-roll GIF (aur koi bhi doosri animated GIF) ko sahi se animate karne ke liye
         // Coil ke default ImageLoader mein GIF decoder register karna zaroori hai — warna
@@ -263,6 +265,7 @@ class MainActivity : ComponentActivity() {
                             composable("vp_social") { SocialScreen(navController) }
                             composable("vp_events") { EventsScreen(navController) }
                             composable("vp_shop") { ShopScreen(navController) }
+                            composable("vp_royal") { RoyalLevelScreen(navController) }
                             // Dost ke saath private chat (Game Friends / Messages / profile ka "Message" button)
                             composable("vp_dm/{gameId}") { entry ->
                                 DmChatScreen(navController, entry.arguments?.getString("gameId") ?: "")

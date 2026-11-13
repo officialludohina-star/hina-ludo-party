@@ -53,7 +53,7 @@ object ProfileStore {
     }
 
     fun saveBio(context: Context, bio: String) {
-        prefs(context).edit().putString("bio", bio.take(70)).apply()
+        prefs(context).edit().putString("bio", bio.take(150)) // asli hadd server lagata hai (70, Royal "Longer Bio" par 150).apply()
     }
 
     fun saveGender(context: Context, gender: String) {

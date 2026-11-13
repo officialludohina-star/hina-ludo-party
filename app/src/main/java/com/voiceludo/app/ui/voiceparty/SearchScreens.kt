@@ -608,6 +608,9 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
     var recvGifts by remember { mutableStateOf<List<ServerMessage.ReceivedGift>>(emptyList()) }
     var recvTotal by remember { mutableStateOf(0L) }
     var recvLoaded by remember { mutableStateOf(false) }
+    // Royal "Photo Enlarge": DP par tap se badi photo (Royal 1 se)
+    var enlargeUrl by remember { mutableStateOf<String?>(null) }
+    RoyalPhotoViewer(enlargeUrl) { enlargeUrl = null }
 
     DisposableEffect(Unit) {
         FriendsStore.ensure(context)
@@ -722,7 +725,9 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
                     // Avatar
                     Box(
                         Modifier.size(112.dp).clip(CircleShape).background(Color.White)
-                            .border(4.dp, Color(0xFF2FD3A0), CircleShape).padding(5.dp),
+                            .border(4.dp, Color(0xFF2FD3A0), CircleShape)
+                            .clickable { royalEnlargeTap(context, card.avatar) { enlargeUrl = it } }
+                            .padding(5.dp),
                         contentAlignment = Alignment.Center
                     ) { AvatarImage(card.avatar, 98.dp) }
 
