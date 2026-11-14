@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -594,66 +596,68 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
     }
 
     Column(Modifier.fillMaxSize()) {
-        // ---- Knight / Baron tabs + "?" ----
-        Box(Modifier.fillMaxWidth().height(40.dp)) {
-            Row(Modifier.padding(start = 59.dp).width(242.dp).fillMaxHeight().clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))) {
-                listOf(false, true).forEach { isBaron ->
-                    val sel = baron == isBaron
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight()
-                            .background(if (sel) Brush.verticalGradient(listOf(Color(0xFF3FF0BC), Color(0xFF22C494))) else Brush.verticalGradient(listOf(Color(0xFF1B7E62), Color(0xFF16684F))))
-                            .clickable { onTab(if (isBaron) 1 else 0) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CfgIcon(if (isBaron) "shpVipIconBaron" else "shpVipIconKnight", 22.dp, 22.dp) {
-                                RemoteArt(VipImg + (if (isBaron) "tab_baron" else "tab_knight") + ".webp", Modifier.fillMaxSize().alpha(if (sel) 1f else 0.55f), ContentScale.Fit)
+        // ---- stage: ORIGINAL Voice Party ka background (assets/img/vip/stage_bg.webp); tabs, status, badge, arrows uske upar ----
+        // Positions original screenshot (720 px chaude) se li hain: 1 original pixel = sc dp
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(720f / 362f)) {
+            val sc = maxWidth.value / 720f
+            RemoteArt(VipImg + "stage_bg.webp", Modifier.fillMaxSize(), ContentScale.FillBounds)
+            CfgBgArt("shpVipStage")
+            // ---- Knight / Baron tabs + "?" ----
+            Box(Modifier.fillMaxWidth().height(34.dp)) {
+                Row(Modifier.padding(start = 59.dp).width(242.dp).fillMaxHeight().clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))) {
+                    listOf(false, true).forEach { isBaron ->
+                        val sel = baron == isBaron
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight()
+                                .background(if (sel) Brush.verticalGradient(listOf(Color(0xFF3FF0BC), Color(0xFF22C494))) else Brush.verticalGradient(listOf(Color(0xFF1B7E62), Color(0xFF16684F))))
+                                .clickable { onTab(if (isBaron) 1 else 0) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CfgIcon(if (isBaron) "shpVipIconBaron" else "shpVipIconKnight", 22.dp, 22.dp) {
+                                    RemoteArt(VipImg + (if (isBaron) "tab_baron" else "tab_knight") + ".webp", Modifier.fillMaxSize().alpha(if (sel) 1f else 0.55f), ContentScale.Fit)
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                ShopText(if (isBaron) "shpVipTabBaron" else "shpVipTabKnight", if (isBaron) "BARON" else "KNIGHT", if (sel) Color.White else Color(0xFF2B8A6E), 17)
                             }
-                            Spacer(Modifier.width(6.dp))
-                            ShopText(if (isBaron) "shpVipTabBaron" else "shpVipTabKnight", if (isBaron) "BARON" else "KNIGHT", if (sel) Color.White else Color(0xFF2B8A6E), 17)
+                        }
+                    }
+                }
+                Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+                    CfgIcon("shpVipHelp", 30.dp, 30.dp, onTap = onManage) {
+                        Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0x33FFFFFF)).border(2.dp, Color(0xFFD6F5EA), CircleShape), contentAlignment = Alignment.Center) {
+                            Text("?", color = Color(0xFFD6F5EA), fontSize = 18.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }
             }
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
-                CfgIcon("shpVipHelp", 30.dp, 30.dp, onTap = onManage) {
-                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0x33FFFFFF)).border(2.dp, Color(0xFFD6F5EA), CircleShape), contentAlignment = Alignment.Center) {
-                        Text("?", color = Color(0xFFD6F5EA), fontSize = 18.sp, fontWeight = FontWeight.Black)
-                    }
-                }
+            Box(Modifier.align(Alignment.TopCenter).offset(y = (88f * sc - 10f).dp)) {
+                Text(
+                    if (active) "VIP " + tierName + " active \u2022 " + info.daysLeft + " days left" else "You are not a VIP " + tierName + " yet.",
+                    color = if (active) EvGold else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                )
             }
-        }
-
-        // ---- stage: status, badge, pedestal, arrows ----
-        Box(Modifier.fillMaxWidth().height(166.dp), contentAlignment = Alignment.TopCenter) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF1E8C6E), Color(0xFF157257))))
-                val dots = listOf(0.08f to 0.20f, 0.17f to 0.34f, 0.30f to 0.14f, 0.42f to 0.28f, 0.56f to 0.12f, 0.70f to 0.30f, 0.82f to 0.16f, 0.92f to 0.36f, 0.12f to 0.52f, 0.88f to 0.55f)
-                for (d in dots) drawCircle(Color(0x883EE0C0), radius = 3.5.dp.toPx(), center = Offset(size.width * d.first, size.height * d.second))
-                drawOval(Color(0xFF0F5C47), topLeft = Offset(size.width * 0.27f, size.height * 0.80f), size = Size(size.width * 0.46f, size.height * 0.18f))
-                drawOval(Color(0xFF2FA383), topLeft = Offset(size.width * 0.30f, size.height * 0.80f), size = Size(size.width * 0.40f, size.height * 0.12f))
-            }
-            CfgBgArt("shpVipStage")
-            Text(
-                if (active) "VIP " + tierName + " active \u2022 " + info.daysLeft + " days left" else "You are not a VIP " + tierName + " yet.",
-                color = if (active) EvGold else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)
-            )
-            Box(Modifier.align(Alignment.Center).padding(top = 16.dp)) {
-                CfgIcon(if (baron) "shpVipBadgeBaron" else "shpVipBadgeKnight", 124.dp, 120.dp) { ShopTierBadge(baron) }
+            // badge: original mein jahan tha wahin (Knight 166x187 px, Baron 219x190 px)
+            val bLeft = if (baron) 250f else 277f
+            val bTop = if (baron) 406f else 412f
+            val bw = if (baron) 219f else 166f
+            val bh = if (baron) 190f else 187f
+            Box(Modifier.offset(x = (bLeft * sc).dp, y = ((bTop - 290f) * sc).dp)) {
+                CfgIcon(if (baron) "shpVipBadgeBaron" else "shpVipBadgeKnight", (bw * sc).dp, (bh * sc).dp) { ShopTierBadge(baron) }
             }
             if (baron) {
-                Box(Modifier.align(Alignment.CenterStart).padding(start = 64.dp, top = 10.dp)) {
-                    CfgIcon("shpVipArrowL", 36.dp, 36.dp, onTap = { onTab(0) }) { RemoteArt(VipImg + "arrow_l.webp", Modifier.fillMaxSize(), ContentScale.Fit) }
+                Box(Modifier.offset(x = (151f * sc).dp, y = ((463f - 290f) * sc).dp)) {
+                    CfgIcon("shpVipArrowL", (46f * sc).dp, (59f * sc).dp, onTap = { onTab(0) }) { RemoteArt(VipImg + "arrow_l.webp", Modifier.fillMaxSize(), ContentScale.Fit) }
                 }
             } else {
-                Box(Modifier.align(Alignment.CenterEnd).padding(end = 64.dp, top = 10.dp)) {
-                    CfgIcon("shpVipArrowR", 36.dp, 36.dp, onTap = { onTab(1) }) { RemoteArt(VipImg + "arrow_r.webp", Modifier.fillMaxSize(), ContentScale.Fit) }
+                Box(Modifier.offset(x = (523f * sc).dp, y = ((463f - 290f) * sc).dp)) {
+                    CfgIcon("shpVipArrowR", (46f * sc).dp, (59f * sc).dp, onTap = { onTab(1) }) { RemoteArt(VipImg + "arrow_r.webp", Modifier.fillMaxSize(), ContentScale.Fit) }
                 }
             }
         }
 
         // ---- Exclusive Privileges ----
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).background(Color(0xFF1B7258))) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp).background(Color(0xFF176A50))) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 40.dp, bottom = 14.dp)) {
                 for (rowStart in privs.indices step 2) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
