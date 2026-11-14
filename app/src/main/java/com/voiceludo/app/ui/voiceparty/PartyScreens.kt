@@ -89,6 +89,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -523,85 +527,62 @@ fun PartyLobbyScreen(navController: NavController) {
         }
     }
 
+    // ---- Original app jaisa lobby (screenshot se): dark-green header band, chamakti garland lights,
+    //      scroll jaisa "My room" card + "Mine" ribbon, pill sub-tabs, safed kinare wale room cards ----
+    val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(LobbyTop, LobbyMid, LobbyBottom)))
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF17554A), Color(0xFF1F644F), Color(0xFF1A5948))))
     ) {
-        // Admin: Screens > "Voice Party: Lobby" — wallpaper / rang (khali = purana hara gradient)
-        ConfigScreenBackground("partyLobby")
+        // halka roshni ka ghera
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x2229D49A), Color(0x0029D49A)), radius = 900f)))
+        // Header band (status bar tak) + neeche patli chamakti line
+        Box(
+            Modifier.fillMaxWidth().height(topInset + 58.dp)
+                .background(Brush.verticalGradient(listOf(Color(0xFF174B3F), Color(0xFF174B3F), Color(0xFF165E48), Color(0xFF167754))))
+        ) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(Color(0xFF34A672)))
+        }
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            // ---- Top bar: avatar + Explore/Hot/My + search ----
+            // ---- Top bar: avatar + Explore/Hot/My + search (sirf text, koi icon / image nahi) ----
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(56.dp),
+                Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.size(44.dp).cfgElement("plbAvatar"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        Modifier.fillMaxSize().clip(CircleShape).border(2.dp, LbAccent, CircleShape)
-                            .clickable { navController.navigate("vp_profile_edit") { launchSingleTop = true } },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val av = BackendClient.myAvatar
-                        if (av.isBlank()) BlankAvatar(40.dp) else AvatarImage(av, 40.dp)
-                    }
-                    // Admin ka frame / image DP ke UPAR (DP chhupti nahi)
-                    com.voiceludo.app.ui.common.cfgImage("plbAvatar").let { fr -> if (fr.isNotBlank()) RemoteArt(fr, Modifier.fillMaxSize(), androidx.compose.ui.layout.ContentScale.Fit) }
-                }
-                Spacer(Modifier.width(6.dp))
+                LobbyMoonAvatar(BackendClient.myAvatar) { navController.navigate("vp_profile_edit") { launchSingleTop = true } }
+                Spacer(Modifier.width(2.dp))
                 listOf("Explore", "Hot", "My").forEach { t ->
                     val sel = topTab == t
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
-                            .background(if (sel) Brush.verticalGradient(listOf(Color(0x001FC99A), Color(0x661FC99A))) else SolidColor(Color.Transparent))
+                            .background(
+                                if (sel) Brush.verticalGradient(listOf(Color(0x001FD08A), Color(0x8021975B), Color(0xFF3DD98F)))
+                                else SolidColor(Color.Transparent)
+                            )
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { topTab = t },
                         contentAlignment = Alignment.Center
                     ) {
-                        com.voiceludo.app.ui.common.CfgItem("plbTab$t", light = sel) {
-                        Text(
-                            com.voiceludo.app.ui.common.cfgLabel("plbTab$t", t), color = if (sel) Color.White else TabText,
-                            fontSize = com.voiceludo.app.ui.common.cfgFont("plbTab$t", 20).sp, fontWeight = FontWeight.Black
+                        Text(t, color = if (sel) Color.White else Color(0xFF4FD18A), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        if (sel) Box(
+                            Modifier.align(Alignment.BottomCenter).offset(y = 3.dp).size(8.dp).rotate(45f)
+                                .background(Color(0xFFD9FFF0))
                         )
-                        }
                     }
                 }
                 Box(
                     Modifier.size(44.dp).clip(CircleShape)
                         .clickable { SoundManager.playClick(); navController.navigate("vp_search") { launchSingleTop = true } },
                     contentAlignment = Alignment.Center
-                ) { com.voiceludo.app.ui.common.CfgIcon("plbSearch", 44.dp, 44.dp) { SearchIcon(30.dp, LbAccent) } }
+                ) { SearchIcon(30.dp, Color(0xFF3DDDB0)) }
             }
 
             val mine = PartyStore.myRoom
-            if (mine != null) {
-                // ---- Mera room (ban chuka hai): meri DP + naam + ID. Tap par wahi room khulta hai ----
-                Box(
-                    Modifier.fillMaxWidth().padding(top = 10.dp, start = 26.dp, end = 26.dp)
-                        .clip(RoundedCornerShape(14.dp)).background(CardMint)
-                        .clickable { SoundManager.playClick(); startCreate() }
-                ) {
-                CfgBgArt("plbMyRoomBg")
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(66.dp).clip(CircleShape).border(3.dp, LbRing, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) { AvatarImage(mine.avatar.ifBlank { BackendClient.myAvatar }, 60.dp) }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        com.voiceludo.app.ui.common.CfgItem("plbMyRoomLabel") { Text(com.voiceludo.app.ui.common.cfgLabel("plbMyRoomLabel", "My room"), color = LbMySub, fontSize = com.voiceludo.app.ui.common.cfgFont("plbMyRoomLabel", 13).sp, fontWeight = FontWeight.Black) }
-                        Text(
-                            mine.name, color = LbMyName, fontSize = 20.sp, fontWeight = FontWeight.Black,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        if (mine.ownerGameId != 0L) Text("ID:${mine.ownerGameId}", color = LbMySub, fontSize = 13.sp)
-                    }
-                    com.voiceludo.app.ui.common.CfgIcon("plbMembersIcon", 18.dp, 18.dp) { PersonIcon(18.dp, LbMySub) }
-                    Spacer(Modifier.width(4.dp))
-                    Text("${mine.members}", color = LbMyName, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-                }
-            } else {
+            // Garland lights (screenshot se crop) card ke peeche, header line ke neeche
+            Box(Modifier.fillMaxWidth()) {
+                Image(painterResource(R.drawable.lb_garland), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+                Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    if (mine != null) {
+                        LobbyMyRoomCard(mine) { startCreate() }
+                    } else {
             // ---- "Create my room" card ----
             Box(Modifier.fillMaxWidth().padding(top = 10.dp, start = 26.dp, end = 26.dp)) {
                 Box(
@@ -626,58 +607,37 @@ fun PartyLobbyScreen(navController: NavController) {
                     contentAlignment = Alignment.Center
                 ) { com.voiceludo.app.ui.common.CfgIcon("plbCreatePlus", 40.dp, 40.dp) { Text("+", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black) } }
             }
+                    }
+                }
             }
 
             Spacer(Modifier.height(18.dp))
 
             // Explore / Hot par yeh 4 tabs nahi aate — sirf "My" mein
             if (topTab == "My") {
-            // ---- Recently / Joined / Following / Friends ----
-            // Admin: "plbSubBarBg" = poori patti ki peeche wali image, "plbSubSelBg" = chune hue tab ke peeche ki image
-            // (image lagi ho to uska apna rang nahi dikhta; khali = purana rang)
-            val subBarImg = com.voiceludo.app.ui.common.cfgImage("plbSubBarBg")
-            val subSelImg = com.voiceludo.app.ui.common.cfgImage("plbSubSelBg")
-            // "Image mein hi naam/icons hain" (admin ka checkbox): patti ki image mein 4 buttons bane hon to text + rang nahi dikhte,
-            // sirf 4 barabar hisse tap hote hain (Recently | Joined | Following | Friends)
-            val subOnly = subBarImg.isNotBlank() && com.voiceludo.app.net.AppConfigStore.setting("ui_lb_subOnly", "") == "1"
+            // ---- Recently / Joined / Following / Friends: pill, chuna hua tab hare gradient mein ----
             Box(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp)
-                    .then(if (subBarImg.isBlank()) Modifier.background(LbSubBar, RoundedCornerShape(24.dp)) else Modifier)
+                Modifier.fillMaxWidth().padding(horizontal = 21.dp).height(38.dp)
+                    .clip(RoundedCornerShape(19.dp)).background(Color(0xFF29694E))
+                    .border(1.5.dp, Color(0x6643C798), RoundedCornerShape(19.dp))
             ) {
-            CfgBgArt("plbSubBarBg")
-            Row(Modifier.fillMaxSize()) {
-                // Patti ki image mein 4 buttons barabar nahi hain — tap aur light unhi ke naap par (image na ho to sab barabar)
-                val subTabs = listOf("Recently", "Joined", "Following", "Friends")
-                val subWeights = if (subBarImg.isNotBlank()) listOf(0.273f, 0.222f, 0.255f, 0.250f) else listOf(1f, 1f, 1f, 1f)
-                subTabs.forEachIndexed { idx, t ->
-                    val sel = subTab == t
-                    Box(
-                        Modifier.weight(subWeights[idx]).fillMaxHeight()
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { subTab = t; topTab = "My" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (sel) {
-                            if (subBarImg.isNotBlank()) {
-                                // button image ke andar ka asli hissa (upar neeche kuch jagah chhor kar)
-                                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                                    com.voiceludo.app.ui.common.RunningLightBorder(
-                                        Modifier.fillMaxSize().padding(horizontal = 1.dp, vertical = maxHeight * 0.18f),
-                                        corner = 9.dp
-                                    )
-                                }
-                            } else {
-                                com.voiceludo.app.ui.common.RunningLightBorder(Modifier.fillMaxSize().padding(2.dp), corner = 24.dp)
-                            }
-                        }
-                        if (!subOnly) com.voiceludo.app.ui.common.CfgItem("plbSub$t") {
-                        Text(
-                            com.voiceludo.app.ui.common.cfgLabel("plbSub$t", t), fontSize = com.voiceludo.app.ui.common.cfgFont("plbSub$t", 16).sp, fontWeight = FontWeight.Black,
-                            color = if (sel) Color.White else LbSubText
-                        )
+                Row(Modifier.fillMaxSize()) {
+                    listOf("Recently", "Joined", "Following", "Friends").forEach { t ->
+                        val sel = subTab == t
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight()
+                                .then(
+                                    if (sel) Modifier.clip(RoundedCornerShape(19.dp))
+                                        .background(Brush.verticalGradient(listOf(Color(0xFF58EDC7), Color(0xFF27BB89))))
+                                    else Modifier
+                                )
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { subTab = t; topTab = "My" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(t, fontSize = 16.sp, fontWeight = FontWeight.Black, color = if (sel) Color.White else Color(0xFF38B98A))
                         }
                     }
                 }
-            }
             }
             }
 
@@ -729,9 +689,9 @@ fun PartyLobbyScreen(navController: NavController) {
                     // 2 rooms ek line mein (left + right): sirf room ki DP aur naam
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(15.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         gridItems(rooms, key = { it.roomId }) { r ->
@@ -792,12 +752,16 @@ private fun EmptyRooms(text: String, buttonText: String?, textKey: String, butto
 
 @Composable
 private fun RoomTile(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
-    // Card: upar bari DP (poori chaurai) + members badge, neeche room ka naam aur bio
+    // Card (original jaisa): safed kinara, upar room ki DP + members chip (bars icon), neeche mint mein naam aur bio
+    val outer = RoundedCornerShape(14.dp)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardMint)
+        Modifier.fillMaxWidth().shadow(3.dp, outer).clip(outer).background(Color(0xFFF0FFFA)).padding(2.dp)
             .clickable { SoundManager.playClick(); onClick() }
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFFDADADA))) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f)
+                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).background(Color(0xFF0B1F1A))
+        ) {
             if (r.avatar.isBlank()) {
                 BlankAvatar(60.dp)
             } else {
@@ -807,27 +771,131 @@ private fun RoomTile(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
                 )
             }
             Row(
-                Modifier.align(Alignment.TopEnd).padding(8.dp)
-                    .clip(RoundedCornerShape(12.dp)).background(Color(0x99000000))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                Modifier.align(Alignment.TopEnd).padding(6.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(Color(0x66000000))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                com.voiceludo.app.ui.common.CfgIcon("plbRowMembers", 14.dp, 14.dp) { PersonIcon(14.dp, Color.White) }
+                BarsIcon(13.dp, Color(0xFF20D4C8))
                 Spacer(Modifier.width(4.dp))
                 Text("${r.members}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Color(0xFFDDFFF4), RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+        ) {
             Text(
-                r.name, color = LbMyName, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                r.name, color = Color(0xFF13503B), fontSize = 16.sp, fontWeight = FontWeight.Black,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             val sub = r.announcement.ifBlank { if (r.ownerGameId != 0L) "ID:${r.ownerGameId}" else "" }
             if (sub.isNotBlank()) Text(
-                sub, color = LbMySub, fontSize = 12.sp,
+                sub, color = Color(0xFF4F9E86), fontSize = 13.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+// Members ka icon (original app jaisa): 4 chhoti-badi patti
+@Composable
+private fun BarsIcon(size: Dp, color: Color) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val hs = floatArrayOf(0.5f, 1f, 0.78f, 0.42f)
+        val bw = w / 7f
+        for (i in 0..3) {
+            val bh = h * hs[i]
+            drawRoundRect(
+                color, topLeft = Offset(i * bw * 1.8f, h - bh), size = Size(bw, bh),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(bw / 2f, bw / 2f)
+            )
+        }
+    }
+}
+
+// Upar-left DP: sunehra chand (crescent) + jamuni ring (original app ke DP frame jaisa)
+@Composable
+private fun LobbyMoonAvatar(avatarUrl: String, onClick: () -> Unit) {
+    Box(Modifier.size(54.dp).clickable { onClick() }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
+            val r = this.size.minDimension * 0.34f
+            fun oval(center: Offset, rad: Float) = androidx.compose.ui.graphics.Path().apply {
+                addOval(androidx.compose.ui.geometry.Rect(center - Offset(rad, rad), Size(rad * 2f, rad * 2f)))
+            }
+            val moon = androidx.compose.ui.graphics.Path().also {
+                it.op(
+                    oval(c + Offset(-0.1f * r, 0.12f * r), r * 1.32f),
+                    oval(c + Offset(0.16f * r, -0.1f * r), r * 1.12f),
+                    androidx.compose.ui.graphics.PathOperation.Difference
+                )
+            }
+            drawPath(moon, Brush.verticalGradient(listOf(Color(0xFFFFE36A), Color(0xFFF2A81D))))
+            drawCircle(Color(0xFF8E6FD8), radius = r + 1.5.dp.toPx(), center = c, style = Stroke(width = 3.dp.toPx()))
+        }
+        Box(Modifier.size(36.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+            if (avatarUrl.isBlank()) BlankAvatar(36.dp) else AvatarImage(avatarUrl, 36.dp)
+        }
+    }
+}
+
+// "My room" card (original screenshot jaisa): scroll frame, upar room ki DP (rounded square, shining), "Mine" ribbon,
+// members (bars icon), beech mein naam + bio. Text user ka apna rehta hai.
+@Composable
+private fun LobbyMyRoomCard(mine: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth()
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { SoundManager.playClick(); onClick() }
+    ) {
+        Box(Modifier.fillMaxWidth().padding(top = 24.dp, start = 37.dp, end = 37.dp).height(84.dp)) {
+            Image(painterResource(R.drawable.lb_card_frame), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            Row(Modifier.align(Alignment.TopEnd).padding(top = 11.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                BarsIcon(15.dp, Color(0xFF1FC4C9))
+                Spacer(Modifier.width(5.dp))
+                Text("${mine.members}", color = Color(0xFF14543F), fontSize = 15.sp, fontWeight = FontWeight.Black)
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(top = 27.dp, start = 26.dp, end = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    mine.name, color = Color(0xFF14543F), fontSize = 17.sp, fontWeight = FontWeight.Black,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                )
+                val sub = mine.announcement.ifBlank { if (mine.ownerGameId != 0L) "ID:${mine.ownerGameId}" else "" }
+                if (sub.isNotBlank()) Text(
+                    sub, color = Color(0xFF5BA38E), fontSize = 12.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                )
+            }
+        }
+        // Room ki DP: kaala ring wala rounded square + peeche halki chamak
+        Box(
+            Modifier.align(Alignment.TopCenter).size(48.dp)
+                .drawBehind {
+                    drawCircle(
+                        Brush.radialGradient(listOf(Color(0x5560FFC8), Color(0x0060FFC8))),
+                        radius = 70.dp.toPx()
+                    )
+                }
+                .clip(RoundedCornerShape(11.dp)).background(Color(0xFF0B1511))
+                .border(1.5.dp, Color(0xFF0B1511), RoundedCornerShape(11.dp))
+        ) {
+            val av = mine.avatar.ifBlank { BackendClient.myAvatar }
+            if (av.isBlank()) BlankAvatar(48.dp) else AsyncImage(
+                model = av, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+            )
+        }
+        // "Mine" ribbon (screenshot se crop)
+        Image(
+            painterResource(R.drawable.lb_ribbon_mine), null,
+            Modifier.align(Alignment.TopStart).padding(start = 34.dp, top = 19.dp).size(55.dp, 53.dp),
+            contentScale = ContentScale.FillBounds
+        )
     }
 }
 
@@ -1244,7 +1312,7 @@ fun PartyRoomScreen(navController: NavController) {
                                         .clickable { SoundManager.playClick(); cardUser = u },
                                     contentAlignment = Alignment.Center
                                 ) { AvatarImage(u.avatar, 36.dp) }
-                                DpBadgeRow(u.royal, u.vip, 20.dp, Modifier.align(Alignment.BottomCenter).offset(y = 10.dp))
+                                DpBadgeRow(u.royal, u.vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 10.dp))
                                 if (u.banned) BanBadge(17.dp, Modifier.align(Alignment.TopEnd))
                             }
                         }
@@ -1700,7 +1768,7 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
             contentAlignment = Alignment.Center
         ) { AvatarImage(b.avatar, 44.dp) }
         // Royal / VIP DP ke neeche chhote badge
-        DpBadgeRow(b.royal, b.vip, 20.dp, Modifier.align(Alignment.BottomStart).offset(x = 5.dp, y = 4.dp))
+        DpBadgeRow(b.royal, b.vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomStart).offset(x = 5.dp, y = 4.dp))
     }
 }
 
@@ -1758,7 +1826,7 @@ private fun MicSeat(
             // Music chal raha ho to profile se music-notes upar uthte hue (clip ke bahar, taake poore nazar aayein)
             if (music && taken) MusicNotes(Modifier.align(Alignment.TopCenter))
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe
-            if (taken) DpBadgeRow(royal, vip, 20.dp, Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
+            if (taken) DpBadgeRow(royal, vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
         }
         Spacer(Modifier.height(4.dp))
         Text(

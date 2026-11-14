@@ -2,6 +2,7 @@ package com.voiceludo.app.ui.voiceparty
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -83,14 +84,22 @@ fun VipTag(tier: String, size: Dp, modifier: Modifier = Modifier) {
     if (t == "knight" || t == "baron") SvgaAssetBadge("svga/vip_${t}_tag.svga", size, modifier)
 }
 
-// DP ke NEECHE chhota badge row (original app jaisa): VIP left, Royal uske saath.
-//   sirf VIP hai  -> sirf VIP | VIP nahi, sirf Royal hai -> sirf Royal | dono hain -> dono saath | kuch nahi -> khali
+// DP ke NEECHE chhota badge.
+//   roomMode = true  (room: DP row, mic seat, join banner): Royal hai to SIRF Royal (thoda bada, upar-right), warna sirf VIP.
+//   roomMode = false (profile card): dono saath (VIP left, Royal uske saath).
 @Composable
-fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifier, royalSize: Dp = vipSize) {
+fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifier, royalSize: Dp = vipSize, roomMode: Boolean = false) {
     val t = vip.lowercase()
     val hasVip = t == "knight" || t == "baron"
     val hasRoyal = royal in 1..5
     if (!hasVip && !hasRoyal) return
+    if (roomMode) {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            if (hasRoyal) RoyalCrown(royal, royalSize + 2.dp, Modifier.offset(x = 12.dp, y = (-3).dp))
+            else VipTag(t, vipSize)
+        }
+        return
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (hasVip) VipTag(t, vipSize)
         if (hasRoyal) RoyalCrown(royal, royalSize)
