@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
@@ -144,12 +146,12 @@ fun SocialScreen(navController: NavController) {
     }
     androidx.activity.compose.BackHandler(enabled = showRequests) { showRequests = false }
     val openChat: (Long) -> Unit = { gid ->
-        navController.navigate("vp_dm/$gid") { launchSingleTop = true }
+        navController.safeNavigate("vp_dm/$gid") { launchSingleTop = true }
     }
 
     val openSearch = {
         SoundManager.playClick()
-        navController.navigate("vp_search") { launchSingleTop = true }
+        navController.safeNavigate("vp_search") { launchSingleTop = true }
     }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(SoBgTop, SoBody)))) {
@@ -238,7 +240,7 @@ fun SocialScreen(navController: NavController) {
                 when (key) {
                     "navChat" -> {
                         if (!navController.popBackStack("vp_party", false)) {
-                            navController.navigate("vp_party") {
+                            navController.safeNavigate("vp_party") {
                                 popUpTo("vp_social") { inclusive = true }
                                 launchSingleTop = true
                             }
@@ -247,7 +249,7 @@ fun SocialScreen(navController: NavController) {
                     else -> {
                         // Events / Battle -> home par wapas
                         if (!navController.popBackStack("vp_home", false)) {
-                            navController.popBackStack()
+                            navController.safePop()
                         }
                     }
                 }

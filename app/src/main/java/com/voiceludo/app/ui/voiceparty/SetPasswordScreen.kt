@@ -1,4 +1,5 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safePop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -95,7 +96,7 @@ fun SetPasswordScreen(navController: NavController, method: String, contact: Str
                 "Set Password",
                 headerColor = Color(0xFF2ea87f),
                 useBackArrow = true
-            ) { navController.popBackStack() }
+            ) { navController.safePop() }
 
             LoginCard {
                 if (createdId != null) {

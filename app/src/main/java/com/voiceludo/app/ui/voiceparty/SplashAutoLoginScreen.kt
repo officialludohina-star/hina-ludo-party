@@ -1,4 +1,5 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
 
 import android.os.SystemClock
 import androidx.compose.foundation.background
@@ -61,23 +62,23 @@ fun SplashAutoLoginScreen(navController: NavController) {
         if (!assetsReady || attempted) return@LaunchedEffect
         if (!hasSession) {
             attempted = true
-            navController.navigate("vp_main") { popUpTo("vp_splash") { inclusive = true } }
+            navController.safeNavigate("vp_main") { popUpTo("vp_splash") { inclusive = true } }
             return@LaunchedEffect
         }
         if (connState == ConnState.CONNECTED) {
             attempted = true
             val token = SessionStore.getToken(context)
             if (token == null) {
-                navController.navigate("vp_main") { popUpTo("vp_splash") { inclusive = true } }
+                navController.safeNavigate("vp_main") { popUpTo("vp_splash") { inclusive = true } }
                 return@LaunchedEffect
             }
             BackendClient.autoLogin(token) { success, _ ->
                 if (success) {
-                    navController.navigate("vp_home") { popUpTo("vp_splash") { inclusive = true } }
+                    navController.safeNavigate("vp_home") { popUpTo("vp_splash") { inclusive = true } }
                 } else {
                     // Saved token ab valid nahi (server-side account/session reset) — login screen par.
                     SessionStore.clear(context)
-                    navController.navigate("vp_main") { popUpTo("vp_splash") { inclusive = true } }
+                    navController.safeNavigate("vp_main") { popUpTo("vp_splash") { inclusive = true } }
                 }
             }
         }

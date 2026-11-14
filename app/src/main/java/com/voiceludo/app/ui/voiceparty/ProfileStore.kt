@@ -53,7 +53,8 @@ object ProfileStore {
     }
 
     fun saveBio(context: Context, bio: String) {
-        prefs(context).edit().putString("bio", bio.take(150)) // asli hadd server lagata hai (70, Royal "Longer Bio" par 150).apply()
+        // asli hadd server lagata hai (70, Royal "Longer Bio" par 150)
+        prefs(context).edit().putString("bio", bio.take(150)).apply()
     }
 
     fun saveGender(context: Context, gender: String) {
@@ -69,5 +70,19 @@ object ProfileStore {
 
     fun saveAvatar(context: Context, avatarUri: String) {
         prefs(context).edit().putString("avatarUri", avatarUri).apply()
+    }
+
+    // ---- Basic Info: chuna hua profile frame (id) aur preset photo (1..12, 0 = apni upload ki hui) ----
+    fun getFrame(context: Context): String =
+        prefs(context).getString("frameId", null) ?: FrameCatalog.CLASSIC
+
+    fun saveFrame(context: Context, id: String) {
+        prefs(context).edit().putString("frameId", id).apply()
+    }
+
+    fun getPreset(context: Context): Int = prefs(context).getInt("avatarPreset", 0)
+
+    fun savePreset(context: Context, n: Int) {
+        prefs(context).edit().putInt("avatarPreset", n).apply()
     }
 }

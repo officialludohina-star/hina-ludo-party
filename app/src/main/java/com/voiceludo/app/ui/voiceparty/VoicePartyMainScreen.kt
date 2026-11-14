@@ -1,4 +1,5 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,7 +84,7 @@ fun VoicePartyMainScreen(navController: NavController) {
                         loading = false
                         AccountStore.saveSession(context, "gmail", googleEmail.ifBlank { "Google account" })
                         SessionStore.save(context, msg.playerId, msg.authToken, msg.name, msg.avatar, msg.coins, msg.diamonds, msg.gameId)
-                        navController.navigate("vp_home")
+                        navController.safeNavigate("vp_home")
                     }
                 }
                 is ServerMessage.Err -> {
@@ -139,7 +140,7 @@ fun VoicePartyMainScreen(navController: NavController) {
             BigIconLoginButton(
                 iconUrl = FB_ICON,
                 label = "Login with Facebook",
-                onClick = { navController.navigate("vp_facebook_login") },
+                onClick = { navController.safeNavigate("vp_facebook_login") },
                 cfgKey = "loginFb",
                 width = FB_WIDTH,
                 height = FB_HEIGHT,
@@ -150,7 +151,7 @@ fun VoicePartyMainScreen(navController: NavController) {
             BigIconLoginButton(
                 iconUrl = GMAIL_ICON,
                 label = "Login with Gmail",
-                onClick = { navController.navigate("vp_gmail_login") },
+                onClick = { navController.safeNavigate("vp_gmail_login") },
                 cfgKey = "loginGmail",
                 width = GMAIL_WIDTH,
                 height = GMAIL_HEIGHT,

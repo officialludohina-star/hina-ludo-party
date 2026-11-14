@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.common
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import android.content.Context
 import android.content.Intent
@@ -268,21 +270,21 @@ fun runConfigAction(
     onOpenGifts: () -> Unit = {}
 ) {
     when {
-        action == "back" -> navController.popBackStack()
+        action == "back" -> navController.safePop()
         action == "openSettings" -> onOpenSettings()
         action == "openGifts" -> onOpenGifts()
-        action == "openShop" -> navController.navigate("vp_shop") { launchSingleTop = true }
-        action == "openProfile" -> navController.navigate("vp_profile_edit") { launchSingleTop = true }
-        action == "openModeSelect" -> navController.navigate("ludo_mode_select") { launchSingleTop = true }
-        action == "openHome" -> navController.navigate("vp_home") { launchSingleTop = true }
-        action == "openParty" -> navController.navigate("vp_party") { launchSingleTop = true }
-        action == "openEvents" -> navController.navigate("vp_events") { launchSingleTop = true }
+        action == "openShop" -> navController.safeNavigate("vp_shop") { launchSingleTop = true }
+        action == "openProfile" -> navController.safeNavigate("vp_profile_edit") { launchSingleTop = true }
+        action == "openModeSelect" -> navController.safeNavigate("ludo_mode_select") { launchSingleTop = true }
+        action == "openHome" -> navController.safeNavigate("vp_home") { launchSingleTop = true }
+        action == "openParty" -> navController.safeNavigate("vp_party") { launchSingleTop = true }
+        action == "openEvents" -> navController.safeNavigate("vp_events") { launchSingleTop = true }
         action.startsWith("openPage:") -> {
             val id = action.removePrefix("openPage:")
-            navController.navigate("vp_page/$id") { launchSingleTop = true }
+            navController.safeNavigate("vp_page/$id") { launchSingleTop = true }
         }
         // Room / Add friend: admin panel se "Tap par kaam" mein chune ja sakte hain
-        action == "openSearch" -> navController.navigate("vp_search") { launchSingleTop = true }
+        action == "openSearch" -> navController.safeNavigate("vp_search") { launchSingleTop = true }
         action == "addOwnerFriend" -> {
             val owner = com.voiceludo.app.ui.voiceparty.PartyStore.state?.ownerGameId ?: 0L
             if (owner != 0L) {
@@ -292,7 +294,7 @@ fun runConfigAction(
                 Toast.makeText(context, "Room owner nahi mila", Toast.LENGTH_SHORT).show()
             }
         }
-        action.startsWith("startMode:") -> navController.navigate("ludo_mode_select")
+        action.startsWith("startMode:") -> navController.safeNavigate("ludo_mode_select")
         action.startsWith("url:https://") -> runCatching {
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse(action.removePrefix("url:")))

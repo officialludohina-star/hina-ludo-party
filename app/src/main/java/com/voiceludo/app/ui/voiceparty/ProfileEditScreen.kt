@@ -1,4 +1,5 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safePop
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -152,6 +153,53 @@ fun ProfileEditScreen(navController: NavController) {
     // ke liye), phir usay bekend ke POST /avatar par upload karte hain — response
     // mein mila hosted URL hi asal avatarUri ban jata hai (README ke mutabiq
     // base64/local path kabhi bhi bekend/doosre players ko nahi bheja jata).
+    // Basic Info (DP par tap): frame / preset photo / upload
+    var showBasicInfo by remember { mutableStateOf(false) }
+    // Laga hua frame server se (frames.go); khali = Classic
+    val frameId = com.voiceludo.app.net.FrameStore.active.ifBlank { FrameCatalog.CLASSIC }
+    LaunchedEffect(Unit) { BackendClient.framesGet() }
+    var preset by remember { mutableStateOf(ProfileStore.getPreset(context)) }
+
+    // Photo (gallery ki ya preset) ko bekend par upload karo. preset = 0 => gallery ki photo (square crop hoti hai).
+    fun startUpload(rawBytes: ByteArray, rawMime: String, presetNo: Int) {
+        var bytes = rawBytes
+        var mime = rawMime
+        // Video DP (Royal 3+): server MP4 ko GIF bana deta hai. Max 15MB, aur video ka local preview nahi (GIF URL milte hi dikhegi).
+        val isVideo = mime.startsWith("video/")
+        if (isVideo && bytes.size > 15 * 1024 * 1024) {
+            avatarError = "Video is too large (max 15MB). Please pick a shorter one."
+            return
+        }
+        // Gallery ki photo: beech se square crop (GIF / video / preset ko nahi chhedte)
+        if (presetNo == 0 && (mime == "image/jpeg" || mime == "image/jpg" || mime == "image/png" || mime == "image/webp")) {
+            cropSquareImage(bytes, mime)?.let { (b, m) -> bytes = b; mime = m }
+        }
+        if (!isVideo) {
+            // Turant local preview (upload complete hone tak)
+            val outFile = File(context.filesDir, "profile_avatar.jpg")
+            outFile.writeBytes(bytes)
+            profile = profile.copy(avatarUri = outFile.absolutePath)
+        }
+        avatarError = null
+        avatarPopup = com.voiceludo.app.ui.common.PopupMode.LOADING
+        BackendClient.uploadAvatar(bytes, mime) { url, err ->
+            if (url != null) {
+                ProfileStore.saveAvatar(context, url)
+                ProfileStore.savePreset(context, presetNo)
+                preset = presetNo
+                profile = profile.copy(avatarUri = url)
+                pushProfileToBackend(profile)
+                avatarPopup = com.voiceludo.app.ui.common.PopupMode.DONE
+            } else {
+                avatarPopup = null
+                // Upload fail — local preview hi reh jati hai is device par,
+                // lekin doosre players ko nahi dikhegi jab tak dobara try na ho.
+                avatarError = err ?: "Couldn't upload the photo. Please try again."
+            }
+        }
+    }
+
+    // Device ki photo picker (Android system picker — koi runtime permission nahi chahiye).
     val pickPhoto = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -163,33 +211,7 @@ fun ProfileEditScreen(navController: NavController) {
                     avatarError = "Couldn't read the photo"
                     return@rememberLauncherForActivityResult
                 }
-                // Video DP (Royal 3+): server MP4 ko GIF bana deta hai. Max 15MB, aur video ka local preview nahi (GIF URL milte hi dikhegi).
-                val isVideo = mime.startsWith("video/")
-                if (isVideo && bytes.size > 15 * 1024 * 1024) {
-                    avatarError = "Video is too large (max 15MB). Please pick a shorter one."
-                    return@rememberLauncherForActivityResult
-                }
-                if (!isVideo) {
-                    // Turant local preview (upload complete hone tak)
-                    val outFile = File(context.filesDir, "profile_avatar.jpg")
-                    outFile.writeBytes(bytes)
-                    profile = profile.copy(avatarUri = outFile.absolutePath)
-                }
-                avatarError = null
-                avatarPopup = com.voiceludo.app.ui.common.PopupMode.LOADING
-                BackendClient.uploadAvatar(bytes, mime) { url, err ->
-                    if (url != null) {
-                        ProfileStore.saveAvatar(context, url)
-                        profile = profile.copy(avatarUri = url)
-                        pushProfileToBackend(profile)
-                        avatarPopup = com.voiceludo.app.ui.common.PopupMode.DONE
-                    } else {
-                        avatarPopup = null
-                        // Upload fail — local preview hi reh jati hai is device par,
-                        // lekin doosre players ko nahi dikhegi jab tak dobara try na ho.
-                        avatarError = err ?: "Couldn't upload the photo. Please try again."
-                    }
-                }
+                startUpload(bytes, mime, 0)
             } catch (_: Exception) {
                 avatarError = "Couldn't save the photo"
             }
@@ -206,236 +228,68 @@ fun ProfileEditScreen(navController: NavController) {
         if (profCfg != null && profCfg.bgImage.isNotBlank()) {
             RemoteArt(profCfg.bgImage, Modifier.fillMaxSize(), ContentScale.Crop)
         } else {
-            AsyncImage(
-                model = SCREEN_BACKGROUND_IMAGE,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+            // Default: reference jaisa gehra (dark) background
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color(0xFF262A35), Color(0xFF2A3340), Color(0xFF262C3A)))
+                )
             )
         }
         // Panel ke items jo "Icons ke PEECHE" set hain
         ConfigScreenElements("profile", navController, "back")
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-        ) {
-            // ---- Header: "Edit Profile" title aur X dono background image mein
-            // pehle se bane huay hain (baked-in) — is liye yahan alag se apna
-            // Text/"✕" nahi banate (warna dono doubled/overlapping dikhte thay).
-            // Sirf ek invisible tap-area rakhte hain, theek background ke X ke
-            // upar, taake woh assli (background wala) X hi tap hone par
-            // navController.popBackStack() se peechay chala jaye.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(70.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 8.dp, end = 8.dp)
-                        .size(56.dp)
-                        .clickable { SoundManager.playClick(); navController.popBackStack() }
-                )
-            }
-
-            // ---- Avatar: glow-strip ke beech circle, neeche-right corner par
-            // chhota pencil-badge (tap karte hi gallery khul jati hai). ----
-            Box(
-                modifier = Modifier.fillMaxWidth().height(150.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val customAvatar = AppConfigStore.element("profAvatar").image
-                val avatarModel = when {
-                    profile.avatarUri.isEmpty() -> customAvatar.ifBlank { DEFAULT_AVATAR }
-                    profile.avatarUri.startsWith("http") -> profile.avatarUri
-                    else -> File(profile.avatarUri)
-                }
-
-                Box(
-                    modifier = Modifier
-                        .cfgElement("profAvatar")
-                        .size(100.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF0d2818))
-                        .clickable {
-                            SoundManager.playClick()
-                            pickPhoto.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                            )
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (profile.avatarUri.isEmpty() && customAvatar.isNotBlank()) {
-                        RemoteArt(customAvatar, Modifier.size(100.dp).clip(CircleShape), ContentScale.Crop)
-                    } else {
-                        AsyncImage(
-                            model = avatarModel,
-                            contentDescription = "avatar",
-                            modifier = Modifier
-                                .size(if (profile.avatarUri.isEmpty()) 64.dp else 100.dp)
-                                .clip(CircleShape),
-                            contentScale = if (profile.avatarUri.isEmpty()) ContentScale.Fit else ContentScale.Crop
-                        )
-                    }
-                }
-
-                // Pencil-badge, avatar ke neeche-right corner par
-                Box(
-                    modifier = Modifier
-                        .offset(x = 36.dp, y = 36.dp)
-                        .cfgElement("profBadge")
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF0d2818))
-                        .border(2.dp, ProfileGreenAccent.copy(alpha = 0.7f), CircleShape)
-                        .clickable {
-                            SoundManager.playClick()
-                            pickPhoto.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                            )
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    val badgeImg = AppConfigStore.element("profBadge").image
-                    if (badgeImg.isNotBlank()) {
-                        RemoteArt(badgeImg, Modifier.fillMaxSize(), ContentScale.Crop)
-                    } else {
-                        AsyncImage(
-                            model = UPLOAD_PHOTO_ICON,
-                            contentDescription = "edit avatar",
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-
-            // Upload ka loading / error ab neeche overlay mein dikhta hai (yahan text nahi — warna ID neeche chali jati thi)
-
-            // ---- Game ID: profile picture ke neeche, tap karte hi copy ho jati
-            // hai (dost isay add karne ke liye maang sakte hain). ----
-            if (gameId > 0) {
-                Row(
-                    modifier = Modifier
-                        .cfgElement("profId")
-                        .fillMaxWidth()
-                        .clickable {
-                            SoundManager.playClick()
-                            clipboard.setText(AnnotatedString(gameId.toString()))
-                            idCopied = true
-                        },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "ID: $gameId",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (idCopied) "\u2713" else "\uD83D\uDCCB",
-                        color = if (idCopied) ProfileGreenAccent else Color.White,
-                        fontSize = 13.sp
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // ---- Light/mint card — reference image ke blank-panel jaisa —
-            // Username/Gender/Country/Bio sab isi ke andar, light theme mein. ----
-            Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth()) {
-                // Mint card ka peeche wala panel — alag element (panel mein hilta / badalta hai)
-                val cardImg = AppConfigStore.element("profCard").image
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .cfgElement("profCard")
-                        .clip(RoundedCornerShape(20.dp))
-                        .then(if (cardImg.isBlank()) Modifier.background(CardBg) else Modifier)
-                        .border(1.dp, CardBorder, RoundedCornerShape(20.dp))
-                ) {
-                    if (cardImg.isNotBlank()) RemoteArt(cardImg, Modifier.fillMaxSize(), ContentScale.FillBounds)
-                }
-                Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
-                // ---- Username ----
-                Column(Modifier.cfgElement("profUsername")) {
-                CardFieldLabel("Username (0/3 times per day)")
-                CardFieldBox(onClick = { showNameDialog = true }) {
-                    Text(
-                        profile.name,
-                        color = CardValueColor,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                // ---- Gender ----
-                Column(Modifier.cfgElement("profGender")) {
-                CardFieldLabel("Gender")
-                CardFieldBox(onClick = { showGenderDialog = true }) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        GenderIcon(profile.gender, 20.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            profile.gender.replaceFirstChar { it.uppercase() },
-                            color = CardValueColor,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                // ---- Country ----
-                Column(Modifier.cfgElement("profCountry")) {
-                CardFieldLabel("Country")
-                CardFieldBox(onClick = { showFlagDialog = true }) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Text(profile.flagIcon, fontSize = 16.sp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(profile.flagName, color = CardValueColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    }
-                }
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                // ---- Bio ----
-                Column(Modifier.cfgElement("profBio")) {
-                CardFieldLabel("Bio")
-                CardFieldBox(onClick = { showBioDialog = true }, minHeight = 120.dp, alignTop = true) {
-                    Text(
-                        profile.bio.ifEmpty { "Bio is left empty" },
-                        color = if (profile.bio.isEmpty()) CardPlaceholderColor else CardValueColor,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp,
-                        fontStyle = if (profile.bio.isEmpty()) FontStyle.Italic else FontStyle.Normal,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                }
-                }
-            }
-
-            // ---- Mile hue gifts (game mein jo gift laga wo yahan neeche dikhta hai) ----
-            ProfileGiftsCard(gameId)
-
-            Spacer(Modifier.height(28.dp))
-        }
+        // Nayi Profile page (reference screenshot jaisa) — ProfilePageUi.kt. Edit dialogs yahin neeche hain.
+        ProfilePageBody(
+            navController = navController,
+            profile = profile,
+            gameId = gameId,
+            frameId = frameId,
+            avatarModel = when {
+                profile.avatarUri.isEmpty() -> AppConfigStore.element("profAvatar").image.ifBlank { DEFAULT_AVATAR }
+                profile.avatarUri.startsWith("http") -> profile.avatarUri
+                else -> File(profile.avatarUri)
+            },
+            avatarIsDefault = profile.avatarUri.isEmpty(),
+            idCopied = idCopied,
+            onCopyId = {
+                clipboard.setText(AnnotatedString(gameId.toString()))
+                idCopied = true
+            },
+            onEditPhoto = { showBasicInfo = true },
+            onEditName = { showNameDialog = true },
+            onEditFlag = { showFlagDialog = true },
+            onEditGender = { showGenderDialog = true },
+            onEditBio = { showBioDialog = true }
+        )
         // Panel ke items jo "Icons ke AAGE" set hain
         ConfigScreenElements("profile", navController, "front")
+
+        // Basic Info: Profile Frame / Profile Photo
+        if (showBasicInfo) {
+            BasicInfoDialog(
+                avatarModel = when {
+                    profile.avatarUri.isEmpty() -> DEFAULT_AVATAR
+                    profile.avatarUri.startsWith("http") -> profile.avatarUri
+                    else -> File(profile.avatarUri)
+                },
+                activeFrameId = frameId,
+                selectedPreset = preset,
+                onClose = { showBasicInfo = false },
+                onUpload = {
+                    showBasicInfo = false
+                    pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                },
+                onPickPreset = { n ->
+                    runCatching {
+                        context.assets.open("avatars/defaultPhoto_$n.webp").use { it.readBytes() }
+                    }.onSuccess { b ->
+                        showBasicInfo = false
+                        startUpload(b, "image/webp", n)
+                    }.onFailure { avatarError = "Couldn't load this photo" }
+                },
+                onUseFrame = { id -> BackendClient.frameUse(id) }
+            )
+        }
 
         // Photo upload popup: Loading ring -> Tick (sab se upar, layout ke bahar)
         com.voiceludo.app.ui.common.LoadingTickPopup(

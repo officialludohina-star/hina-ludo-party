@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,7 +32,7 @@ fun FacebookLoginScreen(navController: NavController) {
         modifier = Modifier.fillMaxSize().background(Color(0xFF0a2f1a)),
         verticalArrangement = Arrangement.Center
     ) {
-        LoginHeaderBar("Facebook Login", Color(0xFF1877f2)) { navController.popBackStack() }
+        LoginHeaderBar("Facebook Login", Color(0xFF1877f2)) { navController.safePop() }
 
         LoginCard {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -49,7 +51,7 @@ fun FacebookLoginScreen(navController: NavController) {
 
             Spacer(Modifier.height(16.dp))
             Button(
-                onClick = { com.voiceludo.app.audio.SoundManager.playClick(); navController.navigate("vp_home") },
+                onClick = { com.voiceludo.app.audio.SoundManager.playClick(); navController.safeNavigate("vp_home") },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1877f2)),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp)
@@ -78,7 +80,7 @@ fun FacebookLoginScreen(navController: NavController) {
                 fontSize = 12.sp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { com.voiceludo.app.audio.SoundManager.playClick(); navController.popBackStack() },
+                    .clickable { com.voiceludo.app.audio.SoundManager.playClick(); navController.safePop() },
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }

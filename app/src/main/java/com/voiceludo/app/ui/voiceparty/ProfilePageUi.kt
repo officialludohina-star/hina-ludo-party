@@ -1,0 +1,504 @@
+package com.voiceludo.app.ui.voiceparty
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
+import coil.compose.AsyncImage
+import com.voiceludo.app.R
+import com.voiceludo.app.audio.SoundManager
+import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.net.ProfileStatsStore
+import com.voiceludo.app.net.ServerMessage
+import com.voiceludo.app.ui.common.RemoteArt
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
+
+// ============================================================================
+// Apni Profile page (DP tap karne par khulti hai) — reference screenshot jaisa:
+//   Header (Royal crown, coins, diamonds, X) | ID + DP + level bar + Name/Country/Gender/Bio rows |
+//   My League (Ludo / Domino win rate + wins) | Room (Enter Room) + mile hue gifts.
+// "My Badge" section jaan-boojh kar nahi banaya. Icons screenshot se crop kiye hue hain (res/drawable-nodpi/pf_*.png).
+// ============================================================================
+
+private val PfMint = Color(0xFFE1FCF5)
+private val PfBorder = Color(0xFFB5D8D1)
+private val PfTitle = Color(0xFF4B8070)
+private val PfTeal = Color(0xFF79B8A5)
+private val PfText = Color(0xFF3B6F61)
+private val PfDash = Color(0xFF9CC9BD)
+
+@Composable
+fun ProfilePageBody(
+    navController: NavController,
+    profile: UserProfile,
+    gameId: Long,
+    frameId: String,
+    avatarModel: Any,
+    avatarIsDefault: Boolean,
+    idCopied: Boolean,
+    onCopyId: () -> Unit,
+    onEditPhoto: () -> Unit,
+    onEditName: () -> Unit,
+    onEditFlag: () -> Unit,
+    onEditGender: () -> Unit,
+    onEditBio: () -> Unit
+) {
+    LaunchedEffect(Unit) { BackendClient.myProfileStats() }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        PfHeader(navController)
+        Spacer(Modifier.height(8.dp))
+        PfInfoCard(
+            profile, gameId, frameId, avatarModel, avatarIsDefault, idCopied,
+            onCopyId, onEditPhoto, onEditName, onEditFlag, onEditGender, onEditBio
+        )
+        PfLeagueCard()
+        PfRoomCard(gameId, navController)
+        Spacer(Modifier.height(28.dp))
+    }
+}
+
+// ---------------- Header ----------------
+
+@Composable
+private fun PfHeader(navController: NavController) {
+    var coins by remember { mutableStateOf(BackendClient.coins) }
+    var diamonds by remember { mutableStateOf(BackendClient.diamonds) }
+    DisposableEffect(Unit) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m ->
+            when (m) {
+                is ServerMessage.Wallet -> main.post {
+                    m.coins?.let { coins = it }
+                    m.diamonds?.let { diamonds = it }
+                }
+                is ServerMessage.Auth -> main.post { coins = m.coins; diamonds = m.diamonds }
+                else -> {}
+            }
+        }
+        BackendClient.addListener(l)
+        onDispose { BackendClient.removeListener(l) }
+    }
+    val royalLevel = RoyalStore.state.level
+    Box(
+        Modifier.fillMaxWidth().background(
+            Brush.verticalGradient(listOf(Color(0xFF252C3C), Color(0xFF222836), Color(0xFF147A55)))
+        )
+    ) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(46.dp).clickable {
+                    SoundManager.playClick()
+                    navController.safeNavigate("vp_royal") { launchSingleTop = true }
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                if (royalLevel in 1..5) RemoteArt(royalCrownUrl(royalLevel), Modifier.fillMaxSize(), ContentScale.Fit)
+                else Image(painterResource(R.drawable.pf_crown), "Royal", Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.width(22.dp))
+            PfPill(R.drawable.pf_coin, coins.toString(), Modifier.weight(1f))
+            Spacer(Modifier.width(18.dp))
+            PfPill(R.drawable.pf_diamond, diamonds.toString(), Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
+            Image(
+                painterResource(R.drawable.pf_close), "Close",
+                Modifier.size(30.dp).clickable { SoundManager.playClick(); navController.safePop() }
+            )
+        }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(Color(0xFF2FA06C)))
+    }
+}
+
+@Composable
+private fun PfPill(icon: Int, text: String, modifier: Modifier) {
+    Box(modifier.height(30.dp), contentAlignment = Alignment.CenterStart) {
+        Box(
+            Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0C3C30)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                modifier = Modifier.padding(start = 22.dp, end = 6.dp)
+            )
+        }
+        Image(painterResource(icon), null, Modifier.size(30.dp).offset(x = (-4).dp))
+    }
+}
+
+// ---------------- Common bits ----------------
+
+@Composable
+private fun PfCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.padding(horizontal = 11.dp, vertical = 6.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp)).background(PfMint).border(1.5.dp, PfBorder, RoundedCornerShape(14.dp)),
+        content = content
+    )
+}
+
+@Composable
+private fun PfDashH(modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxWidth().height(2.dp)) {
+        drawLine(
+            PfDash, Offset(0f, 1f), Offset(size.width, 1f), strokeWidth = 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+        )
+    }
+}
+
+@Composable
+private fun PfDashV(modifier: Modifier = Modifier) {
+    Canvas(modifier.width(2.dp).fillMaxHeight()) {
+        drawLine(
+            PfDash, Offset(1f, 0f), Offset(1f, size.height), strokeWidth = 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+        )
+    }
+}
+
+@Composable
+private fun PfArrow() {
+    Canvas(Modifier.padding(start = 6.dp).size(width = 8.dp, height = 12.dp)) {
+        val p = Path().apply {
+            moveTo(0f, 0f); lineTo(size.width, size.height / 2f); lineTo(0f, size.height); close()
+        }
+        drawPath(p, PfTeal)
+    }
+}
+
+@Composable
+private fun PfRow(minHeight: Dp, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = minHeight)
+            .clickable { SoundManager.playClick(); onClick() }
+            .padding(start = 12.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        content()
+        PfArrow()
+    }
+}
+
+// ---------------- Card 1: ID, DP, level, Name / Country / Gender / Bio ----------------
+
+@Composable
+private fun PfInfoCard(
+    profile: UserProfile, gameId: Long, frameId: String, avatarModel: Any, avatarIsDefault: Boolean,
+    idCopied: Boolean, onCopyId: () -> Unit, onEditPhoto: () -> Unit, onEditName: () -> Unit,
+    onEditFlag: () -> Unit, onEditGender: () -> Unit, onEditBio: () -> Unit
+) {
+    PfCard {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            // ---- Left: ID, DP, level ----
+            Column(Modifier.width(138.dp).padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (gameId > 0) {
+                    Row(Modifier.clickable { SoundManager.playClick(); onCopyId() }, verticalAlignment = Alignment.CenterVertically) {
+                        Text("ID:$gameId", color = Color(0xFF3FA383), fontSize = 15.sp, fontWeight = FontWeight.Black)
+                        Spacer(Modifier.width(4.dp))
+                        if (idCopied) Text("\u2713", color = Color(0xFF2BB08C), fontSize = 14.sp, fontWeight = FontWeight.Black)
+                        else Image(painterResource(R.drawable.pf_idcopy), "Copy ID", Modifier.size(16.dp, 16.dp))
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(54.dp).clip(CircleShape).background(Color(0xFF0D2818))
+                            .then(if (frameId == FrameCatalog.CLASSIC) Modifier.border(2.5.dp, Color(0xFF2BB08C), CircleShape) else Modifier)
+                            .clickable { SoundManager.playClick(); onEditPhoto() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AsyncImage(
+                            model = avatarModel, contentDescription = "avatar",
+                            modifier = Modifier.size(if (avatarIsDefault) 38.dp else 54.dp).clip(CircleShape),
+                            contentScale = if (avatarIsDefault) ContentScale.Fit else ContentScale.Crop
+                        )
+                    }
+                    if (frameId != FrameCatalog.CLASSIC) {
+                        FrameOverlay(frameId, 54.dp)
+                        Box(Modifier.size(54.dp).clip(CircleShape).clickable { SoundManager.playClick(); onEditPhoto() })
+                    }
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
+                            .background(Color(0xFF2BB08C)).border(1.5.dp, Color.White, CircleShape)
+                            .clickable { SoundManager.playClick(); onEditPhoto() },
+                        contentAlignment = Alignment.Center
+                    ) { Text("\u270E", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black) }
+                }
+                Spacer(Modifier.height(18.dp))
+                PfLevelRow()
+            }
+            PfDashV(Modifier.padding(vertical = 8.dp))
+            // ---- Right: rows ----
+            Column(Modifier.weight(1f)) {
+                PfRow(44.dp, onEditName) {
+                    Text(
+                        profile.name, color = PfText, fontSize = 16.sp, fontWeight = FontWeight.Black,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    )
+                }
+                PfDashH(Modifier.padding(start = 8.dp, end = 10.dp))
+                PfRow(44.dp, onEditFlag) {
+                    Text(profile.flagIcon, fontSize = 22.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        profile.flagName, color = PfText, fontSize = 17.sp, fontWeight = FontWeight.Black,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    )
+                }
+                PfDashH(Modifier.padding(start = 8.dp, end = 10.dp))
+                PfRow(44.dp, onEditGender) {
+                    val female = profile.gender == "female"
+                    Text(
+                        if (female) "\u2640" else "\u2642",
+                        color = if (female) Color(0xFFE0559A) else Color(0xFF3B82F6), fontSize = 22.sp, fontWeight = FontWeight.Black
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        profile.gender.replaceFirstChar { it.uppercase() },
+                        color = PfText, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
+                    )
+                }
+                PfDashH(Modifier.padding(start = 8.dp, end = 10.dp))
+                PfRow(60.dp, onEditBio) {
+                    Text(
+                        profile.bio.ifEmpty { "Bio is left empty" },
+                        color = if (profile.bio.isEmpty()) Color(0xFF8FB5A9) else PfText,
+                        fontSize = 14.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PfLevelRow() {
+    val level = ProfileStatsStore.level
+    val xp = ProfileStatsStore.xp
+    val next = ProfileStatsStore.xpNext
+    Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        PfLevelShield(level)
+        Spacer(Modifier.width(2.dp))
+        Box(
+            Modifier.weight(1f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF9B9B9E)),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            val frac = if (next > 0L) (xp.toFloat() / next.toFloat()).coerceIn(0f, 1f) else 0f
+            if (frac > 0f) {
+                Box(
+                    Modifier.fillMaxHeight().fillMaxWidth(frac)
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF4DB3FF), Color(0xFF2F7FE6))))
+                )
+            }
+            Text(
+                "$xp/$next", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Image(painterResource(R.drawable.pf_help), "Level info", Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun PfLevelShield(level: Long) {
+    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            drawCircle(Color(0xFFF2C230), w * 0.13f, Offset(w * 0.10f, h * 0.45f))
+            drawCircle(Color(0xFFF2C230), w * 0.13f, Offset(w * 0.90f, h * 0.45f))
+            val shield = Path().apply {
+                moveTo(w * 0.5f, h * 0.02f); lineTo(w * 0.86f, h * 0.14f); lineTo(w * 0.86f, h * 0.62f)
+                lineTo(w * 0.5f, h * 0.98f); lineTo(w * 0.14f, h * 0.62f); lineTo(w * 0.14f, h * 0.14f); close()
+            }
+            drawPath(shield, Color(0xFFE3B04B))
+            withTransform({ scale(0.8f, 0.8f, Offset(w / 2f, h / 2f)) }) { drawPath(shield, Color(0xFF2F0B48)) }
+            drawCircle(Color(0xFFB36BFF), w * 0.05f, Offset(w * 0.5f, h * 0.06f))
+        }
+        Text(level.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+// ---------------- Card 2: My League ----------------
+
+@Composable
+private fun PfLeagueCard() {
+    val rate = ProfileStatsStore.winRateX10
+    PfCard {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("My League", color = PfTitle, fontSize = 19.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            PfLeagueTile(R.drawable.pf_league_cur, "Current")
+            Spacer(Modifier.width(24.dp))
+            PfLeagueTile(R.drawable.pf_league_high, "Highest")
+        }
+        PfDashH(Modifier.padding(horizontal = 18.dp))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 12.dp)) {
+            PfGameStats(
+                R.drawable.pf_ludo, 61.dp, "${rate / 10}.${rate % 10}%",
+                "${ProfileStatsStore.wins} of ${ProfileStatsStore.games}", Modifier.weight(1f)
+            )
+            PfDashV(Modifier.padding(vertical = 2.dp))
+            PfGameStats(R.drawable.pf_domino, 85.dp, "0.0%", "0 of 0", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun PfLeagueTile(icon: Int, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(painterResource(icon), label, Modifier.size(45.dp, 43.dp))
+        Text(label, color = PfTitle, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PfGameStats(logo: Int, logoWidth: Dp, rate: String, wins: String, modifier: Modifier) {
+    Column(modifier.padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(painterResource(logo), null, Modifier.size(logoWidth, 27.dp))
+        Spacer(Modifier.height(10.dp))
+        Text("Win Rate", color = PfTitle, fontSize = 16.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.height(4.dp))
+        PfBar(rate)
+        Spacer(Modifier.height(10.dp))
+        Text("Wins", color = PfTitle, fontSize = 16.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.height(4.dp))
+        PfBar(wins)
+    }
+}
+
+@Composable
+private fun PfBar(text: String) {
+    Box(
+        Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(3.dp)).background(PfTeal),
+        contentAlignment = Alignment.Center
+    ) { Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1) }
+}
+
+// ---------------- Card 3: Room + mile hue gifts ----------------
+
+@Composable
+private fun PfRoomCard(gameId: Long, navController: NavController) {
+    PartyStore.ensure()
+    var myRoom by remember { mutableStateOf<ServerMessage.PartyRoomItem?>(null) }
+    var gifts by remember(gameId) { mutableStateOf<List<ServerMessage.ReceivedGift>>(emptyList()) }
+    var entering by remember { mutableStateOf(false) }
+    DisposableEffect(gameId) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m ->
+            when (m) {
+                is ServerMessage.PartyRooms -> main.post { myRoom = m.myRoom }
+                is ServerMessage.PartyUserGifts -> {
+                    if (m.gameId == gameId) main.post { gifts = m.gifts }
+                }
+                is ServerMessage.PartyGift -> {
+                    if (m.toGameId == gameId) main.post { BackendClient.partyUserGifts(gameId) }
+                }
+                else -> {}
+            }
+        }
+        BackendClient.addListener(l)
+        BackendClient.partyList()
+        if (gameId > 0L) BackendClient.partyUserGifts(gameId)
+        onDispose { BackendClient.removeListener(l) }
+    }
+    // Room ban/join ho gaya (server ne party_state bheja) -> room screen kholo
+    val stateId = PartyStore.state?.roomId
+    LaunchedEffect(stateId) {
+        if (entering && stateId != null) {
+            entering = false
+            navController.safeNavigate("vp_party_room") { launchSingleTop = true }
+        }
+    }
+    PfCard {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, top = 14.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text("Room Name:", color = PfTitle, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    myRoom?.name ?: "No room yet", color = PfText, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(8.dp))
+                myRoom?.let { Text("\uD83D\uDC64 ${it.members}", color = PfTitle, fontSize = 15.sp, fontWeight = FontWeight.Black) }
+            }
+            if (myRoom != null) {
+                Image(
+                    painterResource(R.drawable.pf_btn_enter), "Enter Room",
+                    Modifier.size(113.dp, 34.dp).clickable {
+                        SoundManager.playClick()
+                        val r = myRoom
+                        if (r != null) {
+                            if (PartyStore.state?.roomId == r.roomId) {
+                                navController.safeNavigate("vp_party_room") { launchSingleTop = true }
+                            } else {
+                                entering = true
+                                BackendClient.partyJoin(r.roomId)
+                            }
+                        }
+                    }
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        if (gifts.isEmpty()) {
+            Text(
+                "No gifts yet", color = Color(0xFF8FB5A9), fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        } else {
+            gifts.chunked(4).forEach { rowItems ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                    rowItems.forEach { g ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            AsyncImage(
+                                model = stickerUrl(g.id), contentDescription = g.name,
+                                contentScale = ContentScale.Fit, modifier = Modifier.size(60.dp)
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFCFE5DD))
+                                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                            ) { Text("${g.count}", color = PfTitle, fontSize = 13.sp, fontWeight = FontWeight.Black) }
+                        }
+                    }
+                    repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}

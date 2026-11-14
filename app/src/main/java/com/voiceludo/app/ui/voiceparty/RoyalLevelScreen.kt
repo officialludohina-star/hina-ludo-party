@@ -1,4 +1,5 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safePop
 
 import android.content.Context
 import android.os.Handler
@@ -157,7 +158,7 @@ fun RoyalLevelScreen(navController: NavController) {
             )
             Text(
                 "\u2715", color = RoyalTitle, fontSize = 28.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).clickable { navController.popBackStack() }
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).clickable { navController.safePop() }
             )
         }
 

@@ -198,8 +198,8 @@ class LudoGameState(
         }
     }
 
-    fun onOpponentProfile(colorName: String, name: String, avatar: String) {
-        runCatching { LudoColor.valueOf(colorName) }.getOrNull()?.let { profiles[it] = Profile(name, avatar) }
+    fun onOpponentProfile(colorName: String, name: String, avatar: String, frame: String = "") {
+        runCatching { LudoColor.valueOf(colorName) }.getOrNull()?.let { profiles[it] = Profile(name, avatar, frame) }
     }
 
     // ---- Turn timer — bekend har turn (roll ya pending-move) shuru hote hi 12-second

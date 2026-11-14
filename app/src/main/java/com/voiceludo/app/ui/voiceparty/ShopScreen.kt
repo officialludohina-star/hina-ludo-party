@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import android.content.Intent
 import android.net.Uri
@@ -203,7 +205,7 @@ fun ShopScreen(navController: NavController) {
         ConfigScreenElements("shop", navController, "back")
 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            ShopHeader(coins, diamonds, royal.level, onRoyal = { navController.navigate("vp_royal") }) { navController.popBackStack() }
+            ShopHeader(coins, diamonds, royal.level, onRoyal = { navController.safeNavigate("vp_royal") }) { navController.safePop() }
             ShopTabs(tab)
             Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(3.dp).background(Color(0xFF2BA583)))
 
@@ -213,7 +215,7 @@ fun ShopScreen(navController: NavController) {
                 ShopVipTab(s, cur, vipTab, { vipTab = it }, { confirm = it }, busy, { busy = true; BackendClient.eventsClaim("vip_bonus:" + it) }) { showOrders = true; orders = null; BackendClient.shopOrders() }
             } else {
                 val kind = if (tab == 0) "coins" else "diamonds"
-                ShopPackGrid(s.items.filter { it.kind == kind }, cur, tab == 0, royal, { navController.navigate("vp_royal") }) { confirm = it }
+                ShopPackGrid(s.items.filter { it.kind == kind }, cur, tab == 0, royal, { navController.safeNavigate("vp_royal") }) { confirm = it }
             }
         }
 
@@ -487,10 +489,20 @@ private fun ShopRoyalCard(royal: RoyalState, onClick: () -> Unit) {
             Column(Modifier.weight(1f).padding(end = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 ShopText("shpRoyalTitle", "Royal Level ${royal.level}", Color(0xFFD4EE72), 21f)
                 Spacer(Modifier.height(10.dp))
+                // Patti jitne points mile utni bharti hai (points / agle level ke poore points); MAX par poori.
+                val royalFill = if (royal.next > 0L) (royal.points.toFloat() / royal.next.toFloat()).coerceIn(0f, 1f) else 1f
                 Box(
                     Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF0E4A3A)),
                     contentAlignment = Alignment.Center
-                ) { ShopText("shpRoyalProgress", if (royal.next > 0L) "${royal.points}/${royal.next}" else "MAX", Color.White, 16f) }
+                ) {
+                    if (royalFill > 0f) {
+                        Box(
+                            Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(royalFill)
+                                .background(Brush.horizontalGradient(listOf(Color(0xFF3FAE5A), Color(0xFFB7DD4A))))
+                        )
+                    }
+                    ShopText("shpRoyalProgress", if (royal.next > 0L) "${royal.points}/${royal.next}" else "MAX", Color.White, 16f)
+                }
             }
         }
     }

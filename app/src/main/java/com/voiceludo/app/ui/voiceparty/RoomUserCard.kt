@@ -309,6 +309,15 @@ internal fun RoomUserCardSheet(
             contentAlignment = Alignment.Center
         ) {
             AvatarImage(user.avatar, UcDpBox * 0.9f)
+            // Laga hua profile frame (server se)
+            val cardFrame = com.voiceludo.app.net.FrameStore.frameOf(user.gameId)
+            if (cardFrame.isNotBlank()) {
+                FrameOverlay(cardFrame, UcDpBox * 0.9f)
+                Box(
+                    Modifier.size(UcDpBox * 0.9f).clip(CircleShape)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { royalEnlargeTap(context, user.avatar) { enlargeUrl = it } }
+                )
+            }
             if (user.banned) BanBadge(28.dp, Modifier.align(Alignment.TopEnd))
         }
         }

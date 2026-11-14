@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import android.Manifest
 import android.app.Activity
@@ -482,7 +484,7 @@ fun PartyLobbyScreen(navController: NavController) {
     LaunchedEffect(stateId) {
         if (loading != null && stateId != null) {
             loading = null
-            navController.navigate("vp_party_room") { launchSingleTop = true }
+            navController.safeNavigate("vp_party_room") { launchSingleTop = true }
         }
     }
     // Net slow ho to hamesha ke liye na atke
@@ -548,7 +550,7 @@ fun PartyLobbyScreen(navController: NavController) {
                 Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LobbyMoonAvatar(BackendClient.myAvatar) { navController.navigate("vp_profile_edit") { launchSingleTop = true } }
+                LobbyMoonAvatar(BackendClient.myAvatar) { navController.safeNavigate("vp_profile_edit") { launchSingleTop = true } }
                 Spacer(Modifier.width(2.dp))
                 listOf("Explore", "Hot", "My").forEach { t ->
                     val sel = topTab == t
@@ -570,7 +572,7 @@ fun PartyLobbyScreen(navController: NavController) {
                 }
                 Box(
                     Modifier.size(44.dp).clip(CircleShape)
-                        .clickable { SoundManager.playClick(); navController.navigate("vp_search") { launchSingleTop = true } },
+                        .clickable { SoundManager.playClick(); navController.safeNavigate("vp_search") { launchSingleTop = true } },
                     contentAlignment = Alignment.Center
                 ) { SearchIcon(30.dp, Color(0xFF3DDDB0)) }
             }
@@ -710,10 +712,10 @@ fun PartyLobbyScreen(navController: NavController) {
             LobbyBottomNav(active = "navChat", onSelect = { key ->
                 if (key == "navSocial") {
                     if (!navController.popBackStack("vp_social", false)) {
-                        navController.navigate("vp_social") { launchSingleTop = true }
+                        navController.safeNavigate("vp_social") { launchSingleTop = true }
                     }
                 } else {
-                    navController.popBackStack()
+                    navController.safePop()
                 }
             })
         }
@@ -1178,7 +1180,7 @@ fun PartyRoomScreen(navController: NavController) {
     LaunchedEffect(st == null) {
         if (st == null && !leaving) {
             PartyStore.closedReason?.let { toast(context, it) }
-            navController.popBackStack()
+            navController.safePop()
         }
     }
 
@@ -1205,7 +1207,7 @@ fun PartyRoomScreen(navController: NavController) {
     val leave = {
         leaving = true
         BackendClient.partyLeave()
-        navController.popBackStack()
+        navController.safePop()
     }
     BackHandler { confirmExit = true }
     // DM khuli ho to back sirf DM band kare (room se bahar na nikle)
@@ -1312,6 +1314,12 @@ fun PartyRoomScreen(navController: NavController) {
                                         .clickable { SoundManager.playClick(); cardUser = u },
                                     contentAlignment = Alignment.Center
                                 ) { AvatarImage(u.avatar, 36.dp) }
+                                // Laga hua profile frame (server se); tap frame ke upar bhi DP jaisa chalta hai
+                                val uFrame = com.voiceludo.app.net.FrameStore.frameOf(u.gameId)
+                                if (uFrame.isNotBlank()) {
+                                    FrameOverlay(uFrame, 36.dp, Modifier.align(Alignment.Center))
+                                    Box(Modifier.size(40.dp).clip(CircleShape).clickable { SoundManager.playClick(); cardUser = u })
+                                }
                                 DpBadgeRow(u.royal, u.vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 10.dp))
                                 if (u.banned) BanBadge(17.dp, Modifier.align(Alignment.TopEnd))
                             }
@@ -1351,7 +1359,8 @@ fun PartyRoomScreen(navController: NavController) {
                             taken = seat?.taken == true, mine = isMe, speaking = isSpeaking,
                             muted = (isMe && !userMicOn) || (seat?.muted == true), locked = locked,
                             music = (seat?.music == true) || (isMe && VoiceEngine.musicOn),
-                            royal = seat?.royal ?: 0, vip = seat?.vip ?: ""
+                            royal = seat?.royal ?: 0, vip = seat?.vip ?: "",
+                            frame = com.voiceludo.app.net.FrameStore.frameOf(seat?.gameId ?: 0L)
                         ) {
                             when {
                                 locked && !ownerLocked -> toast(
@@ -1767,6 +1776,12 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
                 .background(Color(0xFF1B1038)).border(2.dp, Color.White, CircleShape),
             contentAlignment = Alignment.Center
         ) { AvatarImage(b.avatar, 44.dp) }
+        val bFrame = com.voiceludo.app.net.FrameStore.frameOf(b.gameId)
+        if (bFrame.isNotBlank()) {
+            Box(Modifier.align(Alignment.CenterStart).size(50.dp), contentAlignment = Alignment.Center) {
+                FrameOverlay(bFrame, 44.dp)
+            }
+        }
         // Royal / VIP DP ke neeche chhote badge
         DpBadgeRow(b.royal, b.vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomStart).offset(x = 5.dp, y = 4.dp))
     }
@@ -1776,7 +1791,7 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
     speaking: Boolean, muted: Boolean, locked: Boolean = false, music: Boolean = false,
-    royal: Int = 0, vip: String = "", onClick: () -> Unit
+    royal: Int = 0, vip: String = "", frame: String = "", onClick: () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(56.dp)) {
         Box(contentAlignment = Alignment.Center) {
@@ -1823,6 +1838,11 @@ private fun MicSeat(
                 )
             }
         }
+            // Laga hua profile frame (server se) DP ke ird gird; tap frame par bhi seat jaisa chalta hai
+            if (taken && frame.isNotBlank()) {
+                FrameOverlay(frame, 46.dp, Modifier.align(Alignment.Center))
+                Box(Modifier.size(54.dp).clip(CircleShape).clickable { SoundManager.playClick(); onClick() })
+            }
             // Music chal raha ho to profile se music-notes upar uthte hue (clip ke bahar, taake poore nazar aayein)
             if (music && taken) MusicNotes(Modifier.align(Alignment.TopCenter))
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe

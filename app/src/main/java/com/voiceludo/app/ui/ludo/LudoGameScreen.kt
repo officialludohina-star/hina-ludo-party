@@ -1,4 +1,5 @@
 package com.voiceludo.app.ui.ludo
+import com.voiceludo.app.ui.common.safePop
 
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -97,7 +98,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     // par chale jate hain — game bina real room ke shuru nahi ho sakta.
     val matched = remember { BackendClient.consumeLastMatch() ?: BackendClient.currentMatch }
     if (matched == null) {
-        LaunchedEffect(Unit) { navController.popBackStack() }
+        LaunchedEffect(Unit) { navController.safePop() }
         return
     }
 
@@ -137,7 +138,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     // DP/naam poori game mein kabhi load hi nahi hota tha.
     LaunchedEffect(matched) {
         BackendClient.consumeCachedOpponentProfiles().forEach { p ->
-            state.onOpponentProfile(p.color, p.name, p.avatar)
+            state.onOpponentProfile(p.color, p.name, p.avatar, p.frame)
         }
     }
 
@@ -198,7 +199,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 is ServerMessage.Events -> { state.onConnectionRestored(); state.onServerEvents(msg.events, msg.state) }
                 // Doosra player game chhod jaye to bhi koi alag notice nahi — sirf game ka natija (win/lose) aata hai.
                 is ServerMessage.OpponentLeft -> {}
-                is ServerMessage.OpponentProfile -> state.onOpponentProfile(msg.color, msg.name, msg.avatar)
+                is ServerMessage.OpponentProfile -> state.onOpponentProfile(msg.color, msg.name, msg.avatar, msg.frame)
                 is ServerMessage.TurnTimer -> state.onTurnTimer(msg.color, msg.seconds)
                 is ServerMessage.Wallet -> msg.message?.let { walletMsg = it }
                 is ServerMessage.PlayerCardMsg -> if (msg.color.equals(cardColor, ignoreCase = true)) cardData = msg.card
@@ -249,7 +250,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     val requestExit by state.requestExit
     LaunchedEffect(requestExit) {
         if (requestExit) {
-            navController.popBackStack()
+            navController.safePop()
         }
     }
     // walletMsg kuch der dikha kar khud gayab ho jata hai (naya message aaye ya na aaye)
@@ -454,7 +455,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 SettingsOption(
                     icon = EXIT_ICON,
                     label = "Exit",
-                    onClick = { SoundManager.playClick(); navController.popBackStack() }
+                    onClick = { SoundManager.playClick(); navController.safePop() }
                 )
             }
         }
@@ -512,6 +513,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     PlayerProfileBox(
                         name = name,
                         avatarUrl = avatarUrl,
+                        frameId = serverProfile?.frame.orEmpty(),
                         color = color,
                         rank = state.rankBadge[color],
                         // Yeh player ki abhi 12-second turn timer chal rahi hai to
@@ -552,7 +554,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                             val key = color.name.lowercase()
                             cardColor = key
                             cardData = com.voiceludo.app.net.PlayerCardData(
-                                name = name, avatar = avatarUrl.orEmpty(), loaded = false
+                                name = name, avatar = avatarUrl.orEmpty(), frame = serverProfile?.frame.orEmpty(), loaded = false
                             )
                             BackendClient.getProfile(key)
                         }
@@ -775,7 +777,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     )
                 }
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { SoundManager.playClick(); navController.popBackStack() }) { Text("Back to Mode Select") }
+                Button(onClick = { SoundManager.playClick(); navController.safePop() }) { Text("Back to Mode Select") }
             }
         }
 
@@ -987,7 +989,8 @@ private fun PlayerProfileBox(
     nameKey: String = "",
     chatKey: String = "",
     alignEnd: Boolean = false,
-    onAvatarClick: (() -> Unit)? = null
+    onAvatarClick: (() -> Unit)? = null,
+    frameId: String = ""
 ) {
     Column(
         modifier = Modifier.width(66.dp),
@@ -1034,6 +1037,16 @@ private fun PlayerProfileBox(
                     .background(ludoColorOf(color))
                     .then(if (onAvatarClick != null) Modifier.clickable { onAvatarClick() } else Modifier)
             )
+            // Laga hua profile frame (server se) — DP ke upar; tap DP wale hisse par hi chalta hai
+            if (frameId.isNotBlank()) {
+                com.voiceludo.app.ui.voiceparty.FrameOverlay(frameId, 44.dp, Modifier.align(Alignment.Center))
+                if (onAvatarClick != null) {
+                    Box(
+                        Modifier.align(Alignment.Center).size(44.dp).clip(CircleShape)
+                            .clickable { onAvatarClick() }
+                    )
+                }
+            }
             // Bolte waqt awaaz ke signal ki bars avatar ke side par (deewar ki taraf nahi, board ki taraf)
             if (speaking && GameTuning.speakFx) {
                 SpeakingBars(

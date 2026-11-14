@@ -1,4 +1,5 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safePop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -105,7 +106,7 @@ fun ForgotPasswordScreen(navController: NavController) {
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.Center
         ) {
-            AuthPopupHeader("Forgot Password", onClose = { navController.popBackStack() })
+            AuthPopupHeader("Forgot Password", onClose = { navController.safePop() })
 
             AuthPopupCard {
                 if (done) {

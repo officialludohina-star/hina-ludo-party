@@ -1,4 +1,5 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -172,11 +173,11 @@ fun YallaHomeScreen(navController: NavController) {
                     .padding(horizontal = 16.dp)
             ) {
                 TopBar(
-                    onAvatarClick = { tap("avatar") { navController.navigate("vp_profile_edit") { launchSingleTop = true } } },
+                    onAvatarClick = { tap("avatar") { navController.safeNavigate("vp_profile_edit") { launchSingleTop = true } } },
                     onSettingsClick = { tap("settings") { showSettingsDialog = true } },
-                    onShopClick = { tap("shop") { ShopStore.tab = 0; navController.navigate("vp_shop") { launchSingleTop = true } } },
-                    onCoinClick = { tap("coinPill") { ShopStore.tab = 0; navController.navigate("vp_shop") { launchSingleTop = true } } },
-                    onGemClick = { tap("gemPill") { ShopStore.tab = 1; navController.navigate("vp_shop") { launchSingleTop = true } } }
+                    onShopClick = { tap("shop") { ShopStore.tab = 0; navController.safeNavigate("vp_shop") { launchSingleTop = true } } },
+                    onCoinClick = { tap("coinPill") { ShopStore.tab = 0; navController.safeNavigate("vp_shop") { launchSingleTop = true } } },
+                    onGemClick = { tap("gemPill") { ShopStore.tab = 1; navController.safeNavigate("vp_shop") { launchSingleTop = true } } }
                 )
                 Spacer(Modifier.height(6.dp))
                 StatRow(tap = tap)
@@ -185,9 +186,9 @@ fun YallaHomeScreen(navController: NavController) {
             }
             BottomNav(
                 tap = tap,
-                onEvents = { navController.navigate("vp_events") { launchSingleTop = true } },
-                onChat = { navController.navigate("vp_party") { launchSingleTop = true } },
-                onSocial = { navController.navigate("vp_social") { launchSingleTop = true } }
+                onEvents = { navController.safeNavigate("vp_events") { launchSingleTop = true } },
+                onChat = { navController.safeNavigate("vp_party") { launchSingleTop = true } },
+                onSocial = { navController.safeNavigate("vp_social") { launchSingleTop = true } }
             )
         }
         // Admin panel (Screens > Home) ke extra icons / SVG / text / buttons
@@ -209,7 +210,7 @@ fun YallaHomeScreen(navController: NavController) {
             onDismiss = { showSettingsDialog = false },
             onLoggedOut = {
                 showSettingsDialog = false
-                navController.navigate("vp_main") { popUpTo(0) }
+                navController.safeNavigate("vp_main") { popUpTo(0) }
             }
         )
     }
@@ -477,7 +478,7 @@ private fun ModeGrid(navController: NavController, tap: (String, () -> Unit) -> 
             fontSp = cfgFont("modeCard1", 15),
             gradient = Brush.linearGradient(listOf(Color(0xFFf7b733), Color(0xFFc46b1a))),
             modifier = Modifier.weight(1f).homeLayout("modeCard1")
-        ) { tap("modeCard1") { navController.navigate("ludo_mode_select") } }
+        ) { tap("modeCard1") { navController.safeNavigate("ludo_mode_select") } }
 
         ModeCard(
             imageUrl = cfgImg("modeCard2", "file:///android_asset/img/team.png"),

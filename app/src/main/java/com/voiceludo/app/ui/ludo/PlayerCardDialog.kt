@@ -225,6 +225,8 @@ private fun CardItem(e: ScreenElCfg, card: PlayerCardData, onDismiss: () -> Unit
                         error = { fallback() }
                     )
                 }
+                // Laga hua profile frame (server se) DP ke ird gird
+                com.voiceludo.app.ui.voiceparty.FrameOverlay(card.frame, minOf(w, h))
             }
             e.src == "{genderIcon}" -> AsyncImage(
                 model = if (card.gender == "female") FEMALE_ICON_URL else MALE_ICON_URL,

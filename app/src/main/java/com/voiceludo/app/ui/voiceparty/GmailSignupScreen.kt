@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -68,7 +70,7 @@ fun GmailSignupScreen(navController: NavController) {
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.Center
         ) {
-            AuthPopupHeader("Sign Up", onClose = { navController.popBackStack() })
+            AuthPopupHeader("Sign Up", onClose = { navController.safePop() })
 
             AuthPopupCard {
                 AuthLabeledField(
@@ -140,7 +142,7 @@ fun GmailSignupScreen(navController: NavController) {
                             code.isBlank() -> errorText = "Please enter the verification code."
                             else -> {
                                 PendingSignupOtp.code = code.trim()
-                                navController.navigate("vp_set_password/gmail/${email.trim()}")
+                                navController.safeNavigate("vp_set_password/gmail/${email.trim()}")
                             }
                         }
                     },

@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import android.os.Handler
 import android.os.Looper
@@ -177,7 +179,7 @@ fun EventsScreen(navController: NavController) {
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CfgIcon("evBack", 44.dp, 44.dp, onTap = { navController.popBackStack() }) {
+                CfgIcon("evBack", 44.dp, 44.dp, onTap = { navController.safePop() }) {
                     Text("\u2039", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black)
                 }
                 Spacer(Modifier.width(4.dp))
@@ -219,14 +221,13 @@ fun EventsScreen(navController: NavController) {
                         bgKey = "evBgVip", lblKey = "evLblVip", defLabel = "VIP Subscription", icon = "\uD83D\uDC51",
                         defImage = EV_IMG_VIP, aspect = 3.667f,
                         grad = listOf(Color(0xFFE7A421), Color(0xFFB66A0A)),
+                        showDot = s != null && s.vipActive && s.vipBonusReady,
                         onClick = {
                             // Seedha store ka Subscriptions tab (Knight / Baron) — beech ka "Renew / Upgrade" page nahi
                             ShopStore.tab = 2
-                            navController.navigate("vp_shop") { launchSingleTop = true }
+                            navController.safeNavigate("vp_shop") { launchSingleTop = true }
                         }
-                    ) {
-                        if (s != null && s.vipActive && s.vipBonusReady) EvDot()
-                    }
+                    ) { }
                 }
                 // 3. Daily Tasks
                 item {
@@ -235,10 +236,9 @@ fun EventsScreen(navController: NavController) {
                     EvCard(
                         bgKey = "evBgTasks", lblKey = "evLblTasks", defLabel = "Daily Tasks", icon = "\uD83D\uDCCB",
                         defImage = EV_IMG_TASKS, aspect = 4.348f,
-                        grad = listOf(Color(0xFF14B8A6), Color(0xFF0E7C86)), onClick = { sheet = "tasks" }
-                    ) {
-                        if (s != null && ready > 0) EvDot()
-                    }
+                        grad = listOf(Color(0xFF14B8A6), Color(0xFF0E7C86)),
+                        showDot = s != null && ready > 0, onClick = { sheet = "tasks" }
+                    ) { }
                 }
                 // 4. Daily Reward
                 item {
@@ -246,11 +246,11 @@ fun EventsScreen(navController: NavController) {
                     EvCard(
                         bgKey = "evBgDaily", lblKey = "evLblDaily", defLabel = "Daily Reward", icon = "\uD83D\uDCC5",
                         defImage = EV_IMG_DAILY, aspect = 3.716f,
-                        grad = listOf(Color(0xFF1FBF8F), Color(0xFF1B8E6A)), onClick = { sheet = "daily" }
+                        grad = listOf(Color(0xFF1FBF8F), Color(0xFF1B8E6A)),
+                        showDot = s != null && !s.dailyClaimedToday, onClick = { sheet = "daily" }
                     ) {
                         if (s != null) {
                             EvBar(s.dailyDone / 7f, "Day " + s.dailyDone + "/7")
-                            if (!s.dailyClaimedToday) EvDot()
                         }
                     }
                 }
@@ -260,11 +260,11 @@ fun EventsScreen(navController: NavController) {
                     EvCard(
                         bgKey = "evBgLevel", lblKey = "evLblLevel", defLabel = "Level Reward", icon = "\uD83C\uDFC5",
                         defImage = EV_IMG_LEVEL, aspect = 4.089f,
-                        grad = listOf(Color(0xFFD99A1E), Color(0xFF8D5A0B)), onClick = { sheet = "level" }
+                        grad = listOf(Color(0xFFD99A1E), Color(0xFF8D5A0B)),
+                        showDot = s != null && s.lvPending > 0, onClick = { sheet = "level" }
                     ) {
                         if (s != null) {
                             Text("Level " + s.level, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            if (s.lvPending > 0) EvDot()
                         }
                     }
                 }
@@ -332,8 +332,8 @@ internal fun EvLevelBadge(level: Long, size: Dp) {
 }
 
 @Composable
-private fun EvDot() {
-    Box(Modifier.padding(top = 4.dp).size(12.dp).clip(CircleShape).background(Color(0xFFFF3B3B)).border(1.5.dp, Color.White, CircleShape))
+private fun EvDot(modifier: Modifier = Modifier) {
+    Box(modifier.size(11.dp).clip(CircleShape).background(Color(0xFFFF3B3B)).border(1.dp, Color.White, CircleShape))
 }
 
 @Composable
@@ -389,6 +389,7 @@ private fun EvBanner() {
 private fun EvCard(
     bgKey: String, lblKey: String, defLabel: String, icon: String, grad: List<Color>,
     defImage: String, aspect: Float,
+    showDot: Boolean = false,
     onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit
 ) {
     val lbl = AppConfigStore.element(lblKey)
@@ -441,6 +442,8 @@ private fun EvCard(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { content() }
             }
         }
+        // Naya / claim karne layak: chhota laal nishan, card ke kone par (fixed size, admin ke Info size se nahi badhta)
+        if (showDot) EvDot(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 10.dp))
     }
 }
 

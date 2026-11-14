@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.ludo
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,7 +96,7 @@ fun LudoMatchingScreen(
     LaunchedEffect(matchedMsg) {
         val m = matchedMsg ?: return@LaunchedEffect
         kotlinx.coroutines.delay(2000)
-        navController.navigate("ludo_game/$mode/$players/$magic/$betIndex") {
+        navController.safeNavigate("ludo_game/$mode/$players/$magic/$betIndex") {
             popUpTo("ludo_matching/$mode/$players/$magic/$betIndex") { inclusive = true }
         }
     }
@@ -275,7 +277,7 @@ fun LudoMatchingScreen(
                     .clickable {
                         SoundManager.playClick()
                         BackendClient.leaveRoom()
-                        navController.popBackStack()
+                        navController.safePop()
                     },
                 contentAlignment = Alignment.Center
             ) {

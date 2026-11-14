@@ -1,4 +1,5 @@
 package com.voiceludo.app
+import com.voiceludo.app.ui.common.safeNavigate
 
 import android.os.Build
 import android.os.Bundle
@@ -153,6 +154,20 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val navController = rememberNavController()
+                    // Aakhri bachao: agar kisi wajah se back stack khali ho jaye (white screen), to app khud
+                    // splash par wapis jaati hai (saved session ho to seedha home), user ko khali screen nahi dikhti.
+                    val navEntry by androidx.navigation.compose.currentBackStackEntryAsState(navController)
+                    var hadNavEntry by remember { mutableStateOf(false) }
+                    androidx.compose.runtime.LaunchedEffect(navEntry) {
+                        if (navEntry != null) {
+                            hadNavEntry = true
+                        } else if (hadNavEntry) {
+                            kotlinx.coroutines.delay(200)
+                            if (navController.currentBackStackEntry == null) {
+                                navController.navigate("vp_splash") { popUpTo(0) }
+                            }
+                        }
+                    }
                     val context = LocalContext.current
 
                     // Phone ka internet on/off track karna shuru — ek hi dafa (poori app
@@ -175,7 +190,7 @@ class MainActivity : ComponentActivity() {
                             if (msg is ServerMessage.Resumed) {
                                 val route = navController.currentDestination?.route ?: ""
                                 if (!route.startsWith("ludo_game")) {
-                                    navController.navigate("ludo_game/${msg.mode.uppercase()}/${msg.players.size}/${msg.state.magicOn}/0") {
+                                    navController.safeNavigate("ludo_game/${msg.mode.uppercase()}/${msg.players.size}/${msg.state.magicOn}/0") {
                                         launchSingleTop = true
                                     }
                                 }
@@ -220,7 +235,7 @@ class MainActivity : ComponentActivity() {
                                     AccountStore.clearSession(context)
                                     SessionStore.clear(context)
                                     forceLogoutMsg = null
-                                    navController.navigate("vp_main") { popUpTo(0) }
+                                    navController.safeNavigate("vp_main") { popUpTo(0) }
                                 }) { Text("OK") }
                             }
                         )

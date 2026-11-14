@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import android.content.Context
 import android.os.Handler
@@ -259,7 +261,7 @@ private fun rememberRoomJoiner(navController: NavController): SrRoomJoiner {
     LaunchedEffect(stateId) {
         if (joining && stateId != null) {
             joining = false
-            navController.navigate("vp_party_room") { launchSingleTop = true }
+            navController.safeNavigate("vp_party_room") { launchSingleTop = true }
         }
     }
     LaunchedEffect(joining) {
@@ -387,7 +389,7 @@ fun SearchScreen(navController: NavController) {
                 )
                 Box(
                     Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(44.dp).clip(CircleShape)
-                        .clickable { SoundManager.playClick(); navController.popBackStack() },
+                        .clickable { SoundManager.playClick(); navController.safePop() },
                     contentAlignment = Alignment.Center
                 ) { SrCloseIcon(30.dp, Color(0xFFB6F7D8)) }
             }
@@ -543,7 +545,7 @@ fun SearchScreen(navController: NavController) {
                                 .clickable {
                                     SoundManager.playClick()
                                     val id = if (card.gameId != 0L) card.gameId.toString() else r.query
-                                    navController.navigate("vp_user/$id") { launchSingleTop = true }
+                                    navController.safeNavigate("vp_user/$id") { launchSingleTop = true }
                                 }
                                 .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -874,7 +876,7 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
                             SoundManager.playClick()
                             when (relation) {
                                 "pending_in" -> { friendBusy = true; FriendsStore.accept(targetId) }
-                                "friend" -> navController.navigate("vp_dm/$targetId") { launchSingleTop = true }
+                                "friend" -> navController.safeNavigate("vp_dm/$targetId") { launchSingleTop = true }
                                 else -> { friendBusy = true; BackendClient.sendFriendRequest(targetId) }
                             }
                         }
@@ -888,7 +890,7 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
             Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp, end = 10.dp)
                 .size(46.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFD9622B))
                 .border(2.dp, Color(0xFFFFB46B), RoundedCornerShape(12.dp))
-                .clickable { SoundManager.playClick(); navController.popBackStack() },
+                .clickable { SoundManager.playClick(); navController.safePop() },
             contentAlignment = Alignment.Center
         ) { SrCloseIcon(28.dp, Color.White) }
 

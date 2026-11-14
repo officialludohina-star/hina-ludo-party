@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.ludo
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -234,7 +236,7 @@ fun LudoModeSelectScreen(navController: NavController) {
                     .aspectRatio(2172f / 724f)
                     .clickable(enabled = msVisible(k("Start"))) {
                         SoundManager.playClick()
-                        navController.navigate("ludo_matching/${mode.name}/$players/$magicOn/$safeBetIndex")
+                        navController.safeNavigate("ludo_matching/${mode.name}/$players/$magicOn/$safeBetIndex")
                     }
             )
 
@@ -258,7 +260,7 @@ fun LudoModeSelectScreen(navController: NavController) {
                     .size(width = 72.dp, height = 64.dp)
                     .clickable(enabled = msVisible(closeKey)) {
                         SoundManager.playClick()
-                        navController.popBackStack()
+                        navController.safePop()
                     },
                 contentAlignment = Alignment.Center
             ) {

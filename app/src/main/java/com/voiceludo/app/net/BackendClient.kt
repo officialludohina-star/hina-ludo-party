@@ -35,7 +35,7 @@ internal val HTTP_BASE = WS_URL.removeSuffix("/ws").replaceFirst("wss://", "http
 // Bekend ke "profiles" map / "opponentProfile" event / "auth" response mein aane
 // wala har player ka naam + avatar (avatar hamesha ek hosted URL hoti hai, kabhi
 // base64 nahi — README ke mutabiq).
-data class Profile(val name: String, val avatar: String)
+data class Profile(val name: String, val avatar: String, val frame: String = "")
 
 // Game mein kisi player ki DP par tap karne par server se aane wala card (profile + win/lose stats).
 // loaded=false = abhi server se aaya nahi (card khulte hi naam/DP local se dikhate hain, baaki "-").
@@ -50,6 +50,7 @@ data class PlayerCardData(
     val losses: Long = 0,
     val games: Long = 0,
     val winRate: Int = 0,
+    val frame: String = "",        // laga hua profile frame ID ("" = koi nahi)
     val loaded: Boolean = true
 )
 
@@ -297,7 +298,7 @@ sealed class ServerMessage {
     data class OpponentLeft(val color: String) : ServerMessage()
     // Kisi opponent ne mid-game apna naam/avatar badla (updateProfile bheja) —
     // isay real-time update karne ke liye.
-    data class OpponentProfile(val color: String, val name: String, val avatar: String) : ServerMessage()
+    data class OpponentProfile(val color: String, val name: String, val avatar: String, val frame: String = "") : ServerMessage()
     // DP par tap ka jawab: us player ka card (bio, gender, wins/losses, win rate).
     data class PlayerCardMsg(val color: String, val card: PlayerCardData) : ServerMessage()
     // In-game chat — doosre player ne message likha, foran screen par dikhane ke liye.
@@ -871,6 +872,25 @@ object BackendClient {
         send(JSONObject().put("type", "shop_get"))
     }
 
+    // Apni Profile page: level / XP / Ludo wins (server: profile_stats.go)
+    fun myProfileStats() {
+        send(JSONObject().put("type", "my_profile_stats"))
+    }
+
+    // ---- Profile frames (server: frames.go) ----
+    fun framesGet() {
+        send(JSONObject().put("type", "frames_get"))
+    }
+
+    // id = frame ID; "" ya "1" = Classic (koi frame nahi)
+    fun frameUse(id: String) {
+        send(JSONObject().put("type", "frame_use").put("text", id))
+    }
+
+    fun frameBuy(id: String) {
+        send(JSONObject().put("type", "frame_buy").put("text", id))
+    }
+
     fun shopOrder(itemId: String, note: String) {
         send(JSONObject().put("type", "shop_order").put("text", itemId).put("query", note))
     }
@@ -1182,7 +1202,7 @@ object BackendClient {
         val out = mutableMapOf<String, Profile>()
         obj.keys().forEach { color ->
             val p = obj.optJSONObject(color) ?: return@forEach
-            out[color] = Profile(name = p.optString("name"), avatar = p.optString("avatar"))
+            out[color] = Profile(name = p.optString("name"), avatar = p.optString("avatar"), frame = p.optString("frame"))
         }
         return out
     }
@@ -1220,6 +1240,8 @@ object BackendClient {
     private fun parse(text: String): ServerMessage? {
         return try {
             val obj = JSONObject(text)
+            // Profile frames: server ka frame se juda har message FrameStore mein (UI wahin se dekhta hai)
+            mainHandler.post { runCatching { FrameStore.ingest(obj); ProfileStatsStore.ingest(obj) } }
             when (obj.optString("type")) {
                 "auth" -> {
                     playerId = obj.optString("player_id")
@@ -1234,6 +1256,7 @@ object BackendClient {
                     authed = true
                     flushPending()
                     shopGet() // Royal level / fayde login hote hi mangwao (shop_state mein royal aata hai)
+                    framesGet() // mere profile frames (kaun sa khula, kaun sa laga hua)
                     rejoinPartyIfNeeded()
                     VoiceSockets.kickIfDown()
                     ServerMessage.Auth(playerId!!, gameId, authToken!!, coins, diamonds, myName, myAvatar)
@@ -1315,7 +1338,8 @@ object BackendClient {
                 "opponentProfile" -> ServerMessage.OpponentProfile(
                     color = obj.optString("color"),
                     name = obj.optString("name"),
-                    avatar = obj.optString("avatar")
+                    avatar = obj.optString("avatar"),
+                    frame = obj.optString("frame")
                 )
                 "playerCard" -> {
                     val c = obj.optJSONObject("card")
@@ -1331,7 +1355,8 @@ object BackendClient {
                             wins = c.optLong("wins"),
                             losses = c.optLong("losses"),
                             games = c.optLong("games"),
-                            winRate = c.optInt("winRate")
+                            winRate = c.optInt("winRate"),
+                            frame = c.optString("frame")
                         )
                     )
                 }

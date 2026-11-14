@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,7 +33,7 @@ fun MobileLoginScreen(navController: NavController) {
         modifier = Modifier.fillMaxSize().background(Color(0xFF0a2f1a)),
         verticalArrangement = Arrangement.Center
     ) {
-        LoginHeaderBar("Login", Color(0xFF0a7a42)) { navController.popBackStack() }
+        LoginHeaderBar("Login", Color(0xFF0a7a42)) { navController.safePop() }
 
         LoginCard {
             // Country dropdown — click karke poori list se select karna
@@ -67,7 +69,7 @@ fun MobileLoginScreen(navController: NavController) {
 
             Spacer(Modifier.height(16.dp))
             Button(
-                onClick = { com.voiceludo.app.audio.SoundManager.playClick(); navController.navigate("vp_home") },
+                onClick = { com.voiceludo.app.audio.SoundManager.playClick(); navController.safeNavigate("vp_home") },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFbdbdbd)),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().height(46.dp)

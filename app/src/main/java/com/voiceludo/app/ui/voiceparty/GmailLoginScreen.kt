@@ -1,4 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.safeNavigate
+import com.voiceludo.app.ui.common.safePop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -70,7 +72,7 @@ fun GmailLoginScreen(navController: NavController) {
                         email
                     )
                     SessionStore.save(context, msg.playerId, msg.authToken, msg.name, msg.avatar, msg.coins, msg.diamonds, msg.gameId)
-                    navController.navigate("vp_home")
+                    navController.safeNavigate("vp_home")
                 }
                 is ServerMessage.Err -> {
                     loading = false
@@ -109,7 +111,7 @@ fun GmailLoginScreen(navController: NavController) {
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.Center
         ) {
-            AuthPopupHeader("Login", onClose = { navController.popBackStack() })
+            AuthPopupHeader("Login", onClose = { navController.safePop() })
 
             AuthPopupCard {
                 AuthLabeledField(
@@ -175,8 +177,8 @@ fun GmailLoginScreen(navController: NavController) {
                 LinkRow(
                     leftText = "Forgot Password?",
                     rightText = "Sign Up",
-                    onLeft = { navController.navigate("vp_forgot_password") },
-                    onRight = { navController.navigate("vp_gmail_signup") }
+                    onLeft = { navController.safeNavigate("vp_forgot_password") },
+                    onRight = { navController.safeNavigate("vp_gmail_signup") }
                 )
 
             }
