@@ -548,25 +548,28 @@ private fun ShopTag(tag: String, modifier: Modifier) {
 
 // ---------------- Subscriptions: VIP Knight / Baron ----------------
 
-private class ShopPriv(val key: String, val title: String, val desc: String, val emoji: String)
+// Original Voice Party ke icons (transparent webp) — assets/img/vip/. icon khali ho to emoji dikhta hai.
+private const val VipImg = "file:///android_asset/img/vip/"
+
+private class ShopPriv(val key: String, val title: String, val desc: String, val emoji: String, val icon: String = "")
 
 private val ShopKnightPrivs = listOf(
-    ShopPriv("shpPrivBadge", "VIP Badge", "Exclusive Logo and Display", "\uD83C\uDFC5"),
-    ShopPriv("shpPrivRoom", "VIP Room", "The right to create or join a VIP room", "\uD83D\uDC51"),
-    ShopPriv("shpPrivDaily", "Daily Benefits", "Subscribe to get daily benefits", "\uD83C\uDF81"),
-    ShopPriv("shpPrivSticky", "Sticky on Top", "Priority display on the friend list", "\uD83D\uDC64"),
-    ShopPriv("shpPrivRank", "Ranking Surprise", "Front row on the online user list in room", "\uD83C\uDFC6"),
-    ShopPriv("shpPrivFrame", "Profile Frame", "Use exclusive profile frame to decorate your profile photo", "\u2B55")
+    ShopPriv("shpPrivBadge", "VIP Badge", "Exclusive Logo and Display", "\uD83C\uDFC5", "priv_badge"),
+    ShopPriv("shpPrivRoom", "VIP Room", "The right to create or join a VIP room", "\uD83D\uDC51", "priv_room"),
+    ShopPriv("shpPrivDaily", "Daily Benefits", "Subscribe to get daily benefits", "\uD83C\uDF81", "priv_daily"),
+    ShopPriv("shpPrivSticky", "Sticky on Top", "Priority display on the friend list", "\uD83D\uDC64", "priv_sticky"),
+    ShopPriv("shpPrivRank", "Ranking Surprise", "Front row on the online user list in room", "\uD83C\uDFC6", "priv_rank"),
+    ShopPriv("shpPrivFrame", "Profile Frame", "Use exclusive profile frame to decorate your profile photo", "\u2B55", "priv_frame")
 )
 private val ShopBaronPrivs = ShopKnightPrivs + listOf(
     ShopPriv("shpPrivPics", "Send Pictures", "Send pictures in the chat room", "\uD83D\uDDBC\uFE0F"),
     ShopPriv("shpPrivEnter", "Enter Room Effects", "Make your entry dazzling", "\uD83D\uDC34"),
-    ShopPriv("shpPrivBubbles", "Exclusive Bubbles", "Enjoy the exclusive VIP chat bubbles", "\uD83D\uDCAC"),
-    ShopPriv("shpPrivBubbleRoom", "Use Bubble in Room", "Your messages can be noticed easily", "\uD83C\uDFE0"),
-    ShopPriv("shpPrivCard", "Special Profile Card", "Make your profile card distinctive", "\uD83E\uDEAA"),
-    ShopPriv("shpPrivFriends", "Friend Ceiling", "Increase friend list limit to 400", "\uD83D\uDC65"),
-    ShopPriv("shpPrivGif", "Send GIF", "Send interesting GIFs in the chat room", "GIF"),
-    ShopPriv("shpPrivDice", "Dice Skin Sync", "Dice skins can be used in the room", "\uD83C\uDFB2")
+    ShopPriv("shpPrivBubbles", "Exclusive Bubbles", "Enjoy the exclusive VIP chat bubbles", "\uD83D\uDCAC", "priv_bubbles"),
+    ShopPriv("shpPrivBubbleRoom", "Use Bubble in Room", "Your messages can be noticed easily", "\uD83C\uDFE0", "priv_bubbleroom"),
+    ShopPriv("shpPrivCard", "Special Profile Card", "Make your profile card distinctive", "\uD83E\uDEAA", "priv_card"),
+    ShopPriv("shpPrivFriends", "Friend Ceiling", "Increase friend list limit to 400", "\uD83D\uDC65", "priv_friends"),
+    ShopPriv("shpPrivGif", "Send GIF", "Send interesting GIFs in the chat room", "GIF", "priv_gif"),
+    ShopPriv("shpPrivDice", "Dice Skin Sync", "Dice skins can be used in the room", "\uD83C\uDFB2", "priv_dice")
 )
 
 @Composable
@@ -604,7 +607,7 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CfgIcon(if (isBaron) "shpVipIconBaron" else "shpVipIconKnight", 22.dp, 22.dp) {
-                                Text(if (isBaron) "\u2694\uFE0F" else "\uD83D\uDEE1\uFE0F", fontSize = 16.sp, modifier = Modifier.alpha(if (sel) 1f else 0.5f))
+                                RemoteArt(VipImg + (if (isBaron) "tab_baron" else "tab_knight") + ".webp", Modifier.fillMaxSize().alpha(if (sel) 1f else 0.55f), ContentScale.Fit)
                             }
                             Spacer(Modifier.width(6.dp))
                             ShopText(if (isBaron) "shpVipTabBaron" else "shpVipTabKnight", if (isBaron) "BARON" else "KNIGHT", if (sel) Color.White else Color(0xFF2B8A6E), 17)
@@ -640,11 +643,11 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
             }
             if (baron) {
                 Box(Modifier.align(Alignment.CenterStart).padding(start = 64.dp, top = 10.dp)) {
-                    CfgIcon("shpVipArrowL", 36.dp, 36.dp, onTap = { onTab(0) }) { Text("\u00AB", color = Color(0xFFBFEFDD), fontSize = 40.sp, fontWeight = FontWeight.Black) }
+                    CfgIcon("shpVipArrowL", 36.dp, 36.dp, onTap = { onTab(0) }) { RemoteArt(VipImg + "arrow_l.webp", Modifier.fillMaxSize(), ContentScale.Fit) }
                 }
             } else {
                 Box(Modifier.align(Alignment.CenterEnd).padding(end = 64.dp, top = 10.dp)) {
-                    CfgIcon("shpVipArrowR", 36.dp, 36.dp, onTap = { onTab(1) }) { Text("\u00BB", color = Color(0xFFBFEFDD), fontSize = 40.sp, fontWeight = FontWeight.Black) }
+                    CfgIcon("shpVipArrowR", 36.dp, 36.dp, onTap = { onTab(1) }) { RemoteArt(VipImg + "arrow_r.webp", Modifier.fillMaxSize(), ContentScale.Fit) }
                 }
             }
         }
@@ -678,9 +681,9 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
                 ShopText("shpBarText", "Subscribe to get daily benefits", Color.White, 12, align = TextAlign.Start)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    ShopBenefitTile("shpBenCoin", (item?.dailyC ?: 0L).toString()) { ShopCoinArt(Modifier.size(30.dp)) }
-                    ShopBenefitTile("shpBenGem", (item?.dailyD ?: 0L).toString()) { ShopGemArt(Modifier.size(30.dp)) }
-                    ShopBenefitTile("shpBenChest", "1") { Text("\uD83E\uDDF0", fontSize = 26.sp) }
+                    ShopBenefitTile("shpBenCoin", (item?.dailyC ?: 0L).toString()) { RemoteArt(VipImg + "ben_coin.webp", Modifier.size(32.dp), ContentScale.Fit) }
+                    ShopBenefitTile("shpBenGem", (item?.dailyD ?: 0L).toString()) { RemoteArt(VipImg + "ben_gem.webp", Modifier.size(32.dp), ContentScale.Fit) }
+                    ShopBenefitTile("shpBenChest", "1") { RemoteArt(VipImg + "ben_chest.webp", Modifier.size(32.dp), ContentScale.Fit) }
                 }
             }
             if (item != null && active && leftSec > 0L && info.bonusReady) {
@@ -727,8 +730,10 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
 @Composable
 private fun ShopPrivCell(modifier: Modifier, p: ShopPriv) {
     Column(modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CfgIcon(p.key, 56.dp, 56.dp) {
-            if (p.emoji == "GIF") {
+        CfgIcon(p.key, 52.dp, 52.dp) {
+            if (p.icon.isNotBlank()) {
+                RemoteArt(VipImg + p.icon + ".webp", Modifier.fillMaxSize(), ContentScale.Fit)
+            } else if (p.emoji == "GIF") {
                 Text(
                     "GIF", color = Color(0xFFFFC83D), fontSize = 16.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF1FBF8F)).padding(horizontal = 8.dp, vertical = 8.dp)
@@ -754,29 +759,7 @@ private fun ShopBenefitTile(key: String, num: String, icon: @Composable () -> Un
 // Badge (shield) ka default drawing — admin se apni image / SVG / animation laga sakte ho (shpVipBadgeKnight / Baron).
 @Composable
 private fun ShopTierBadge(baron: Boolean) {
-    val top = if (baron) Color(0xFF9B59E0) else Color(0xFF2B7FE0)
-    val bottom = if (baron) Color(0xFF4B1D8F) else Color(0xFF123A8F)
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val p = Path().apply {
-                moveTo(w * 0.5f, 0f)
-                lineTo(w * 0.92f, h * 0.12f)
-                lineTo(w * 0.88f, h * 0.55f)
-                quadraticBezierTo(w * 0.80f, h * 0.85f, w * 0.5f, h)
-                quadraticBezierTo(w * 0.20f, h * 0.85f, w * 0.12f, h * 0.55f)
-                lineTo(w * 0.08f, h * 0.12f)
-                close()
-            }
-            drawPath(p, Brush.verticalGradient(listOf(top, bottom)))
-            drawPath(p, Color(0xFFC8D4E8), style = Stroke(width = 4.dp.toPx()))
-        }
-        Text(
-            if (baron) "BARON" else "KNIGHT", color = Color(0xFFFFC83D), fontSize = 20.sp, fontWeight = FontWeight.Black,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp)
-        )
-    }
+    RemoteArt(VipImg + (if (baron) "badge_baron" else "badge_knight") + ".webp", Modifier.fillMaxSize(), ContentScale.Fit)
 }
 
 // ---------------- chhota popup box ----------------
