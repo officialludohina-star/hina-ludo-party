@@ -1244,6 +1244,8 @@ fun PartyRoomScreen(navController: NavController) {
                                         .clickable { SoundManager.playClick(); cardUser = u },
                                     contentAlignment = Alignment.Center
                                 ) { AvatarImage(u.avatar, 36.dp) }
+                                if (u.royal in 1..5) RoyalCrown(u.royal, 30.dp, Modifier.align(Alignment.TopStart).offset(x = (-8).dp, y = (-10).dp))
+                                if (u.vip.isNotBlank()) VipTag(u.vip, 26.dp, Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 8.dp))
                                 if (u.banned) BanBadge(17.dp, Modifier.align(Alignment.TopEnd))
                             }
                         }
