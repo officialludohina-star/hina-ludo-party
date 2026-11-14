@@ -28,11 +28,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,15 +52,20 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.voiceludo.app.R
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerMessage
 import com.voiceludo.app.net.ShopItem
@@ -81,6 +88,17 @@ import kotlinx.coroutines.delay
 // Payment: order dete hain, owner ka bataya hua tareeqa (Settings: shop_pay_info) se paise bhejte hain,
 // admin /admin/orders par Approve karta hai to coins / diamonds / VIP khud mil jate hain (shop.go).
 // Admin panel: Screens > Shop (wallpaper + extra icons / buttons).
+
+// Original Voice Party ka font Poppins (Bold) se match hota hai. Ab text phone ke system font (MiSans / Samsung wagera)
+// par nahi, balki app ke apne font par dikhta hai — isliye har phone par screenshot jaisa hi lagta hai. (res/font/)
+private val ShopFont = FontFamily(
+    Font(R.font.poppins_medium, FontWeight.Normal),
+    Font(R.font.poppins_medium, FontWeight.Medium),
+    Font(R.font.poppins_bold, FontWeight.SemiBold),
+    Font(R.font.poppins_bold, FontWeight.Bold),
+    Font(R.font.poppins_bold, FontWeight.ExtraBold),
+    Font(R.font.poppins_bold, FontWeight.Black)
+)
 
 object ShopStore {
     // 0 = Golds, 1 = Diamonds, 2 = Subscriptions (kahin se kholne par pehle se chuna ja sakta hai)
@@ -179,6 +197,7 @@ fun ShopScreen(navController: NavController) {
     val cur = s?.currency ?: "USD"
     val royal = RoyalStore.state
 
+    ProvideTextStyle(TextStyle(fontFamily = ShopFont)) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(ShpBgTop, ShpBgBottom)))) {
         ConfigScreenBackground("shop")
         ConfigScreenElements("shop", navController, "back")
@@ -322,6 +341,7 @@ fun ShopScreen(navController: NavController) {
 
         ConfigScreenElements("shop", navController, "front")
     }
+    }
 }
 
 // ---------------- Shop ke rang ----------------
@@ -329,20 +349,27 @@ fun ShopScreen(navController: NavController) {
 private val ShpBgTop = Color(0xFF23956F)
 private val ShpBgBottom = Color(0xFF187055)
 private val ShpPill = Color(0xFF0F3D33)
-private val ShpTabDim = Color(0xFF167A5E)
-private val ShpPrivDesc = Color(0xFF3FAE89)
+private val ShpTabDim = Color(0xFF0C694C)
+private val ShpPrivDesc = Color(0xFF27C18F)
 
 private fun shopVipPrice(cur: String, p: Double): String =
     if (cur.equals("USD", ignoreCase = true)) "$" + String.format("%.2f", p) else cur + " " + String.format("%.2f", p)
 
 // Chhota text jo admin se badla ja sake (naam, font size, jagah, size, animation, image se replace).
+// defSp ab Float hai (reference screenshot ke pixel-size se nikale: 1 sp = 2 px, 720 px wali screen).
 @Composable
 private fun ShopText(
-    key: String, default: String, color: Color, defSp: Int,
-    modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Black, align: TextAlign = TextAlign.Center
+    key: String, default: String, color: Color, defSp: Float,
+    modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Black, align: TextAlign = TextAlign.Center,
+    shadow: Shadow? = null, underline: Boolean = false
 ) {
     CfgItem(key, modifier) {
-        Text(cfgLabel(key, default), color = color, fontSize = cfgFont(key, defSp).sp, fontWeight = weight, textAlign = align)
+        val fs = cfgFont(key, 0).let { if (it > 0) it.toFloat() else defSp }
+        Text(
+            cfgLabel(key, default), color = color, fontSize = fs.sp, fontWeight = weight, textAlign = align,
+            textDecoration = if (underline) TextDecoration.Underline else null,
+            style = TextStyle(shadow = shadow)
+        )
     }
 }
 
@@ -358,17 +385,29 @@ private fun ShopGemArt(modifier: Modifier = Modifier) = RemoteArt(gemIconUrl(), 
 @Composable
 private fun ShopHeader(coins: Long, diamonds: Long, royalLevel: Int, onRoyal: () -> Unit, onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        CfgIcon("shpAvatar", 46.dp, 46.dp) {
+        CfgIcon("shpAvatar", 46.dp, 48.dp) {
             Box(Modifier.fillMaxSize()) {
+                // gol dabba (crown) — reference jaisa gehra hara, patla kinara
                 Box(
-                    Modifier.size(42.dp).clip(CircleShape).background(ShpPill).border(2.dp, Color(0xFF7FD9B6), CircleShape)
+                    Modifier.size(37.dp).align(Alignment.TopCenter).clip(CircleShape).background(Color(0xFF0C3C2E))
+                        .border(1.dp, Color(0xFF0A2E24), CircleShape)
                         .clickable { onRoyal() },
                     contentAlignment = Alignment.Center
                 ) { RemoteArt(royalCrownUrl(royalLevel), Modifier.size(30.dp), ContentScale.Fit) }
-                Text(
-                    "R$royalLevel", color = Color(0xFF7FD9B6), fontSize = 9.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(6.dp)).background(ShpPill).padding(horizontal = 8.dp)
-                )
+                // R5 wali patti: ab alag, saaf dikhne wali pill — gol dabbe ke neeche, letter-spacing ke saath (reference "R 0" jaisi).
+                // Width text ke hisaab se badhti hai, isliye R5 / R15 / R100 kabhi kat-ta ya chhupta nahi.
+                Box(
+                    Modifier.align(Alignment.BottomCenter).widthIn(min = 38.dp)
+                        .clip(RoundedCornerShape(6.dp)).background(Color(0xFF0B4F3F))
+                        .border(1.dp, Color(0xFF0A3C30), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "R$royalLevel", color = Color(0xFF93E0B6), fontSize = 8.sp, lineHeight = 12.sp, letterSpacing = 1.6.sp,
+                        fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, textAlign = TextAlign.Center
+                    )
+                }
             }
         }
         Spacer(Modifier.width(14.dp))
@@ -388,7 +427,7 @@ private fun ShopPill(modifier: Modifier, key: String, text: String, isCoin: Bool
         Box(
             Modifier.padding(start = 16.dp).fillMaxWidth().height(26.dp).clip(RoundedCornerShape(13.dp)).background(ShpPill),
             contentAlignment = Alignment.Center
-        ) { Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 12.dp)) }
+        ) { Text(text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp)) }
         CfgIcon(key, 36.dp, 36.dp) { if (isCoin) ShopCoinArt(Modifier.fillMaxSize()) else ShopGemArt(Modifier.fillMaxSize()) }
     }
 }
@@ -419,7 +458,8 @@ private fun ShopTabs(tab: Int) {
                             else -> Text("\uD83D\uDC51", fontSize = 15.sp, modifier = Modifier.alpha(if (sel) 1f else 0.5f))
                         }
                     }
-                    ShopText(d.first, d.second, if (sel) Color.White else ShpTabDim, 13)
+                    ShopText(d.first, d.second, if (sel) Color.White else ShpTabDim, 11.5f,
+                        shadow = if (sel) Shadow(Color(0x66004D33), Offset(0f, 2f), 3f) else Shadow(Color(0x40FFFFFF), Offset(0f, 1.5f), 1.5f))
                 }
             }
             if (i < 2) Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0x33000000)))
@@ -442,15 +482,15 @@ private fun ShopRoyalCard(royal: RoyalState, onClick: () -> Unit) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 CfgIcon("shpRoyalCrown", 74.dp, 66.dp) { RemoteArt(royalCrownUrl(royal.level), Modifier.fillMaxSize(), ContentScale.Fit) }
-                ShopText("shpRoyalLv", "LV.${royal.level}", Color(0xFFE6D96B), 16)
+                ShopText("shpRoyalLv", "LV.${royal.level}", Color(0xFFE6D96B), 15f)
             }
             Column(Modifier.weight(1f).padding(end = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                ShopText("shpRoyalTitle", "Royal Level ${royal.level}", Color(0xFFD4EE72), 24)
+                ShopText("shpRoyalTitle", "Royal Level ${royal.level}", Color(0xFFD4EE72), 21f)
                 Spacer(Modifier.height(10.dp))
                 Box(
                     Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF0E4A3A)),
                     contentAlignment = Alignment.Center
-                ) { ShopText("shpRoyalProgress", if (royal.next > 0L) "${royal.points}/${royal.next}" else "MAX", Color.White, 18) }
+                ) { ShopText("shpRoyalProgress", if (royal.next > 0L) "${royal.points}/${royal.next}" else "MAX", Color.White, 16f) }
             }
         }
     }
@@ -618,7 +658,8 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
                                     RemoteArt(VipImg + (if (isBaron) "tab_baron" else "tab_knight") + ".webp", Modifier.fillMaxSize().alpha(if (sel) 1f else 0.55f), ContentScale.Fit)
                                 }
                                 Spacer(Modifier.width(6.dp))
-                                ShopText(if (isBaron) "shpVipTabBaron" else "shpVipTabKnight", if (isBaron) "BARON" else "KNIGHT", if (sel) Color.White else Color(0xFF2B8A6E), 17)
+                                ShopText(if (isBaron) "shpVipTabBaron" else "shpVipTabKnight", if (isBaron) "BARON" else "KNIGHT", if (sel) Color.White else Color(0xFF0E6B4F), 14.5f,
+                                    shadow = if (sel) Shadow(Color(0x66004D33), Offset(0f, 2f), 3f) else Shadow(Color(0x40FFFFFF), Offset(0f, 1.5f), 1.5f))
                             }
                         }
                     }
@@ -634,7 +675,7 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
             Box(Modifier.align(Alignment.TopCenter).offset(y = (88f * sc - 10f).dp)) {
                 Text(
                     if (active) "VIP " + tierName + " active \u2022 " + info.daysLeft + " days left" else "You are not a VIP " + tierName + " yet.",
-                    color = if (active) EvGold else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                    color = if (active) EvGold else Color(0xFFE9FFFF), fontSize = 11.sp, fontWeight = FontWeight.Bold
                 )
             }
             // badge: original mein jahan tha wahin (Knight 166x187 px, Baron 219x190 px)
@@ -670,7 +711,7 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
             }
             Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp)) {
                 ShopText(
-                    "shpPrivTitle", "Exclusive Privileges", Color(0xFF2FA37F), 12,
+                    "shpPrivTitle", "Exclusive Privileges", ShpPrivDesc, 8f,
                     Modifier.width(188.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xDD176651)).padding(vertical = 5.dp)
                 )
             }
@@ -682,7 +723,7 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                ShopText("shpBarText", "Subscribe to get daily benefits", Color.White, 12, align = TextAlign.Start)
+                ShopText("shpBarText", "Subscribe to get daily benefits", Color.White, 9f, align = TextAlign.Start)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     ShopBenefitTile("shpBenCoin", (item?.dailyC ?: 0L).toString()) { RemoteArt(VipImg + "ben_coin.webp", Modifier.size(32.dp), ContentScale.Fit) }
@@ -695,7 +736,7 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
                 Column(Modifier.width(120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     EvButton(if (busy) "..." else "Collect bonus", EvGreenBtn, Color.White, enabled = !busy) { onCollect(tier) }
                     Spacer(Modifier.height(4.dp))
-                    ShopText("shpManage", "Manage Subscription", Color(0xFFE6FFF3), 11, Modifier.clickable { onManage() })
+                    ShopText("shpManage", "Manage Subscription", Color(0xFF83FFCB), 9f, Modifier.clickable { onManage() }, underline = true)
                 }
             } else if (item != null && active && leftSec > 0L) {
                 Column(
@@ -703,10 +744,10 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
                         .border(1.5.dp, Color(0x66FFFFFF), RoundedCornerShape(12.dp)).padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("VIP ends in", color = Color(0xFFD6F5EA), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("VIP ends in", color = Color(0xFFD6F5EA), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     Text(
                         (leftSec / 86400L).toString() + "d " + ((leftSec % 86400L) / 3600L) + "h " + ((leftSec % 3600L) / 60L) + "m",
-                        color = EvGold, fontSize = 17.sp, fontWeight = FontWeight.Black
+                        color = EvGold, fontSize = 13.sp, fontWeight = FontWeight.Black
                     )
                 }
             } else if (item != null) {
@@ -719,12 +760,12 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
                     ) {
                         CfgBgArt("shpSubBtn")
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(shopVipPrice(cur, item.price), color = Color(0xFFB5790A), fontSize = 18.sp, fontWeight = FontWeight.Black)
-                            ShopText("shpSubText", (if (active) "Renew for " else "Subscribe for ") + period, Color(0xFFC48A12), 10)
+                            Text(shopVipPrice(cur, item.price), color = Color(0xFFA47509), fontSize = 14.5.sp, fontWeight = FontWeight.Black)
+                            ShopText("shpSubText", (if (active) "Renew for " else "Subscribe for ") + period, Color(0xFFA77409), 8f)
                         }
                     }
                     Spacer(Modifier.height(4.dp))
-                    ShopText("shpManage", "Manage Subscription", Color(0xFFE6FFF3), 11, Modifier.clickable { onManage() })
+                    ShopText("shpManage", "Manage Subscription", Color(0xFF83FFCB), 9f, Modifier.clickable { onManage() }, underline = true)
                 }
             }
         }
@@ -745,8 +786,8 @@ private fun ShopPrivCell(modifier: Modifier, p: ShopPriv) {
             } else Text(p.emoji, fontSize = 40.sp)
         }
         Spacer(Modifier.height(4.dp))
-        ShopText(p.key + "T", p.title, Color.White, 17)
-        Text(p.desc, color = ShpPrivDesc, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 15.sp, modifier = Modifier.padding(top = 2.dp))
+        ShopText(p.key + "T", p.title, Color.White, 14f)
+        Text(p.desc, color = ShpPrivDesc, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 12.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -755,7 +796,10 @@ private fun ShopBenefitTile(key: String, num: String, icon: @Composable () -> Un
     CfgIcon(key, 47.dp, 42.dp) {
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(Color(0xFF1B6B55)), contentAlignment = Alignment.Center) {
             icon()
-            Text(num, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.BottomStart).padding(start = 3.dp, bottom = 1.dp))
+            Text(
+                num, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black, style = TextStyle(shadow = Shadow(Color(0xCC000000), Offset(0f, 2f), 4f)),
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 3.dp, bottom = 1.dp)
+            )
         }
     }
 }
