@@ -33,6 +33,15 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import com.voiceludo.app.R
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
@@ -67,13 +76,12 @@ private const val MALE_ICON = "https://i.postimg.cc/65CVg5SN/male.webp"
 // Gender icon ab image se load hoti hai (female.webp / male.webp) — pehle
 // Unicode ♀/♂ symbol draw hota tha, ab asal icon dikhta hai.
 @Composable
-private fun GenderIcon(gender: String, size: androidx.compose.ui.unit.Dp) {
-    val isFemale = gender == "female"
-    AsyncImage(
-        model = if (isFemale) FEMALE_ICON else MALE_ICON,
+internal fun GenderIcon(gender: String, size: androidx.compose.ui.unit.Dp) {
+    // Game mein pehle se use hone wala gol icon (female gulabi, male neela) — room user card wala hi
+    Image(
+        painter = painterResource(if (gender == "female") R.drawable.uc_ic_gender_f else R.drawable.uc_ic_gender_m),
         contentDescription = gender,
-        modifier = Modifier.size(size).clip(CircleShape),
-        contentScale = ContentScale.Crop
+        modifier = Modifier.height(size)
     )
 }
 
@@ -320,7 +328,8 @@ fun ProfileEditScreen(navController: NavController) {
     // ---- Name modal ----
     if (showNameDialog) {
         TextInputDialog(
-            title = "Enter name (max 24 chars)",
+            title = "Username",
+            label = "Modify your username here",
             initial = profile.name,
             maxLen = 24,
             onDismiss = { showNameDialog = false },
@@ -336,7 +345,7 @@ fun ProfileEditScreen(navController: NavController) {
     // ---- Bio modal ----
     if (showBioDialog) {
         TextInputDialog(
-            title = "Bio (max ${RoyalStore.state.bioMax} chars)",
+            title = "Bio",
             initial = profile.bio,
             maxLen = RoyalStore.state.bioMax,
             singleLine = false,
@@ -352,44 +361,31 @@ fun ProfileEditScreen(navController: NavController) {
 
     // ---- Gender modal ----
     if (showGenderDialog) {
-        AlertDialog(
-            onDismissRequest = { showGenderDialog = false },
-            title = { Text("Select gender", fontWeight = FontWeight.Black) },
-            text = {
-                Column {
-                    listOf("male" to "Male", "female" to "Female").forEach { (value, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    SoundManager.playClick()
-                                    ProfileStore.saveGender(context, value)
-                                    profile = ProfileStore.get(context)
-                                    pushProfileToBackend(profile)
-                                    showGenderDialog = false
-                                }
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = profile.gender == value, onClick = {
-                                SoundManager.playClick()
-                                ProfileStore.saveGender(context, value)
-                                profile = ProfileStore.get(context)
-                                pushProfileToBackend(profile)
-                                showGenderDialog = false
-                            })
-                            Spacer(Modifier.width(6.dp))
-                            GenderIcon(value, 20.dp)
-                            Spacer(Modifier.width(6.dp))
-                            Text(label)
+        PeDialogShell("Gender", onClose = { showGenderDialog = false }) {
+            listOf("male" to "Male", "female" to "Female").forEach { (value, label) ->
+                val sel = profile.gender == value
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (sel) Color(0xFFBFEBDC) else Color(0xFFD5EDE5))
+                        .clickable {
+                            SoundManager.playClick()
+                            ProfileStore.saveGender(context, value)
+                            profile = ProfileStore.get(context)
+                            pushProfileToBackend(profile)
+                            showGenderDialog = false
                         }
-                    }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GenderIcon(value, 28.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Text(label, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF636363))
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { SoundManager.playClick(); showGenderDialog = false }) { Text("Close") }
             }
-        )
+        }
     }
 
     // ---- Flag modal (A-Z searchable country list) ----
@@ -549,79 +545,119 @@ private fun CardFieldBox(
     }
 }
 
+// ---- Reference jaisa dialog: teal header (title + X) + mint panel ----
+@Composable
+private fun PeDialogShell(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier
+                .padding(horizontal = 14.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF4DDDB0), Color(0xFF2FBF95))))
+        ) {
+            Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+                Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                BiCloseX(onClose, Modifier.align(Alignment.CenterEnd).padding(end = 10.dp))
+            }
+            Column(
+                Modifier
+                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFFE0FAF3))
+                    .padding(horizontal = 14.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                content = content
+            )
+        }
+    }
+}
+
+// Save / Confirm button: badlav na ho to grey, badlav ho to peela
+@Composable
+private fun PeActionButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        Modifier
+            .width(180.dp)
+            .clip(shape)
+            .background(Brush.verticalGradient(if (enabled) listOf(Color(0xFFFFD84A), Color(0xFFFFB300)) else listOf(Color(0xFFC9C9C9), Color(0xFFA6A6A6))))
+            .border(1.5.dp, if (enabled) Color(0xFFE59A00) else Color(0xFF8E8E8E), shape)
+            .then(if (enabled) Modifier.clickable { SoundManager.playClick(); onClick() } else Modifier)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = if (enabled) Color(0xFFB4540A) else Color(0xFF6E6E6E), fontSize = 24.sp, fontWeight = FontWeight.Black)
+    }
+}
+
 @Composable
 private fun TextInputDialog(
     title: String,
     initial: String,
     maxLen: Int,
+    label: String = "",
     singleLine: Boolean = true,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
     var text by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.Black, fontSize = 14.sp) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { if (it.codePointCount(0, it.length) <= maxLen) text = it },
-                    singleLine = singleLine,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(4.dp))
-                Text("${text.codePointCount(0, text.length)}/$maxLen", fontSize = 11.sp, color = Color.Gray)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { SoundManager.playClick(); onConfirm(text) }) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = { SoundManager.playClick(); onDismiss() }) { Text("Cancel") }
+    val count = text.codePointCount(0, text.length)
+    PeDialogShell(title, onClose = onDismiss) {
+        if (label.isNotBlank()) {
+            Text(label, color = Color(0xFF3E8C77), fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
         }
-    )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .then(if (singleLine) Modifier else Modifier.height(150.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White)
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+        ) {
+            BasicTextField(
+                value = text,
+                onValueChange = { if (it.codePointCount(0, it.length) <= maxLen) text = it },
+                singleLine = singleLine,
+                textStyle = TextStyle(color = Color(0xFF666666), fontSize = 18.sp, fontWeight = FontWeight.Medium),
+                cursorBrush = SolidColor(Color(0xFF3CCFA3)),
+                modifier = Modifier.fillMaxWidth().then(if (singleLine) Modifier.padding(end = 56.dp) else Modifier)
+            )
+            Text(
+                "$count/$maxLen", color = Color(0xFFC4C4C4), fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(if (singleLine) Alignment.CenterEnd else Alignment.BottomEnd)
+            )
+        }
+        Spacer(Modifier.height(18.dp))
+        PeActionButton("Save", enabled = text != initial && text.isNotBlank()) { onConfirm(text.trim()) }
+    }
 }
 
 @Composable
 private fun FlagPickerDialog(onDismiss: () -> Unit, onSelect: (icon: String, name: String) -> Unit) {
-    var query by remember { mutableStateOf("") }
-    val filtered = remember(query) {
-        if (query.isBlank()) FLAG_LIST
-        else FLAG_LIST.filter { it.second.contains(query, ignoreCase = true) }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Select Country A-Z", fontWeight = FontWeight.Black, fontSize = 14.sp) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    placeholder = { Text("Search country...", fontSize = 12.sp) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                    items(filtered) { (icon, name) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { SoundManager.playClick(); onSelect(icon, name) }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(icon, fontSize = 16.sp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(name, fontSize = 13.sp, color = CardValueColor)
-                        }
-                    }
+    var picked by remember { mutableStateOf<Pair<String, String>?>(null) }
+    PeDialogShell("Country", onClose = onDismiss) {
+        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
+            items(FLAG_LIST) { (icon, name) ->
+                val sel = picked?.second == name
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 5.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (sel) Color(0xFFBFEBDC) else Color(0xFFD5EDE5))
+                        .clickable { SoundManager.playClick(); picked = icon to name }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(icon, fontSize = 24.sp)
+                    Spacer(Modifier.width(16.dp))
+                    Text(name, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF636363), maxLines = 1)
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
         }
-    )
+        Spacer(Modifier.height(14.dp))
+        PeActionButton("Confirm", enabled = picked != null) { picked?.let { onSelect(it.first, it.second) } }
+    }
 }

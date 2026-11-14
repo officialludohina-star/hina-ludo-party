@@ -62,7 +62,7 @@ object FrameStore {
                 active = obj.optString("active")
                 put(BackendClient.gameId, active)
             }
-            "party_frame", "party_join", "party_user_card" ->
+            "party_frame", "party_join", "party_user_card", "user_profile" ->
                 put(obj.optLong("game_id"), obj.optString("frame"))
             "party_state" -> {
                 val seats = obj.optJSONArray("seats")

@@ -44,6 +44,7 @@ import com.voiceludo.app.ui.ludo.LudoModeSelectScreen
 import com.voiceludo.app.ui.ludo.LudoGameScreen
 import com.voiceludo.app.ui.ludo.LudoMatchingScreen
 import com.voiceludo.app.ui.voiceparty.VoicePartyMainScreen
+import com.voiceludo.app.ui.voiceparty.UserProfileScreen
 import com.voiceludo.app.ui.voiceparty.MobileLoginScreen
 import com.voiceludo.app.ui.voiceparty.FacebookLoginScreen
 import com.voiceludo.app.ui.voiceparty.GmailLoginScreen
@@ -285,6 +286,10 @@ class MainActivity : ComponentActivity() {
                             // Dost ke saath private chat (Game Friends / Messages / profile ka "Message" button)
                             composable("vp_dm/{gameId}") { entry ->
                                 DmChatScreen(navController, entry.arguments?.getString("gameId") ?: "")
+                            }
+                            // Kisi dusre user ki poori profile (DP par tap: room / member list / Social list)
+                            composable("vp_user/{gameId}") { entry ->
+                                UserProfileScreen(navController, entry.arguments?.getString("gameId")?.toLongOrNull() ?: 0L)
                             }
                             // Admin panel se banaye gaye naye pages
                             composable("vp_page/{id}") { entry ->

@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -41,6 +42,7 @@ import coil.compose.AsyncImage
 import com.opensource.svgaplayer.SVGAImageView
 import com.opensource.svgaplayer.SVGAParser
 import com.opensource.svgaplayer.SVGAVideoEntity
+import com.voiceludo.app.R
 import com.voiceludo.app.audio.SoundManager
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -139,7 +141,7 @@ fun FramedAvatar(frameId: String, size: Dp, modifier: Modifier = Modifier, photo
 // ---------------- Chhote icons (X aur camera) ----------------
 
 @Composable
-private fun BiCloseX(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun BiCloseX(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.size(44.dp).clickable { SoundManager.playClick(); onClick() }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(26.dp)) {
             val w = size.width
@@ -216,7 +218,7 @@ fun BasicInfoDialog(
                     // Upar ki row: photo (frame ke saath) + likhai + button
                     val shownFrame = if (tab == 0) previewId else activeFrameId
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().height(104.dp).padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FramedAvatar(shownFrame, 84.dp) { d ->
@@ -231,24 +233,21 @@ fun BasicInfoDialog(
                         if (tab == 1) {
                             Text(
                                 "Select your\nprofile photo",
-                                color = Color(0xFF2F8C74), fontSize = 21.sp, fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center, lineHeight = 26.sp,
+                                color = Color(0xFF2F8C74), fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center, lineHeight = 22.sp, softWrap = false,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Row(
-                                Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Brush.verticalGradient(listOf(Color(0xFFFFD84A), Color(0xFFFFB300))))
-                                    .border(1.5.dp, Color(0xFFE59A00), RoundedCornerShape(14.dp))
+                            // Upload button: reference screenshot se kata hua image
+                            androidx.compose.foundation.Image(
+                                painter = painterResource(R.drawable.bi_btn_upload),
+                                contentDescription = "Upload",
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier
+                                    .width(94.dp)
+                                    .aspectRatio(184f / 74f)
                                     .clickable { SoundManager.playClick(); onUpload() }
-                                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                BiCameraIcon(26.dp)
-                                Spacer(Modifier.width(2.dp))
-                                Text("Upload", color = Color(0xFFB4540A), fontSize = 17.sp, fontWeight = FontWeight.Black)
-                            }
+                            )
                         } else {
                             // Frame ka hal server se (kaun sa khula hai, kaise khulta hai)
                             val frameInfo = com.voiceludo.app.net.FrameStore.info(previewId)
@@ -257,6 +256,7 @@ fun BasicInfoDialog(
                             Text(
                                 if (!canUse && frameInfo != null) frameUnlockText(frameInfo) else FrameCatalog.name(previewId),
                                 color = Color(0xFF3E6F62), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f).padding(start = 6.dp)
                             )
                             Spacer(Modifier.width(6.dp))
@@ -264,9 +264,9 @@ fun BasicInfoDialog(
                                 isActive -> BiPill("Active", Color(0xFFA9DCC9), Color.White, false) { }
                                 canUse -> BiPill("Use", Color(0xFFFFC21A), Color(0xFF7A4300), true) { onUseFrame(previewId) }
                                 frameInfo != null && frameInfo.kind == "coins" ->
-                                    BiPill("Buy ${frameInfo.amount} Golds", Color(0xFFFFC21A), Color(0xFF7A4300), true) { com.voiceludo.app.net.BackendClient.frameBuy(previewId) }
+                                    BiPill("Buy", Color(0xFFFFC21A), Color(0xFF7A4300), true) { com.voiceludo.app.net.BackendClient.frameBuy(previewId) }
                                 frameInfo != null && frameInfo.kind == "diamonds" ->
-                                    BiPill("Buy ${frameInfo.amount} Diamonds", Color(0xFFFFC21A), Color(0xFF7A4300), true) { com.voiceludo.app.net.BackendClient.frameBuy(previewId) }
+                                    BiPill("Buy", Color(0xFFFFC21A), Color(0xFF7A4300), true) { com.voiceludo.app.net.BackendClient.frameBuy(previewId) }
                                 else -> BiPill(frameLockLabel(frameInfo), Color(0xFFB9C7C1), Color.White, false) { }
                             }
                         }
@@ -303,10 +303,10 @@ private fun BiPill(text: String, bg: Color, fg: Color, enabled: Boolean, onClick
             .clip(RoundedCornerShape(24.dp))
             .background(bg)
             .then(if (enabled) Modifier.clickable { SoundManager.playClick(); onClick() } else Modifier)
-            .padding(horizontal = 22.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = fg, fontSize = 19.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(text, color = fg, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1)
     }
 }
 

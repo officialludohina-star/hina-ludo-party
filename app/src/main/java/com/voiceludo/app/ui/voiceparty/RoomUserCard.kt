@@ -121,7 +121,8 @@ internal fun RoomUserCardSheet(
     st: ServerMessage.PartyState?,
     onDismiss: () -> Unit,
     onMessage: (Long) -> Unit = {},
-    onSendGift: (Long) -> Unit = {}
+    onSendGift: (Long) -> Unit = {},
+    onOpenProfile: (ServerMessage.PartyUser) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -305,7 +306,9 @@ internal fun RoomUserCardSheet(
         // Frame ki photo wali jagah khali (transparent) hai; DP (0.72 size) uske neeche, frame upar.
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = (-UcDpBox / 2)).size(UcDpBox)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { royalEnlargeTap(context, user.avatar) { enlargeUrl = it } },
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    SoundManager.playClick(); onDismiss(); onOpenProfile(user.copy(royal = cardRoyal, vip = cardVip))
+                },
             contentAlignment = Alignment.Center
         ) {
             AvatarImage(user.avatar, UcDpBox * 0.9f)
@@ -315,7 +318,9 @@ internal fun RoomUserCardSheet(
                 FrameOverlay(cardFrame, UcDpBox * 0.9f)
                 Box(
                     Modifier.size(UcDpBox * 0.9f).clip(CircleShape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { royalEnlargeTap(context, user.avatar) { enlargeUrl = it } }
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            SoundManager.playClick(); onDismiss(); onOpenProfile(user.copy(royal = cardRoyal, vip = cardVip))
+                        }
                 )
             }
             if (user.banned) BanBadge(28.dp, Modifier.align(Alignment.TopEnd))

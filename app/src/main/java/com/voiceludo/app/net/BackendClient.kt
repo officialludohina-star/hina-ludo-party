@@ -368,6 +368,12 @@ sealed class ServerMessage {
     data class PartyUserGifts(val gameId: Long, val total: Long, val gifts: List<ReceivedGift>) : ServerMessage()
     // Room card ke liye: kisi user ka gender (male|female) aur ID level (Events wala player level)
     data class PartyUserCard(val gameId: Long, val gender: String, val level: Long, val royal: Int = 0, val vip: String = "") : ServerMessage()
+    // Kisi bhi user ki poori profile (room / member list / Social list mein DP par tap). relation: self | friend | pending_out | pending_in | none
+    data class UserProfileMsg(
+        val gameId: Long, val found: Boolean, val name: String, val avatar: String, val frame: String,
+        val royal: Int, val vip: String, val flagName: String, val flagIcon: String, val gender: String,
+        val bio: String, val level: Long, val wins: Long, val games: Long, val winRateX10: Long, val relation: String
+    ) : ServerMessage()
     // Room ki Trophy: kis ne kitne diamonds gifts par kharch kiye (mode "24h" ya "7d")
     data class TrophyRow(val gameId: Long, val name: String, val avatar: String, val amount: Long)
     data class PartyTrophy(val mode: String, val total: Long, val rows: List<TrophyRow>) : ServerMessage()
@@ -387,7 +393,7 @@ sealed class ServerMessage {
     ) : ServerMessage()
 
     // ---- Friends + DM (backend friends.go) ----
-    data class FriendItem(val gameId: Long, val name: String, val avatar: String, val online: Boolean = false, val at: Long = 0L, val unread: Int = 0)
+    data class FriendItem(val gameId: Long, val name: String, val avatar: String, val online: Boolean = false, val at: Long = 0L, val unread: Int = 0, val royal: Int = 0, val vip: String = "")
     data class DmLine(val fromMe: Boolean, val text: String, val at: Long)
     // action = "request" (Add Friend) | "respond" (Accept/Reject); relation = friend | pending_out | none ...
     data class FriendResult(val action: String, val ok: Boolean, val message: String, val gameId: Long, val relation: String) : ServerMessage()
@@ -916,6 +922,9 @@ object BackendClient {
     }
     fun partyUserCard(gameId: Long) {
         if (gameId != 0L) send(JSONObject().put("type", "party_user_card").put("game_id", gameId))
+    }
+    fun userProfile(gameId: Long) {
+        if (gameId != 0L) send(JSONObject().put("type", "user_profile").put("game_id", gameId))
     }
     fun partyChat(text: String) {
         val t = text.trim()
@@ -1495,6 +1504,13 @@ object BackendClient {
                     obj.optLong("game_id"), obj.optString("gender", "male"), obj.optLong("level", 1),
                     obj.optInt("royal"), obj.optString("vip")
                 )
+                "user_profile" -> ServerMessage.UserProfileMsg(
+                    obj.optLong("game_id"), obj.optBoolean("found", false), obj.optString("name"), obj.optString("avatar"),
+                    obj.optString("frame"), obj.optInt("royal"), obj.optString("vip"), obj.optString("flag_name"),
+                    obj.optString("flag_icon"), obj.optString("gender", "male"), obj.optString("bio"),
+                    obj.optLong("level", 1), obj.optLong("wins"), obj.optLong("games"), obj.optLong("win_rate_x10"),
+                    obj.optString("relation", "none")
+                )
                 "shop_state" -> ServerMessage.ShopStateMsg(parseShopState(obj))
                 "royal_state" -> ServerMessage.RoyalStateMsg(parseRoyal(obj.optJSONObject("royal")))
                 "vip_activated" -> ServerMessage.VipActivated(obj.optString("tier", "knight"), obj.optLong("days", 30), obj.optLong("c"), obj.optLong("d"))
@@ -1577,7 +1593,7 @@ object BackendClient {
                         val arr = obj.optJSONArray(key)
                         return (0 until (arr?.length() ?: 0)).map { i ->
                             val o = arr!!.getJSONObject(i)
-                            ServerMessage.FriendItem(o.optLong("game_id"), o.optString("name"), o.optString("avatar"), o.optBoolean("online", false), o.optLong("at"), o.optInt("unread", 0))
+                            ServerMessage.FriendItem(o.optLong("game_id"), o.optString("name"), o.optString("avatar"), o.optBoolean("online", false), o.optLong("at"), o.optInt("unread", 0), o.optInt("royal", 0), o.optString("vip"))
                         }
                     }
                     ServerMessage.FriendList(items("friends"), items("requests"))

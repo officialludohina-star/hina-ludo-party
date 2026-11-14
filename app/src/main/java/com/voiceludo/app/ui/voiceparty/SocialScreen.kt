@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -149,6 +150,11 @@ fun SocialScreen(navController: NavController) {
         navController.safeNavigate("vp_dm/$gid") { launchSingleTop = true }
     }
 
+    val openProfile: (ServerMessage.FriendItem) -> Unit = { f ->
+        SoundManager.playClick()
+        navController.openUserProfile(f.gameId, f.name, f.avatar, f.royal, f.vip)
+    }
+
     val openSearch = {
         SoundManager.playClick()
         navController.safeNavigate("vp_search") { launchSingleTop = true }
@@ -223,14 +229,15 @@ fun SocialScreen(navController: NavController) {
                 // Admin: "socContentBg" — "No friends" wale bade dabbe ke peeche ki image
                 CfgBgArt("socContentBg")
                 when {
-                    showRequests -> SoRequests(onBack = { showRequests = false })
+                    showRequests -> SoRequests(onBack = { showRequests = false }, onOpenProfile = openProfile)
                     tab == "Messages" -> SoMessages(
                         onToast = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
                         onOpenRequests = { showRequests = true },
-                        onOpenChat = openChat
+                        onOpenChat = openChat,
+                        onOpenProfile = openProfile
                     )
                     tab == "Recent" -> SoEmpty(cfgLabel("socEmptyRecent", "No records"), "socEmptyRecent")
-                    tab == "Game Friends" -> SoFriends(onOpenChat = openChat)
+                    tab == "Game Friends" -> SoFriends(onOpenChat = openChat, onOpenProfile = openProfile)
                     else -> SoEmpty(com.voiceludo.app.ui.common.cfgLabel("socEmptyFriends", "No friends"), "socEmptyFriends")
                 }
             }
@@ -273,7 +280,7 @@ private fun SoEmpty(text: String, key: String) {
 }
 
 @Composable
-private fun SoFriends(onOpenChat: (Long) -> Unit) {
+private fun SoFriends(onOpenChat: (Long) -> Unit, onOpenProfile: (ServerMessage.FriendItem) -> Unit) {
     val list = FriendsStore.friends
     if (list.isEmpty()) {
         SoEmpty(if (FriendsStore.loaded) cfgLabel("socEmptyGame", "No friends") else cfgLabel("socLoading", "Loading..."), if (FriendsStore.loaded) "socEmptyGame" else "socLoading")
@@ -283,7 +290,7 @@ private fun SoFriends(onOpenChat: (Long) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(list, key = { it.gameId }) { f ->
-                SoPersonRow(f, "ID:${f.gameId}", showDot = true, onClick = { onOpenChat(f.gameId) }) {
+                SoPersonRow(f, "ID:${f.gameId}", showDot = true, onClick = { onOpenChat(f.gameId) }, onAvatarClick = { onOpenProfile(f) }) {
                     SoBadge(FriendsStore.unreadOf(f.gameId))
                 }
             }
@@ -292,7 +299,7 @@ private fun SoFriends(onOpenChat: (Long) -> Unit) {
 }
 
 @Composable
-private fun SoRequests(onBack: () -> Unit) {
+private fun SoRequests(onBack: () -> Unit, onOpenProfile: (ServerMessage.FriendItem) -> Unit) {
     val reqs = FriendsStore.requests
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -311,7 +318,7 @@ private fun SoRequests(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(reqs, key = { it.gameId }) { r ->
-                    SoPersonRow(r, "ID:${r.gameId}", showDot = false, onClick = null) {
+                    SoPersonRow(r, "ID:${r.gameId}", showDot = false, onClick = null, onAvatarClick = { onOpenProfile(r) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             com.voiceludo.app.ui.common.CfgItem("socBtnReject") { SoSmallBtn(cfgLabel("socBtnReject", "Reject"), SoRejectBg, SoRejectFg) { FriendsStore.reject(r.gameId) } }
                             Spacer(Modifier.width(6.dp))
@@ -344,7 +351,7 @@ private fun SoBadge(count: Int) {
 }
 
 @Composable
-private fun SoMessages(onToast: (String) -> Unit, onOpenRequests: () -> Unit, onOpenChat: (Long) -> Unit) {
+private fun SoMessages(onToast: (String) -> Unit, onOpenRequests: () -> Unit, onOpenChat: (Long) -> Unit, onOpenProfile: (ServerMessage.FriendItem) -> Unit) {
     val reqCount = FriendsStore.requests.size
     val chats = FriendsStore.chatPeers()
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -358,7 +365,7 @@ private fun SoMessages(onToast: (String) -> Unit, onOpenRequests: () -> Unit, on
             ) { if (reqCount > 0) onOpenRequests() else onToast("No new friend requests.") }
         }
         items(chats, key = { it.gameId }) { p ->
-            SoPersonRow(p, FriendsStore.lastText(p.gameId), showDot = true, onClick = { onOpenChat(p.gameId) }) {
+            SoPersonRow(p, FriendsStore.lastText(p.gameId), showDot = true, onClick = { onOpenChat(p.gameId) }, onAvatarClick = { onOpenProfile(p) }) {
                 SoBadge(FriendsStore.unreadOf(p.gameId))
             }
         }
@@ -370,6 +377,7 @@ private fun SoMessages(onToast: (String) -> Unit, onOpenRequests: () -> Unit, on
 @Composable
 private fun SoPersonRow(
     item: ServerMessage.FriendItem, subtitle: String, showDot: Boolean, onClick: (() -> Unit)?,
+    onAvatarClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit
 ) {
     Box(
@@ -381,7 +389,13 @@ private fun SoPersonRow(
         CfgBgArt("socRowBg")
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                AvatarImage(item.avatar, 54.dp)
+                // Sirf DP gol clip + tap (Royal crown / VIP tag bahar nikle hue hain, unhe clip nahi karna)
+                Box(if (onAvatarClick != null) Modifier.clip(CircleShape).clickable { SoundManager.playClick(); onAvatarClick() } else Modifier) {
+                    AvatarImage(item.avatar, 54.dp)
+                }
+                // Royal crown (DP ke upar-left) aur VIP tag (DP ke neeche) — jis ke paas hai usi ko
+                if (item.royal in 1..5) RoyalCrown(item.royal, 30.dp, Modifier.align(Alignment.TopStart).offset(x = (-9).dp, y = (-11).dp))
+                if (item.vip.isNotBlank()) VipTag(item.vip, 20.dp, Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
                 if (showDot && item.online) {
                     Box(
                         Modifier.align(Alignment.BottomEnd).size(15.dp).clip(CircleShape)

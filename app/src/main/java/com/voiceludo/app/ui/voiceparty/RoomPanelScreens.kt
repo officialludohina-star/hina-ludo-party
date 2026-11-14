@@ -416,7 +416,7 @@ fun RoomPanelOverlay(navController: androidx.navigation.NavController, modifier:
                     }
                 } else {
                     when (tab) {
-                        "Members" -> RsMembersTab(info, onOpenSettings)
+                        "Members" -> RsMembersTab(info, onOpenSettings, navController)
                         "Moments" -> RsMomentsTab(info)
                         else -> RsProfileTab(info, onEditPhoto)
                     }
@@ -614,7 +614,7 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo, onEditPhoto: () -> Unit)
 }
 
 @Composable
-private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Unit) {
+private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Unit, navController: androidx.navigation.NavController) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var help by remember { mutableStateOf(false) }
@@ -623,11 +623,11 @@ private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Un
     val shown = if (q.isEmpty()) info.members else info.members.filter { it.gameId.toString().contains(q) }
 
     // Har member ka gender + ID level (server "party_user_card" se; aane tak icon chhupe rehte hain)
-    val cards = remember { androidx.compose.runtime.mutableStateMapOf<Long, Pair<String, Long>>() }
+    val cards = remember { androidx.compose.runtime.mutableStateMapOf<Long, ServerMessage.PartyUserCard>() }
     androidx.compose.runtime.DisposableEffect(info.members.size) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         val l: (ServerMessage) -> Unit = { m ->
-            if (m is ServerMessage.PartyUserCard) main.post { cards[m.gameId] = Pair(m.gender, m.level) }
+            if (m is ServerMessage.PartyUserCard) main.post { cards[m.gameId] = m }
         }
         BackendClient.addListener(l)
         info.members.take(40).forEach { BackendClient.partyUserCard(it.gameId) }
@@ -680,7 +680,11 @@ private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Un
                 val card = cards[m.gameId]
                 Column(Modifier.fillMaxWidth().clickable(enabled = canManage) { SoundManager.playClick(); pick = m }) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AvatarImage(m.avatar, 48.dp)
+                        // DP par tap -> is member ki poori profile
+                        Box(Modifier.clip(CircleShape).clickable {
+                            SoundManager.playClick()
+                            navController.openUserProfile(m.gameId, m.name, m.avatar, card?.royal ?: 0, card?.vip ?: "")
+                        }) { AvatarImage(m.avatar, 48.dp) }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -690,11 +694,11 @@ private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Un
                             Text("Joined for ${m.joinedDays} day(s)", color = Color(0xFF5D6F82), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width(6.dp))
-                        // Gender | ID level | role icon (owner / admin)
+                        // Order: Gender | ID level | Royal | VIP | role icon (owner / admin)
                         if (card != null) {
                             androidx.compose.foundation.Image(
                                 painter = androidx.compose.ui.res.painterResource(
-                                    if (card.first == "female") com.voiceludo.app.R.drawable.uc_ic_gender_f else com.voiceludo.app.R.drawable.uc_ic_gender_m
+                                    if (card.gender == "female") com.voiceludo.app.R.drawable.uc_ic_gender_f else com.voiceludo.app.R.drawable.uc_ic_gender_m
                                 ),
                                 contentDescription = null, modifier = Modifier.height(20.dp)
                             )
@@ -704,9 +708,17 @@ private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Un
                                     painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.uc_ic_level),
                                     contentDescription = null, modifier = Modifier.height(22.dp)
                                 )
-                                Text("${card.second}", color = Color.White, fontSize = if (card.second >= 100) 7.sp else 9.sp, fontWeight = FontWeight.Black)
+                                Text("${card.level}", color = Color.White, fontSize = if (card.level >= 100) 7.sp else 9.sp, fontWeight = FontWeight.Black)
                             }
                             Spacer(Modifier.width(6.dp))
+                            if (card.royal in 1..5) {
+                                RoyalCrown(card.royal, 26.dp)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            if (card.vip.isNotBlank()) {
+                                VipTag(card.vip, 24.dp)
+                                Spacer(Modifier.width(6.dp))
+                            }
                         }
                         if (m.role == "owner" || m.role == "admin") {
                             androidx.compose.foundation.Image(

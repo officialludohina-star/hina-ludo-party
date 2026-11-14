@@ -822,26 +822,15 @@ private fun BarsIcon(size: Dp, color: Color) {
 // Upar-left DP: sunehra chand (crescent) + jamuni ring (original app ke DP frame jaisa)
 @Composable
 private fun LobbyMoonAvatar(avatarUrl: String, onClick: () -> Unit) {
+    // Mera asli laga hua frame (server se); frame na ho / Classic ho to sirf DP, koi peela-neela ring nahi.
+    val myFrame = com.voiceludo.app.net.FrameStore.active
+    val hasFrame = myFrame.isNotBlank() && myFrame != FrameCatalog.CLASSIC
+    val dp = if (hasFrame) frameFitPhoto(myFrame, 40.dp, 54.dp) else 40.dp
     Box(Modifier.size(54.dp).clickable { onClick() }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val c = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
-            val r = this.size.minDimension * 0.34f
-            fun oval(center: Offset, rad: Float) = androidx.compose.ui.graphics.Path().apply {
-                addOval(androidx.compose.ui.geometry.Rect(center - Offset(rad, rad), Size(rad * 2f, rad * 2f)))
-            }
-            val moon = androidx.compose.ui.graphics.Path().also {
-                it.op(
-                    oval(c + Offset(-0.1f * r, 0.12f * r), r * 1.32f),
-                    oval(c + Offset(0.16f * r, -0.1f * r), r * 1.12f),
-                    androidx.compose.ui.graphics.PathOperation.Difference
-                )
-            }
-            drawPath(moon, Brush.verticalGradient(listOf(Color(0xFFFFE36A), Color(0xFFF2A81D))))
-            drawCircle(Color(0xFF8E6FD8), radius = r + 1.5.dp.toPx(), center = c, style = Stroke(width = 3.dp.toPx()))
+        Box(Modifier.size(dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+            if (avatarUrl.isBlank()) BlankAvatar(dp) else AvatarImage(avatarUrl, dp)
         }
-        Box(Modifier.size(36.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
-            if (avatarUrl.isBlank()) BlankAvatar(36.dp) else AvatarImage(avatarUrl, 36.dp)
-        }
+        if (hasFrame) FrameOverlay(myFrame, dp, Modifier.align(Alignment.Center))
     }
 }
 
@@ -1314,12 +1303,6 @@ fun PartyRoomScreen(navController: NavController) {
                                         .clickable { SoundManager.playClick(); cardUser = u },
                                     contentAlignment = Alignment.Center
                                 ) { AvatarImage(u.avatar, 36.dp) }
-                                // Laga hua profile frame (server se); tap frame ke upar bhi DP jaisa chalta hai
-                                val uFrame = com.voiceludo.app.net.FrameStore.frameOf(u.gameId)
-                                if (uFrame.isNotBlank()) {
-                                    FrameOverlay(uFrame, 36.dp, Modifier.align(Alignment.Center))
-                                    Box(Modifier.size(40.dp).clip(CircleShape).clickable { SoundManager.playClick(); cardUser = u })
-                                }
                                 DpBadgeRow(u.royal, u.vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 10.dp))
                                 if (u.banned) BanBadge(17.dp, Modifier.align(Alignment.TopEnd))
                             }
@@ -1630,7 +1613,8 @@ fun PartyRoomScreen(navController: NavController) {
             RoomUserCardSheet(
                 user = u, st = st, onDismiss = { cardUser = null },
                 onMessage = { gid -> dmWith = gid },
-                onSendGift = { gid -> giftTo = gid; showGifts = true }
+                onSendGift = { gid -> giftTo = gid; showGifts = true },
+                onOpenProfile = { pu -> navController.openUserProfile(pu.gameId, pu.name, pu.avatar, pu.royal, pu.vip) }
             )
         }
         if (showSettings) {
@@ -1776,12 +1760,6 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
                 .background(Color(0xFF1B1038)).border(2.dp, Color.White, CircleShape),
             contentAlignment = Alignment.Center
         ) { AvatarImage(b.avatar, 44.dp) }
-        val bFrame = com.voiceludo.app.net.FrameStore.frameOf(b.gameId)
-        if (bFrame.isNotBlank()) {
-            Box(Modifier.align(Alignment.CenterStart).size(50.dp), contentAlignment = Alignment.Center) {
-                FrameOverlay(bFrame, 44.dp)
-            }
-        }
         // Royal / VIP DP ke neeche chhote badge
         DpBadgeRow(b.royal, b.vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomStart).offset(x = 5.dp, y = 4.dp))
     }
@@ -1793,6 +1771,7 @@ private fun MicSeat(
     speaking: Boolean, muted: Boolean, locked: Boolean = false, music: Boolean = false,
     royal: Int = 0, vip: String = "", frame: String = "", onClick: () -> Unit
 ) {
+    // Mic seat par koi profile frame nahi dikhta (sirf DP)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(56.dp)) {
         Box(contentAlignment = Alignment.Center) {
         Box(
@@ -1838,11 +1817,6 @@ private fun MicSeat(
                 )
             }
         }
-            // Laga hua profile frame (server se) DP ke ird gird; tap frame par bhi seat jaisa chalta hai
-            if (taken && frame.isNotBlank()) {
-                FrameOverlay(frame, 46.dp, Modifier.align(Alignment.Center))
-                Box(Modifier.size(54.dp).clip(CircleShape).clickable { SoundManager.playClick(); onClick() })
-            }
             // Music chal raha ho to profile se music-notes upar uthte hue (clip ke bahar, taake poore nazar aayein)
             if (music && taken) MusicNotes(Modifier.align(Alignment.TopCenter))
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe

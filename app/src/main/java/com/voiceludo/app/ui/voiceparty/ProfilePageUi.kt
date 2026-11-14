@@ -39,6 +39,12 @@ import com.voiceludo.app.net.ServerMessage
 import com.voiceludo.app.ui.common.RemoteArt
 import com.voiceludo.app.ui.common.safeNavigate
 import com.voiceludo.app.ui.common.safePop
+import android.widget.Toast
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 
 // ============================================================================
 // Apni Profile page (DP tap karne par khulti hai) — reference screenshot jaisa:
@@ -277,11 +283,7 @@ private fun PfInfoCard(
                 }
                 PfDashH(Modifier.padding(start = 8.dp, end = 10.dp))
                 PfRow(44.dp, onEditGender) {
-                    val female = profile.gender == "female"
-                    Text(
-                        if (female) "\u2640" else "\u2642",
-                        color = if (female) Color(0xFFE0559A) else Color(0xFF3B82F6), fontSize = 22.sp, fontWeight = FontWeight.Black
-                    )
+                    GenderIcon(profile.gender, 26.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(
                         profile.gender.replaceFirstChar { it.uppercase() },
@@ -354,8 +356,11 @@ private fun PfLevelShield(level: Long) {
 // ---------------- Card 2: My League ----------------
 
 @Composable
-private fun PfLeagueCard() {
-    val rate = ProfileStatsStore.winRateX10
+private fun PfLeagueCard(
+    rate: Long = ProfileStatsStore.winRateX10,
+    wins: Long = ProfileStatsStore.wins,
+    games: Long = ProfileStatsStore.games
+) {
     PfCard {
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
@@ -370,7 +375,7 @@ private fun PfLeagueCard() {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 12.dp)) {
             PfGameStats(
                 R.drawable.pf_ludo, 61.dp, "${rate / 10}.${rate % 10}%",
-                "${ProfileStatsStore.wins} of ${ProfileStatsStore.games}", Modifier.weight(1f)
+                "$wins of $games", Modifier.weight(1f)
             )
             PfDashV(Modifier.padding(vertical = 2.dp))
             PfGameStats(R.drawable.pf_domino, 85.dp, "0.0%", "0 of 0", Modifier.weight(1f))
@@ -500,5 +505,281 @@ private fun PfRoomCard(gameId: Long, navController: NavController) {
                 }
             }
         }
+    }
+}
+
+
+// ============================================================================
+// Kisi DUSRE user ki poori profile (room mein DP / member list / Social list se DP par tap).
+// Background aur layout bilkul apni profile jaisa: ID + DP (uska laga hua frame) + Royal / VIP + level,
+// naam / flag / gender / bio (sirf dekhne ke liye), league + win rate, mile hue gifts,
+// aur neeche Message (dost hai) ya Add Friend. Data server ke "user_profile" + "party_user_gifts" se.
+// ============================================================================
+
+// Naam / DP jo tap karne wali screen pehle se jaanti hai (bots ya server se jawab aane tak dikhane ke liye)
+object UserProfileHints {
+    data class Hint(val name: String, val avatar: String, val royal: Int, val vip: String)
+    val map = HashMap<Long, Hint>()
+}
+
+fun NavController.openUserProfile(gameId: Long, name: String = "", avatar: String = "", royal: Int = 0, vip: String = "") {
+    if (gameId == 0L) return
+    UserProfileHints.map[gameId] = UserProfileHints.Hint(name, avatar, royal, vip)
+    if (gameId == BackendClient.gameId) {
+        safeNavigate("vp_profile_edit") { launchSingleTop = true }   // apni DP -> apni (edit wali) profile
+    } else {
+        safeNavigate("vp_user/$gameId") { launchSingleTop = true }
+    }
+}
+
+@Composable
+fun UserProfileScreen(navController: NavController, gameId: Long) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val hint = remember(gameId) { UserProfileHints.map[gameId] }
+    var info by remember(gameId) { mutableStateOf<ServerMessage.UserProfileMsg?>(null) }
+    var gifts by remember(gameId) { mutableStateOf<List<ServerMessage.ReceivedGift>>(emptyList()) }
+    var giftsLoaded by remember(gameId) { mutableStateOf(false) }
+    var requested by remember(gameId) { mutableStateOf(false) }
+    var idCopied by remember(gameId) { mutableStateOf(false) }
+    var enlargeUrl by remember { mutableStateOf<String?>(null) }
+    RoyalPhotoViewer(enlargeUrl) { enlargeUrl = null }
+    FriendsStore.ensure(context)
+
+    DisposableEffect(gameId) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m ->
+            when {
+                m is ServerMessage.UserProfileMsg && m.gameId == gameId -> main.post { info = m }
+                m is ServerMessage.PartyUserGifts && m.gameId == gameId -> main.post { gifts = m.gifts; giftsLoaded = true }
+                m is ServerMessage.PartyGift && m.toGameId == gameId -> main.post { BackendClient.partyUserGifts(gameId) }
+                m is ServerMessage.FriendResult && m.action == "request" && m.gameId == gameId -> main.post {
+                    Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show()
+                    if (m.ok) requested = true
+                }
+                else -> {}
+            }
+        }
+        BackendClient.addListener(l)
+        BackendClient.userProfile(gameId)
+        BackendClient.partyUserGifts(gameId)
+        onDispose { BackendClient.removeListener(l) }
+    }
+
+    val p = info
+    val name = (p?.name?.takeIf { it.isNotBlank() } ?: hint?.name ?: "").ifBlank { "ID:$gameId" }
+    val avatar = (p?.avatar?.takeIf { it.isNotBlank() } ?: hint?.avatar ?: "")
+    val royal = p?.royal ?: hint?.royal ?: 0
+    val vip = p?.vip ?: hint?.vip ?: ""
+    val frame = p?.frame?.takeIf { it.isNotBlank() } ?: FrameStore_frameOf(gameId)
+    val isFriend = FriendsStore.friends.any { it.gameId == gameId } || p?.relation == "friend"
+    val isPending = requested || p?.relation == "pending_out"
+
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF262A35), Color(0xFF2A3340), Color(0xFF262C3A)))
+        )
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            UpHeader(royal, navController)
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Spacer(Modifier.height(8.dp))
+                PfCard {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        // ---- Left: ID, DP (frame ke saath), Royal / VIP, level ----
+                        Column(Modifier.width(138.dp).padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(
+                                Modifier.clickable {
+                                    SoundManager.playClick()
+                                    clipboard.setText(AnnotatedString(gameId.toString()))
+                                    idCopied = true
+                                },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("ID:$gameId", color = Color(0xFF3FA383), fontSize = 15.sp, fontWeight = FontWeight.Black)
+                                Spacer(Modifier.width(4.dp))
+                                if (idCopied) Text("\u2713", color = Color(0xFF2BB08C), fontSize = 14.sp, fontWeight = FontWeight.Black)
+                                else Image(painterResource(R.drawable.pf_idcopy), "Copy ID", Modifier.size(16.dp, 16.dp))
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier.size(54.dp).clip(CircleShape).background(Color(0xFF0D2818))
+                                        .then(if (frame.isBlank()) Modifier.border(2.5.dp, Color(0xFF2BB08C), CircleShape) else Modifier)
+                                ) { AvatarImage(avatar, 54.dp) }
+                                if (frame.isNotBlank()) FrameOverlay(frame, 54.dp)
+                                Box(
+                                    Modifier.size(54.dp).clip(CircleShape).clickable(
+                                        interactionSource = remember { MutableInteractionSource() }, indication = null
+                                    ) { royalEnlargeTap(context, avatar) { enlargeUrl = it } }
+                                )
+                            }
+                            if (royal in 1..5 || vip.isNotBlank()) {
+                                Spacer(Modifier.height(6.dp))
+                                DpBadgeRow(royal, vip, vipSize = 30.dp, royalSize = 30.dp)
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                PfLevelShield(p?.level ?: 1L)
+                                Spacer(Modifier.width(4.dp))
+                                Text("Lv.${p?.level ?: 1L}", color = PfTitle, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                        PfDashV(Modifier.padding(vertical = 8.dp))
+                        // ---- Right: naam / flag / gender / bio ----
+                        Column(Modifier.weight(1f)) {
+                            UpRow(44.dp) {
+                                Text(
+                                    name, color = PfText, fontSize = 16.sp, fontWeight = FontWeight.Black,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                )
+                            }
+                            PfDashH(Modifier.padding(start = 8.dp, end = 10.dp))
+                            UpRow(44.dp) {
+                                val fn = p?.flagName.orEmpty()
+                                if (fn.isNotBlank()) {
+                                    Text(p?.flagIcon.orEmpty(), fontSize = 22.sp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        fn, color = PfText, fontSize = 17.sp, fontWeight = FontWeight.Black,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    Text("\u2014", color = Color(0xFF8FB5A9), fontSize = 17.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                            PfDashH(Modifier.padding(start = 8.dp, end = 10.dp))
+                            UpRow(44.dp) {
+                                val g = p?.gender ?: "male"
+                                GenderIcon(g, 26.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    g.replaceFirstChar { it.uppercase() },
+                                    color = PfText, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
+                                )
+                            }
+                            PfDashH(Modifier.padding(start = 8.dp, end = 10.dp))
+                            UpRow(60.dp) {
+                                val bio = p?.bio.orEmpty()
+                                Text(
+                                    bio.ifEmpty { "Bio is left empty" },
+                                    color = if (bio.isEmpty()) Color(0xFF8FB5A9) else PfText,
+                                    fontSize = 14.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium,
+                                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+                PfLeagueCard(p?.winRateX10 ?: 0L, p?.wins ?: 0L, p?.games ?: 0L)
+                UpGiftsCard(gifts, giftsLoaded)
+                Spacer(Modifier.height(20.dp))
+            }
+            // ---- Neeche: Message (dost) / Add Friend ----
+            if (gameId != BackendClient.gameId && p?.relation != "self") {
+                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        isFriend -> UpActionButton("\uD83D\uDCAC  Message", true) {
+                            navController.safeNavigate("vp_dm/$gameId") { launchSingleTop = true }
+                        }
+                        isPending -> UpActionButton("Request Sent", false) { }
+                        else -> UpActionButton("\uD83D\uDC64+  Add Friend", true) { BackendClient.sendFriendRequest(gameId) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// FrameStore (net) se kisi ka frame; server ka jawab aane se pehle jo room se mila wahi
+private fun FrameStore_frameOf(gameId: Long): String = com.voiceludo.app.net.FrameStore.frameOf(gameId)
+
+@Composable
+private fun UpHeader(royal: Int, navController: NavController) {
+    Box(
+        Modifier.fillMaxWidth().background(
+            Brush.verticalGradient(listOf(Color(0xFF252C3C), Color(0xFF222836), Color(0xFF147A55)))
+        )
+    ) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                if (royal in 1..5) RemoteArt(royalCrownUrl(royal), Modifier.fillMaxSize(), ContentScale.Fit)
+                else Image(painterResource(R.drawable.pf_crown), "Royal", Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.weight(1f))
+            Image(
+                painterResource(R.drawable.pf_close), "Close",
+                Modifier.size(30.dp).clickable { SoundManager.playClick(); navController.safePop() }
+            )
+        }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(Color(0xFF2FA06C)))
+    }
+}
+
+// Sirf dikhane wali row (tap nahi, arrow nahi)
+@Composable
+private fun UpRow(minHeight: Dp, content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = minHeight).padding(start = 12.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
+}
+
+@Composable
+private fun UpGiftsCard(gifts: List<ServerMessage.ReceivedGift>, loaded: Boolean) {
+    PfCard {
+        Text(
+            "Gifts", color = PfTitle, fontSize = 19.sp, fontWeight = FontWeight.Black,
+            modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp)
+        )
+        PfDashH(Modifier.padding(horizontal = 18.dp))
+        Spacer(Modifier.height(12.dp))
+        if (gifts.isEmpty()) {
+            Text(
+                if (loaded) "No gifts yet" else "Loading...", color = Color(0xFF8FB5A9), fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp), textAlign = TextAlign.Center
+            )
+        } else {
+            gifts.chunked(4).forEach { rowItems ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                    rowItems.forEach { g ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            AsyncImage(
+                                model = stickerUrl(g.id), contentDescription = g.name,
+                                contentScale = ContentScale.Fit, modifier = Modifier.size(60.dp)
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFCFE5DD))
+                                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                            ) { Text("${g.count}", color = PfTitle, fontSize = 13.sp, fontWeight = FontWeight.Black) }
+                        }
+                    }
+                    repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+// Peela button (Yalla jaisa): enabled na ho to grey
+@Composable
+private fun UpActionButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        Modifier
+            .fillMaxWidth(0.72f)
+            .clip(shape)
+            .background(Brush.verticalGradient(if (enabled) listOf(Color(0xFFFFD84A), Color(0xFFFFB300)) else listOf(Color(0xFFC9C9C9), Color(0xFFA6A6A6))))
+            .border(1.5.dp, if (enabled) Color(0xFFE59A00) else Color(0xFF8E8E8E), shape)
+            .then(if (enabled) Modifier.clickable { SoundManager.playClick(); onClick() } else Modifier)
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = if (enabled) Color(0xFF7A4300) else Color(0xFF6E6E6E), fontSize = 20.sp, fontWeight = FontWeight.Black, maxLines = 1)
     }
 }

@@ -48,7 +48,8 @@ object FriendsStore {
     fun thread(gameId: Long): List<ServerMessage.DmLine> = threads[gameId] ?: emptyList()
     fun unreadOf(gameId: Long): Int = unread[gameId] ?: 0
     // Sab dosto ke milakar kitne message padhe nahi gaye — Social tab / nav icon ke red badge ke liye.
-    fun totalUnread(): Int = unread.values.sum()
+    // Sirf asli dosto ka (list mein jo dikhte hain); purane/anjaan ID ka bacha hua count badge mein nahi judta.
+    fun totalUnread(): Int = friends.sumOf { unread[it.gameId] ?: 0 }
     fun peer(gameId: Long): ServerMessage.FriendItem? =
         friends.firstOrNull { it.gameId == gameId } ?: peers[gameId]
 
