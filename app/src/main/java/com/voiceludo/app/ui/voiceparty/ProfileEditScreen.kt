@@ -225,7 +225,9 @@ fun ProfileEditScreen(navController: NavController) {
         if (profCfg != null && profCfg.bgColor.isNotBlank()) {
             Box(Modifier.fillMaxSize().background(parseConfigColor(profCfg.bgColor, Color(0xFF06170f))))
         }
-        if (profCfg != null && profCfg.bgImage.isNotBlank()) {
+        // Purana "Edit Profile" wala baked background (admin mein pehle save ho chuka ho sakta hai) ab kabhi nahi dikhta —
+        // nayi Yalla-style page ka apna dark background hi chalta hai. Koi nayi alag image set karo to wo dikhegi.
+        if (profCfg != null && profCfg.bgImage.isNotBlank() && !profCfg.bgImage.contains("W4MZk05H")) {
             RemoteArt(profCfg.bgImage, Modifier.fillMaxSize(), ContentScale.Crop)
         } else {
             // Default: reference jaisa gehra (dark) background
