@@ -74,9 +74,9 @@ import java.util.Locale
 // ============================================================================
 
 // ---- Panel colors ----
-private val PnBg: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_bg", Color(0xFF0D1B2A))
-private val PnBar: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_bar", Color(0xFF0F2438))
-private val PnCard: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_card", Color(0xFF12263B))
+private val PnBg: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_bg", Color(0xFF101F26))
+private val PnBar: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_bar", Color(0xFF111F2A))
+private val PnCard: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_card", Color(0xFF112232))
 private val PnBlue: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_blue", Color(0xFF2F86D6))
 private val PnHint: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_hint", Color(0xFF8FA3B8))
 private val PnGold: Color get() = com.voiceludo.app.ui.common.cfgColor("pn_gold", Color(0xFFFFC21A))
@@ -110,9 +110,9 @@ private val TierColors = listOf(
 )
 
 @Composable
-private fun TierInfoRow(icon: String, title: String, text: String) {
+private fun TierInfoRow(icon: Int, title: String, text: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(icon, fontSize = 22.sp, modifier = Modifier.width(34.dp))
+        androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(icon), contentDescription = null, modifier = Modifier.width(34.dp).height(30.dp).padding(end = 4.dp))
         Column {
             Text(title, color = Color(0xFF1E5B46), fontSize = 18.sp, fontWeight = FontWeight.Black)
             Text(text, color = Color(0xFF3DBB7B), fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -134,10 +134,10 @@ private fun RoomUpgradeDialog(info: ServerMessage.PartyInfo, onClose: () -> Unit
             // ---- title + close ----
             Box(Modifier.fillMaxWidth().padding(top = 34.dp, bottom = 10.dp, start = 12.dp, end = 12.dp)) {
                 Text("Upgrade Room", color = Color(0xFF7DF0AE), fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
-                Box(
-                    Modifier.align(Alignment.CenterEnd).size(34.dp).clip(CircleShape).background(Color(0xFF3DDC84)).clickable { onClose() },
-                    contentAlignment = Alignment.Center
-                ) { Text("\u2715", color = Color(0xFF0E4A3E), fontSize = 16.sp, fontWeight = FontWeight.Black) }
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.tier_close_x), contentDescription = "Close",
+                    modifier = Modifier.align(Alignment.CenterEnd).size(36.dp).clickable { onClose() }
+                )
             }
             if (tiers.isEmpty()) {
                 Text(
@@ -199,19 +199,19 @@ private fun RoomUpgradeDialog(info: ServerMessage.PartyInfo, onClose: () -> Unit
                     .clip(RoundedCornerShape(12.dp)).background(Color(0xFFEAF8F1)).padding(14.dp)
             ) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    TierInfoRow("\uD83D\uDCCA", "Room Capacity", "Maximum ${t.liveMax} users are allowed in a room at the same time\n(Room owner excluded)")
+                    TierInfoRow(com.voiceludo.app.R.drawable.tier_info_capacity, "Room Capacity", "Maximum ${t.liveMax} users are allowed in a room at the same time\n(Room owner excluded)")
                     TierInfoRow(
-                        "\uD83D\uDC64", "Room Admin",
+                        com.voiceludo.app.R.drawable.tier_info_admin, "Room Admin",
                         "Maximum ${t.adminMax} admins" + if (t.deputyMax > 0) " (including ${t.deputyMax} deputy owner)" else ""
                     )
-                    TierInfoRow("\uD83E\uDDD1", "Room Member", "Maximum ${t.memberMax} room members")
+                    TierInfoRow(com.voiceludo.app.R.drawable.tier_info_member, "Room Member", "Maximum ${t.memberMax} room members")
                     TierInfoRow(
-                        "\uD83C\uDFC5", "Room Rank",
+                        com.voiceludo.app.R.drawable.tier_info_rank, "Room Rank",
                         "Room popularity index increases ${t.pop} times. The higher the popularity index, the higher the rank on the room lists."
                     )
-                    if (t.welcome) TierInfoRow("\uD83C\uDF89", "Welcome Message", "Users can receive Welcome Message when entering this type of rooms")
+                    if (t.welcome) TierInfoRow(com.voiceludo.app.R.drawable.tier_info_welcome, "Welcome Message", "Users can receive Welcome Message when entering this type of rooms")
                     if (t.autoClean) TierInfoRow(
-                        "\uD83E\uDDF9", "Auto Remove Inactive Members",
+                        com.voiceludo.app.R.drawable.tier_info_clean, "Auto Remove Inactive Members",
                         "The room owner can turn on the feature to automatically remove inactive members in the room regularly."
                     )
                 }
@@ -219,14 +219,20 @@ private fun RoomUpgradeDialog(info: ServerMessage.PartyInfo, onClose: () -> Unit
                 Spacer(Modifier.height(8.dp))
                 if (sel > info.tier && info.isOwner) {
                     Box(
-                        Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(14.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFFFFE04A), Color(0xFFF2A900))))
-                            .clickable { confirm = true }.padding(horizontal = 44.dp, vertical = 8.dp),
+                        Modifier.align(Alignment.CenterHorizontally).width(190.dp).height(48.dp).clickable { confirm = true },
                         contentAlignment = Alignment.Center
                     ) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.tier_btn_upgrade), contentDescription = null,
+                            modifier = Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds
+                        )
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("\uD83D\uDC8E ${t.price}", color = Color(0xFF7A4B00), fontSize = 22.sp, fontWeight = FontWeight.Black)
-                            Text("Upgrade", color = Color(0xFF7A4B00), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.tier_gem), contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("${t.price}", color = Color(0xFF7A4B00), fontSize = 19.sp, fontWeight = FontWeight.Black)
+                            }
+                            Text("Upgrade", color = Color(0xFF7A4B00), fontSize = 17.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 } else {
@@ -362,14 +368,14 @@ private fun RsRefreshOnRoomChange() {
 // 1) PANEL — Profile | Members | Moments
 // ============================================================================
 @Composable
-fun RoomPanelOverlay(navController: androidx.navigation.NavController, modifier: Modifier = Modifier, onClose: () -> Unit, onOpenSettings: () -> Unit) {
+fun RoomPanelOverlay(navController: androidx.navigation.NavController, modifier: Modifier = Modifier, onClose: () -> Unit, onOpenSettings: () -> Unit, onEditPhoto: () -> Unit = {}) {
     val info = PartyStore.info
     var tab by remember { mutableStateOf("Profile") }
     RsRefreshOnRoomChange()
     BackHandler { onClose() }
 
     Box(
-        modifier.fillMaxSize().background(Color(0x88000000))
+        modifier.fillMaxSize().background(Color(0xD9020D13))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -385,10 +391,13 @@ fun RoomPanelOverlay(navController: androidx.navigation.NavController, modifier:
                         val sel = tab == t
                         Box(
                             Modifier.weight(1f).fillMaxHeight()
-                                .background(if (sel) Brush.verticalGradient(listOf(Color(0xFF14406E), Color(0xFF0F2D52))) else SolidColor(Color.Transparent))
                                 .clickable { SoundManager.playClick(); tab = t },
                             contentAlignment = Alignment.Center
                         ) {
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(if (sel) com.voiceludo.app.R.drawable.pn_tab_sel else com.voiceludo.app.R.drawable.pn_tab_idle),
+                                contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds
+                            )
                             Text(t, color = if (sel) Color.White else PnBlue, fontSize = 15.sp, fontWeight = FontWeight.Black)
                         }
                     }
@@ -397,7 +406,7 @@ fun RoomPanelOverlay(navController: androidx.navigation.NavController, modifier:
                         contentAlignment = Alignment.Center
                     ) {
                         com.voiceludo.app.ui.common.CfgIcon("rmPanelClose", 44.dp, 44.dp) {
-                            Text("\u2716", color = PnBlue, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                            androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_close_x), contentDescription = "Close", modifier = Modifier.size(34.dp))
                         }
                     }
                 }
@@ -409,7 +418,7 @@ fun RoomPanelOverlay(navController: androidx.navigation.NavController, modifier:
                     when (tab) {
                         "Members" -> RsMembersTab(info, onOpenSettings)
                         "Moments" -> RsMomentsTab(info)
-                        else -> RsProfileTab(info)
+                        else -> RsProfileTab(info, onEditPhoto)
                     }
                 }
             }
@@ -420,7 +429,7 @@ fun RoomPanelOverlay(navController: androidx.navigation.NavController, modifier:
 }
 
 @Composable
-private fun RsProfileTab(info: ServerMessage.PartyInfo) {
+private fun RsProfileTab(info: ServerMessage.PartyInfo, onEditPhoto: () -> Unit) {
     val context = LocalContext.current
     var dlg by remember { mutableStateOf("") } // name | ann | leave | join
     var showUpgrade by remember { mutableStateOf(false) }
@@ -432,19 +441,30 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PnCard).padding(10.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("ID: ${info.ownerGameId}", color = PnHint, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    Text("ID: ${info.ownerGameId}", color = PnHint, fontSize = 15.sp, fontWeight = FontWeight.Black)
                     Spacer(Modifier.width(6.dp))
-                    Text(
-                        "\uD83D\uDCCB", fontSize = 14.sp,
-                        modifier = Modifier.clickable {
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_copy_id),
+                        contentDescription = "Copy ID",
+                        modifier = Modifier.size(18.dp).clickable {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("room id", info.ownerGameId.toString()))
                             rsToast(context, "ID copied")
                         }
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                AvatarImage(info.avatar, 64.dp)
+                Spacer(Modifier.height(8.dp))
+                // Room DP (gol kone wali square) + pencil: room ki photo / profile update
+                Box(Modifier.size(80.dp).clickable { SoundManager.playClick(); onEditPhoto() }) {
+                    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                        AvatarImage(info.avatar, 80.dp)
+                    }
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_pencil_badge),
+                        contentDescription = "Edit",
+                        modifier = Modifier.align(Alignment.BottomEnd).size(28.dp)
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -477,11 +497,14 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo) {
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Room Level", color = PnHint, fontSize = 13.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-            Box(
-                Modifier.size(26.dp).clip(CircleShape).background(PnGreen).border(2.dp, Color(0xFFF0C040), CircleShape),
-                contentAlignment = Alignment.Center
-            ) { Text("${info.level}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black) }
+            Text("Room Level", color = PnHint, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            Box(contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.uc_ic_level),
+                    contentDescription = null, modifier = Modifier.height(30.dp)
+                )
+                Text("${info.level}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+            }
             Spacer(Modifier.width(6.dp))
             val frac = if (info.expMax > 0) (info.exp.toFloat() / info.expMax.toFloat()).coerceIn(0f, 1f) else 0f
             Box(Modifier.width(130.dp).height(18.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF0A1622))) {
@@ -538,10 +561,10 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo) {
                     "Club Name" to info.name,
                     "Club Tier" to (if (info.level > 0) "Lv ${info.level}" else "No Data")
                 ).forEach { (label, value) ->
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(6.dp))) {
+                    androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_tile), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds)
                     Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(6.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFF12253A), Color(0xFF14406E))))
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(label, color = PnHint, fontSize = 12.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
@@ -550,6 +573,7 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo) {
                             value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
                         )
+                    }
                     }
                 }
             }
@@ -598,70 +622,102 @@ private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Un
     val q = query.trim()
     val shown = if (q.isEmpty()) info.members else info.members.filter { it.gameId.toString().contains(q) }
 
+    // Har member ka gender + ID level (server "party_user_card" se; aane tak icon chhupe rehte hain)
+    val cards = remember { androidx.compose.runtime.mutableStateMapOf<Long, Pair<String, Long>>() }
+    androidx.compose.runtime.DisposableEffect(info.members.size) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m ->
+            if (m is ServerMessage.PartyUserCard) main.post { cards[m.gameId] = Pair(m.gender, m.level) }
+        }
+        BackendClient.addListener(l)
+        info.members.take(40).forEach { BackendClient.partyUserCard(it.gameId) }
+        onDispose { BackendClient.removeListener(l) }
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Members: ${info.memberCount}/${info.memberMax}", color = PnHint, fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Members: ${info.memberCount}/${info.memberMax}", color = PnHint, fontSize = 17.sp, fontWeight = FontWeight.Black)
             Spacer(Modifier.width(10.dp))
-            Box(
-                Modifier.size(32.dp).clip(CircleShape).background(Color(0xFF2A3F55)).clickable { help = true },
-                contentAlignment = Alignment.Center
-            ) { Text("?", color = PnHint, fontSize = 18.sp, fontWeight = FontWeight.Black) }
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_help),
+                contentDescription = "Help", modifier = Modifier.size(22.dp).clickable { help = true }
+            )
             Spacer(Modifier.weight(1f))
-            Box(
-                Modifier.size(width = 100.dp, height = 50.dp).clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF123A5C)).border(2.dp, Color(0xFF1D86B8), RoundedCornerShape(12.dp))
-                    .clickable {
-                        SoundManager.playClick()
-                        if (info.isAdmin) onOpenSettings() else rsToast(context, "Only admins can manage the room")
-                    },
-                contentAlignment = Alignment.Center
-            ) { Text("\u2699\uFE0F", fontSize = 26.sp) }
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_gear_btn),
+                contentDescription = "Settings",
+                modifier = Modifier.size(width = 62.dp, height = 32.dp).clickable {
+                    SoundManager.playClick()
+                    if (info.isAdmin) onOpenSettings() else rsToast(context, "Only admins can manage the room")
+                }
+            )
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            RsField(
-                query, { if (it.length <= 16) query = it }, "Search by ID", Modifier.weight(1f),
-                textColor = Color.White, hintColor = Color(0xFF3F7DB8), bg = Color(0xFF10263B),
-                borderColor = Color(0xFF1D5E9A), numeric = true
-            )
+            Box(Modifier.weight(1f).height(40.dp)) {
+                androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_search_pill), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds)
+                RsField(
+                    query, { if (it.length <= 16) query = it }, "Search by ID", Modifier.fillMaxSize(),
+                    textColor = Color.White, hintColor = Color(0xFF2E7DBB), bg = Color.Transparent,
+                    borderColor = Color.Transparent, numeric = true
+                )
+            }
             Spacer(Modifier.width(10.dp))
-            Box(
-                Modifier.size(50.dp).clip(CircleShape).background(Color(0xFF123A5C)).border(2.dp, Color(0xFF1D86B8), CircleShape)
-                    .clickable { SoundManager.playClick(); query = "" },
-                contentAlignment = Alignment.Center
-            ) { Text(if (q.isEmpty()) "\uD83D\uDD0D" else "\u2716", fontSize = 22.sp, color = Color.White) }
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_search_btn),
+                contentDescription = "Search",
+                modifier = Modifier.size(40.dp).clickable { SoundManager.playClick(); query = "" }
+            )
         }
         if (shown.isEmpty()) {
             Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
-                Text(if (q.isEmpty()) "No members yet" else "No member with this ID", color = PnHint, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(if (q.isEmpty()) "No members yet" else "No member with this ID", color = PnHint, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(shown) { m ->
                 val canManage = info.isAdmin && m.role != "owner" && m.gameId != BackendClient.gameId &&
                     (info.isOwner || m.role == "member")
+                val card = cards[m.gameId]
                 Column(Modifier.fillMaxWidth().clickable(enabled = canManage) { SoundManager.playClick(); pick = m }) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AvatarImage(m.avatar, 62.dp)
-                        Spacer(Modifier.width(14.dp))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AvatarImage(m.avatar, 48.dp)
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    m.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                when (m.role) {
-                                    "owner" -> Text("\uD83D\uDC51", fontSize = 17.sp)
-                                    "admin" -> Text("\u2B50", fontSize = 17.sp)
-                                }
-                                if (m.online) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFF3DFF9A)))
-                                }
-                            }
-                            Text("Joined for ${m.joinedDays} day(s)", color = Color(0xFF5D6F82), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                m.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            Text("Joined for ${m.joinedDays} day(s)", color = Color(0xFF5D6F82), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
-                        if (canManage) Text("\u22EE", color = PnBlue, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                        Spacer(Modifier.width(6.dp))
+                        // Gender | ID level | role icon (owner / admin)
+                        if (card != null) {
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(
+                                    if (card.first == "female") com.voiceludo.app.R.drawable.uc_ic_gender_f else com.voiceludo.app.R.drawable.uc_ic_gender_m
+                                ),
+                                contentDescription = null, modifier = Modifier.height(20.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Box(contentAlignment = Alignment.Center) {
+                                androidx.compose.foundation.Image(
+                                    painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.uc_ic_level),
+                                    contentDescription = null, modifier = Modifier.height(22.dp)
+                                )
+                                Text("${card.second}", color = Color.White, fontSize = if (card.second >= 100) 7.sp else 9.sp, fontWeight = FontWeight.Black)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        if (m.role == "owner" || m.role == "admin") {
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_member_star),
+                                contentDescription = m.role, modifier = Modifier.height(24.dp)
+                            )
+                        }
+                        if (canManage) {
+                            Spacer(Modifier.width(6.dp))
+                            Text("\u22EE", color = PnBlue, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                        }
                     }
                     RsDivider(color = Color(0x33FFFFFF))
                 }
@@ -865,6 +921,7 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                         "remove" -> com.voiceludo.app.ui.common.cfgLabel("rmSetTitleRemove", "Remove Members")
                         "blocked" -> com.voiceludo.app.ui.common.cfgLabel("rmSetTitleBlocked", "Room Entry Blocked List")
                         "ops" -> com.voiceludo.app.ui.common.cfgLabel("rmSetTitleOps", "Operation Records")
+                        "keywords" -> "Keyword Blocking"
                         else -> com.voiceludo.app.ui.common.cfgLabel("rmSetTitle", "Settings")
                     },
                     color = StHeadText,
@@ -877,7 +934,7 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                     contentAlignment = Alignment.Center
                 ) {
                     com.voiceludo.app.ui.common.CfgIcon("rmSetClose", 64.dp, 64.dp) {
-                        Text("\u2716", color = StHeadText, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                        androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.tier_close_x), contentDescription = "Close", modifier = Modifier.size(40.dp))
                     }
                 }
             }
@@ -899,6 +956,7 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                     "remove" -> StRemovePage(info, onPick = { confirmRemove = it }, onKick = { gid, dur -> BackendClient.partyKick(gid, dur) })
                     "blocked" -> StBlockedPage(info)
                     "ops" -> StOpsPage(info)
+                    "keywords" -> StKeywordsPage(info)
                     else -> Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -908,10 +966,10 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                             Row(Modifier.fillMaxWidth().padding(14.dp)) {
                                 Box(Modifier.clickable { SoundManager.playClick(); onEditPhoto() }) {
                                     AvatarImage(info.avatar, 84.dp)
-                                    Box(
-                                        Modifier.align(Alignment.BottomEnd).size(34.dp).clip(CircleShape).background(Color(0xFF3A3F42)),
-                                        contentAlignment = Alignment.Center
-                                    ) { Text("\u270F\uFE0F", fontSize = 17.sp) }
+                                    androidx.compose.foundation.Image(
+                                        painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_pencil_badge), contentDescription = "Edit",
+                                        modifier = Modifier.align(Alignment.BottomEnd).size(34.dp)
+                                    )
                                 }
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
@@ -947,7 +1005,9 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                         StCard {
                             StRow("Mic Permission", value = rsPermLabel(info.micPerm), key = "rmSetRowMicPerm") { needAdmin { dlg = "mic" } }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
-                            StRow("Mic Settings", value = if (info.seatsShown >= 10) "10 Mic" else "5 Mic", key = "rmSetRowMicSet") { needOwner { dlg = "seats" } }
+                            StRow("Messaging Restrictions", hint = "Set messaging restrictions for the room") { needAdmin { dlg = "msg" } }
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
+                            StRow("Keyword Blocking", hint = "Messages containing blocked keywords will be hidden in the room") { needAdmin { page = "keywords" } }
                         }
 
                         // ---- Admin / Fee ----
@@ -978,6 +1038,17 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
 
                         // ---- Members tools ----
                         StCard {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Auto Remove Inactive Members", color = StText, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                                androidx.compose.material3.Switch(
+                                    checked = info.autoRemove,
+                                    onCheckedChange = { on -> needOwner { BackendClient.partyAdminFlag("auto_remove", on) } }
+                                )
+                            }
+                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
                             StRow("Remove Members", key = "rmSetRowRemove") { needAdmin { page = "remove" } }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
                             StRow("Room Entry Blocked List", key = "rmSetRowBlocked") { needAdmin { page = "blocked" } }
@@ -1007,6 +1078,11 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                         listOf("5" to "5 Mic  (hide the locked mics)", "10" to "10 Mic"),
                         if (info.seatsShown >= 10) "10" else "5",
                         onPick = { BackendClient.partySetSeatMode(it.toInt()); dlg = "" }, onDismiss = { dlg = "" }
+                    )
+                    "msg" -> RsChoiceDialog(
+                        "Messaging Restrictions",
+                        listOf("all" to "Everyone can message", "members" to "Members only", "admins" to "Admins only", "none" to "Nobody (muted)"),
+                        info.msgPerm, onPick = { BackendClient.partyAdminStr("msg_perm", it); dlg = "" }, onDismiss = { dlg = "" }
                     )
                     "mic" -> RsChoiceDialog(
                         "Mic Permission",
@@ -1054,6 +1130,41 @@ private fun StPageBox(content: @Composable () -> Unit) {
 private fun StEmpty(text: String) {
     Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
         Text(text, color = StHint, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun StKeywordsPage(info: ServerMessage.PartyInfo) {
+    var word by remember { mutableStateOf("") }
+    StPageBox {
+        Text(
+            "Messages containing blocked keywords will be hidden in the room",
+            color = StHint, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(14.dp)
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            RsField(
+                word, { if (it.length <= 20) word = it }, "Add a keyword", Modifier.weight(1f),
+                textColor = StText, hintColor = StHint, bg = Color.White, borderColor = StDivider
+            )
+            Spacer(Modifier.width(8.dp))
+            StSmallButton("Add") {
+                val w = word.trim()
+                if (w.isNotEmpty() && w !in info.keywords) BackendClient.partyAdminWords(info.keywords + w)
+                word = ""
+            }
+        }
+        if (info.keywords.isEmpty()) StEmpty("No blocked keywords")
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(info.keywords) { k ->
+                Column(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(k, color = StText, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                        StSmallButton("Remove", danger = true) { BackendClient.partyAdminWords(info.keywords - k) }
+                    }
+                    RsDivider(Modifier.padding(horizontal = 14.dp), color = StDivider)
+                }
+            }
+        }
     }
 }
 

@@ -313,9 +313,9 @@ sealed class ServerMessage {
     // (purane) connection ko turant band kar diya hai, 1 ID = 1 device rule ke tehat.
     data class ForceLogout(val message: String) : ServerMessage()
     // ---- Party voice room (5 mic seats) — backend party.go ----
-    data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long, val locked: Boolean = false, val muted: Boolean = false, val music: Boolean = false)
+    data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long, val locked: Boolean = false, val muted: Boolean = false, val music: Boolean = false, val ownerLocked: Boolean = false, val royal: Int = 0, val vip: String = "")
     // Room mein maujood banda (upar ki DP list + DP tap card). role: owner | admin | member | guest
-    data class PartyUser(val gameId: Long, val name: String, val avatar: String, val role: String, val banned: Boolean)
+    data class PartyUser(val gameId: Long, val name: String, val avatar: String, val role: String, val banned: Boolean, val royal: Int = 0, val vip: String = "")
     data class PartyState(
         val roomId: String, val name: String, val ownerGameId: Long, val members: Int,
         val mySeat: Int, val seats: List<PartySeatInfo>, val ownerAvatar: String = "",
@@ -329,8 +329,10 @@ sealed class ServerMessage {
         // ROOM ki apni DP (owner ki profile DP se alag); khali = owner ki DP
         val roomAvatar: String = ""
     ) : ServerMessage()
+    // Owner/admin ne mujhe mic par bulaya (backend party_invite)
+    data class PartyInvite(val seat: Int, val name: String) : ServerMessage()
     // Koi room mein aaya — neeche 2-3 sec ki patti ke liye
-    data class PartyJoin(val name: String, val gameId: Long, val avatar: String, val role: String = "guest") : ServerMessage()
+    data class PartyJoin(val name: String, val gameId: Long, val avatar: String, val role: String = "guest", val royal: Int = 0, val vip: String = "") : ServerMessage()
     // Room panel (Profile / Members / Moments) + Settings — backend party.go "party_info"
     data class PartyMember(val gameId: Long, val name: String, val avatar: String, val role: String, val joinedDays: Int, val inactiveDays: Int, val online: Boolean)
     // kind: "kick" | "ban"; until = kick ki miyaad ka end (ms), 0 = hamesha
@@ -364,7 +366,7 @@ sealed class ServerMessage {
     data class ReceivedGift(val id: String, val name: String, val count: Long)
     data class PartyUserGifts(val gameId: Long, val total: Long, val gifts: List<ReceivedGift>) : ServerMessage()
     // Room card ke liye: kisi user ka gender (male|female) aur ID level (Events wala player level)
-    data class PartyUserCard(val gameId: Long, val gender: String, val level: Long) : ServerMessage()
+    data class PartyUserCard(val gameId: Long, val gender: String, val level: Long, val royal: Int = 0, val vip: String = "") : ServerMessage()
     // Room ki Trophy: kis ne kitne diamonds gifts par kharch kiye (mode "24h" ya "7d")
     data class TrophyRow(val gameId: Long, val name: String, val avatar: String, val amount: Long)
     data class PartyTrophy(val mode: String, val total: Long, val rows: List<TrophyRow>) : ServerMessage()
@@ -785,6 +787,14 @@ object BackendClient {
     // seat 0..4 = us seat par baitho, -1 = seat chhodo
     fun partySeat(seat: Int) {
         send(JSONObject().put("type", "party_seat").put("seat", seat))
+    }
+    // Owner/admin: khali mic seat lock (true) / unlock (false)
+    fun partySeatLock(seat: Int, lock: Boolean) {
+        send(JSONObject().put("type", "party_seat_lock").put("seat", seat).put("flag", lock))
+    }
+    // Owner/admin: room ke kisi user ko mic par bulao
+    fun partyInvite(seat: Int, gameId: Long) {
+        send(JSONObject().put("type", "party_invite").put("seat", seat).put("game_id", gameId))
     }
     // ---- Room panel / settings (party.go) ----
     fun partyInfo() {
@@ -1338,7 +1348,9 @@ object BackendClient {
                         ServerMessage.PartySeatInfo(
                             seat = o.optInt("seat", i), taken = o.optBoolean("taken"),
                             name = o.optString("name"), avatar = o.optString("avatar"), gameId = o.optLong("game_id"),
-                            locked = o.optBoolean("locked"), muted = o.optBoolean("muted"), music = o.optBoolean("music")
+                            locked = o.optBoolean("locked"), muted = o.optBoolean("muted"), music = o.optBoolean("music"),
+                            ownerLocked = o.optBoolean("owner_locked"),
+                            royal = o.optInt("royal"), vip = o.optString("vip")
                         )
                     }
                     val usersArr = obj.optJSONArray("users")
@@ -1346,7 +1358,7 @@ object BackendClient {
                         val o = usersArr!!.getJSONObject(i)
                         ServerMessage.PartyUser(
                             o.optLong("game_id"), o.optString("name"), o.optString("avatar"),
-                            o.optString("role", "guest"), o.optBoolean("banned")
+                            o.optString("role", "guest"), o.optBoolean("banned"), o.optInt("royal"), o.optString("vip")
                         )
                     }
                     val mySeat = obj.optInt("my_seat", -1)
@@ -1374,7 +1386,8 @@ object BackendClient {
                         roomAvatar = obj.optString("room_avatar")
                     )
                 }
-                "party_join" -> ServerMessage.PartyJoin(obj.optString("name"), obj.optLong("game_id"), obj.optString("avatar"), obj.optString("role", "guest").ifBlank { "guest" })
+                "party_invite" -> ServerMessage.PartyInvite(obj.optInt("seat", -1), obj.optString("name"))
+                "party_join" -> ServerMessage.PartyJoin(obj.optString("name"), obj.optLong("game_id"), obj.optString("avatar"), obj.optString("role", "guest").ifBlank { "guest" }, obj.optInt("royal"), obj.optString("vip"))
                 "party_info" -> {
                     fun <T> arrOf(key: String, f: (JSONObject) -> T): List<T> {
                         val a = obj.optJSONArray(key) ?: return emptyList()
@@ -1454,7 +1467,8 @@ object BackendClient {
                     ServerMessage.PartyUserGifts(obj.optLong("game_id"), obj.optLong("total"), list)
                 }
                 "party_user_card" -> ServerMessage.PartyUserCard(
-                    obj.optLong("game_id"), obj.optString("gender", "male"), obj.optLong("level", 1)
+                    obj.optLong("game_id"), obj.optString("gender", "male"), obj.optLong("level", 1),
+                    obj.optInt("royal"), obj.optString("vip")
                 )
                 "shop_state" -> ServerMessage.ShopStateMsg(parseShopState(obj))
                 "royal_state" -> ServerMessage.RoyalStateMsg(parseRoyal(obj.optJSONObject("royal")))

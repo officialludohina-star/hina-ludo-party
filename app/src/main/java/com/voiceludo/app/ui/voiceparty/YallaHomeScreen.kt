@@ -331,6 +331,10 @@ private fun TopBar(
                     )
                 }
             }
+            // Mera Royal crown (1..5) — avatar ke upar-left par chalti hui animation
+            RoyalStore.state.level.let { lv ->
+                if (lv in 1..5) RoyalCrown(lv, 30.dp, Modifier.align(Alignment.TopStart).offset(x = (-9).dp, y = (-11).dp))
+            }
         }
 
         Spacer(Modifier.width(6.dp))

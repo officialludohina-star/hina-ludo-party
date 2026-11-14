@@ -153,6 +153,9 @@ internal fun RoomUserCardSheet(
     // Gender + ID level (server se; aane tak null)
     var cardGender by remember(user.gameId) { mutableStateOf<String?>(null) }
     var cardLevel by remember(user.gameId) { mutableStateOf<Long?>(null) }
+    // Royal crown (1..5) aur VIP tag — pehle room list se, phir server ke card jawab se
+    var cardRoyal by remember(user.gameId) { mutableStateOf(user.royal) }
+    var cardVip by remember(user.gameId) { mutableStateOf(user.vip) }
 
     // Add Friend ka jawab (Friend request sent / already friends / banned ...) toast mein;
     // aur is user ke gifts (card kholte hi mangao, naya gift aane par dobara)
@@ -162,7 +165,7 @@ internal fun RoomUserCardSheet(
             if (m is ServerMessage.FriendResult && m.action == "request" && m.gameId == user.gameId) {
                 main.post { Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show() }
             } else if (m is ServerMessage.PartyUserCard && m.gameId == user.gameId) {
-                main.post { cardGender = m.gender; cardLevel = m.level }
+                main.post { cardGender = m.gender; cardLevel = m.level; cardRoyal = m.royal; cardVip = m.vip }
             } else if (m is ServerMessage.PartyUserGifts && m.gameId == user.gameId) {
                 main.post { recvGifts = m.gifts; recvTotal = m.total; recvLoaded = true }
             } else if (m is ServerMessage.PartyGift && m.toGameId == user.gameId) {
@@ -234,6 +237,7 @@ internal fun RoomUserCardSheet(
                 Image(painterResource(roleChipRes(shownRole)), roleLabel(shownRole), Modifier.height(22.dp))
                 cardLevel?.let { UcLevelBadge(it) }
                 cardGender?.let { UcGenderBadge(it) }
+                if (cardVip.isNotBlank()) VipTag(cardVip, 34.dp)
                 if (user.banned) {
                     Text(
                         "Banned", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black,
@@ -290,48 +294,6 @@ internal fun RoomUserCardSheet(
                 }
             }
 
-            // ---- Gifts: is user ko mile hue (neeche scroll karke) ----
-            Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(UcLine))
-            Spacer(Modifier.height(12.dp))
-            Text(
-                if (recvTotal > 0) "Gifts  ($recvTotal)" else "Gifts",
-                color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-            if (recvGifts.isEmpty()) {
-                Text(
-                    if (recvLoaded) "No gifts yet" else "Loading...",
-                    color = Color(0xFF8E9AB8), fontSize = 12.sp,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), textAlign = TextAlign.Center
-                )
-            } else {
-                recvGifts.chunked(4).forEach { rowItems ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                        rowItems.forEach { g ->
-                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(
-                                    Modifier.size(62.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x1AFFFFFF)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    AsyncImage(
-                                        model = stickerUrl(g.id), contentDescription = null,
-                                        contentScale = ContentScale.Fit, modifier = Modifier.size(54.dp)
-                                    )
-                                }
-                                Text(
-                                    g.name, color = Color(0xFFBBC6E0), fontSize = 10.sp,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-                                )
-                                Text("x${g.count}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
-                            }
-                        }
-                        // Aakhri adhoori row mein barabar jagah rakho
-                        repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
             Spacer(Modifier.height(18.dp))
             }
         }
@@ -342,8 +304,8 @@ internal fun RoomUserCardSheet(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { royalEnlargeTap(context, user.avatar) { enlargeUrl = it } },
             contentAlignment = Alignment.Center
         ) {
-            AvatarImage(user.avatar, UcDpBox * 0.72f)
-            Image(painterResource(R.drawable.uc_dp_frame), null, Modifier.fillMaxSize())
+            AvatarImage(user.avatar, UcDpBox * 0.9f)
+            if (cardRoyal in 1..5) RoyalCrown(cardRoyal, 56.dp, Modifier.align(Alignment.TopStart).offset(x = (-14).dp, y = (-16).dp))
             if (user.banned) BanBadge(28.dp, Modifier.align(Alignment.TopEnd))
         }
         }

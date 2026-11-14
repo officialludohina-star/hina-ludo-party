@@ -12,6 +12,7 @@ import com.voiceludo.app.audio.VoiceService
 import com.voiceludo.app.net.HTTP_BASE
 import androidx.compose.animation.core.LinearEasing
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -173,7 +174,7 @@ data class PartyChatLine(val name: String, val text: String, val mine: Boolean, 
 // Chat mein khadi rehne wali gift line (room chhodne par chat ke saath saaf ho jati hai)
 data class PartyGiftLine(val giftId: String, val giftName: String, val count: Int, val toName: String, val fromGameId: Long, val toGameId: Long, val fromAvatar: String = "")
 // Koi room mein aaya -> chat ke upar 3 sec "entered the room" effect (DP + role + naam). seq har baar naya, taake wohi banda dobara aaye to bhi dikhe.
-data class PartyJoinBanner(val name: String, val avatar: String, val role: String, val seq: Long)
+data class PartyJoinBanner(val name: String, val avatar: String, val role: String, val seq: Long, val royal: Int = 0, val vip: String = "")
 
 // RecentRooms — jin rooms mein aap pichli baar gaye (lobby ke "Recently" tab ke liye), app band hone par bhi yaad rehte hain.
 object RecentRooms {
@@ -224,6 +225,8 @@ object PartyStore {
     // Room ke andar server se aaya notice/error (toast ke liye) — room screen dikha kar null kar deti hai.
     var notice by mutableStateOf<String?>(null)
     var joinBanner by mutableStateOf<PartyJoinBanner?>(null)
+    // Owner/admin ka mic par bulaawa (dialog dikhane ke liye)
+    var invite by mutableStateOf<ServerMessage.PartyInvite?>(null)
     val chat = mutableStateListOf<PartyChatLine>()
     // Room mein aaye stickers ki line (StickerOverlay ek ek karke dikhata hai)
     val stickerQueue = mutableStateListOf<PartyStickerEvent>()
@@ -285,12 +288,13 @@ object PartyStore {
                 giftPrices.clear()
                 msg.gifts.forEach { giftPrices[it.id] = it }
             }
-            is ServerMessage.PartyJoin -> if (state != null) joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime())
+            is ServerMessage.PartyJoin -> if (state != null) joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime(), msg.royal, msg.vip)
             is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom; joinedRooms = msg.joinedRooms }
             is ServerMessage.PartyInfo -> {
                 info = msg
                 if (msg.notice.isNotBlank()) notice = msg.notice
             }
+            is ServerMessage.PartyInvite -> if (state != null) invite = msg
             is ServerMessage.Err -> if (state != null) notice = msg.message
             is ServerMessage.PartyClosed -> {
                 // kick/block ki wajah (server pehle error bhejta hai) lobby par toast ke liye
@@ -312,6 +316,7 @@ object PartyStore {
         state = null
         info = null
         joinBanner = null
+        invite = null
         notice = null
         // chat ko yahan saaf nahi karte — wapas usi room mein aane par purana record dikhta rahe
         stickerQueue.clear()
@@ -968,6 +973,9 @@ fun PartyRoomScreen(navController: NavController) {
         onDispose { BackendClient.removeListener(l) }
     }
     var seatMenu by remember { mutableStateOf(false) }
+    var seatActionIdx by remember { mutableStateOf(-1) }    // owner/admin ne khali seat par tap kiya -> Take / Lock / Invite popup
+    var inviteSeatIdx by remember { mutableStateOf(-1) }    // "Invite to the mic" -> users ki list
+    var micModeDlg by remember { mutableStateOf(false) }    // 3-dots menu > Mic Mode (5 / 10 mic)
     var userMicOn by remember { mutableStateOf(true) }
     var dmWith by remember { mutableStateOf(0L) }            // user card se Message -> room ke andar hi DM chat
     var pendingSeat by remember { mutableStateOf(-1) }
@@ -1266,16 +1274,18 @@ fun PartyRoomScreen(navController: NavController) {
                     for (i in rowStart until rowStart + 5) {
                         val seat = st?.seats?.getOrNull(i)
                         val locked = seat?.locked ?: (i >= 5)
+                        val ownerLocked = seat?.ownerLocked == true
                         val isMe = i == mySeat
                         val isSpeaking = (i in speaking) || (isMe && VoiceEngine.SELF_SLOT in speaking)
                         MicSeat(
                             index = i, name = seat?.name ?: "", avatar = seat?.avatar ?: "",
                             taken = seat?.taken == true, mine = isMe, speaking = isSpeaking,
                             muted = (isMe && !userMicOn) || (seat?.muted == true), locked = locked,
-                            music = (seat?.music == true) || (isMe && VoiceEngine.musicOn)
+                            music = (seat?.music == true) || (isMe && VoiceEngine.musicOn),
+                            royal = seat?.royal ?: 0, vip = seat?.vip ?: ""
                         ) {
                             when {
-                                locked -> toast(
+                                locked && !ownerLocked -> toast(
                                     context,
                                     if (st?.seats10Available == true) "This room is set to 5 mic. Owner can change it in Settings > Mic Settings."
                                     else "Room Level ${st?.seatsUnlockLevel ?: 10} required to unlock mic seats 6 to 10."
@@ -1283,8 +1293,11 @@ fun PartyRoomScreen(navController: NavController) {
                                 isMe -> seatMenu = true
                                 seat != null && seat.taken -> {
                                     cardUser = st?.users?.firstOrNull { it.gameId == seat.gameId && seat.gameId != 0L }
-                                        ?: ServerMessage.PartyUser(seat.gameId, seat.name, seat.avatar, "guest", false)
+                                        ?: ServerMessage.PartyUser(seat.gameId, seat.name, seat.avatar, "guest", false, seat.royal, seat.vip)
                                 }
+                                // Owner/admin: khali seat par Take / Lock / Invite menu
+                                st?.isAdmin == true -> seatActionIdx = i
+                                ownerLocked -> toast(context, "This mic is locked by the room owner.")
                                 else -> {
                                     if (VoiceEngine.hasPermission) BackendClient.partySeat(i)
                                     else { pendingSeat = i; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
@@ -1482,12 +1495,57 @@ fun PartyRoomScreen(navController: NavController) {
 
         // ---- Room panel + Settings (DP par tap) ----
         if (showUpgrade) RoomUpgradeOverlay { showUpgrade = false }
+        // "..." menu (Share, Theme, Room Lock, Mic Mode, Message Cleanup, Upgrade, Daily Bonus, Settings)
+        if (showInfo) {
+            RoomMenuSheet(
+                onDismiss = { showInfo = false },
+                onShare = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Join my room \"${st?.name ?: ""}\" on Voice Party! Room ID: ${st?.ownerGameId ?: 0}")
+                    }
+                    context.startActivity(Intent.createChooser(send, "Share room").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                },
+                onTheme = { toast(context, "Room themes are coming soon") },
+                onRoomLock = { toast(context, "Room lock is coming soon") },
+                onMicMode = {
+                    if (st?.isOwner == true) micModeDlg = true else toast(context, "Only the room owner can change this")
+                },
+                onCleanup = { PartyStore.chat.clear(); toast(context, "Chat cleared") },
+                onUpgrade = { showUpgrade = true },
+                onDailyBonus = { toast(context, "Daily bonus is coming soon") },
+                onSettings = { showSettings = true }
+            )
+        }
+        // Owner/admin: khali mic seat par Take / Lock / Invite
+        if (seatActionIdx >= 0) {
+            val idx = seatActionIdx
+            val isOwnerLockedSeat = st?.seats?.getOrNull(idx)?.ownerLocked == true
+            SeatActionPopup(
+                ownerLocked = isOwnerLockedSeat,
+                onTake = {
+                    seatActionIdx = -1
+                    if (VoiceEngine.hasPermission) BackendClient.partySeat(idx)
+                    else { pendingSeat = idx; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
+                },
+                onLockToggle = { seatActionIdx = -1; BackendClient.partySeatLock(idx, !isOwnerLockedSeat) },
+                onInvite = { seatActionIdx = -1; inviteSeatIdx = idx },
+                onDismiss = { seatActionIdx = -1 }
+            )
+        }
         if (showPanel) {
             RoomPanelOverlay(
                 navController = navController,
                 modifier = Modifier.windowInsetsPadding(roomInsets),
                 onClose = { showPanel = false },
-                onOpenSettings = { showSettings = true }
+                onOpenSettings = { showSettings = true },
+                onEditPhoto = {
+                    if (st?.isOwner == true) {
+                        pickRoomPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    } else {
+                        toast(context, "Only the room owner can change the room photo")
+                    }
+                }
             )
         }
         cardUser?.let { u ->
@@ -1559,13 +1617,36 @@ fun PartyRoomScreen(navController: NavController) {
             dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("Stay") } }
         )
     }
-    if (showInfo) {
-        AlertDialog(
-            onDismissRequest = { showInfo = false },
-            title = { Text(st?.name ?: "Room", fontWeight = FontWeight.Black) },
-            text = { Text("Room ID: ${st?.roomId ?: ""}\nOwner ID: ${st?.ownerGameId ?: 0}\nUsers: ${st?.members ?: 1}") },
-            confirmButton = { TextButton(onClick = { showInfo = false }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { showInfo = false; showUpgrade = true }) { Text("Upgrade Room") } }
+    if (inviteSeatIdx >= 0) {
+        val takenIds = (st?.seats ?: emptyList()).filter { it.taken }.map { it.gameId }.toSet()
+        InviteToMicDialog(
+            users = (st?.users ?: emptyList()).filter { it.gameId != 0L && it.gameId != BackendClient.gameId && it.gameId !in takenIds },
+            onInvite = { gid ->
+                BackendClient.partyInvite(inviteSeatIdx, gid)
+                toast(context, "Invitation sent")
+                inviteSeatIdx = -1
+            },
+            onDismiss = { inviteSeatIdx = -1 }
+        )
+    }
+    // Mujhe owner/admin ne mic par bulaya
+    PartyStore.invite?.let { inv ->
+        RoomConfirmDialog(
+            "Mic Invitation", "${inv.name} invited you to take the mic.", "Take Mic",
+            { PartyStore.invite = null }
+        ) {
+            PartyStore.invite = null
+            if (VoiceEngine.hasPermission) BackendClient.partySeat(inv.seat)
+            else { pendingSeat = inv.seat; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
+        }
+    }
+    if (micModeDlg) {
+        RoomChoiceDialog(
+            "Mic Mode",
+            listOf("5" to "5 Mic  (hide the locked mics)", "10" to "10 Mic"),
+            if ((st?.seatsShown ?: 10) >= 10) "10" else "5",
+            onPick = { BackendClient.partySetSeatMode(it.toInt()); micModeDlg = false },
+            onDismiss = { micModeDlg = false }
         )
     }
     if (seatMenu) {
@@ -1617,13 +1698,17 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
                 .background(Color(0xFF1B1038)).border(2.dp, Color.White, CircleShape),
             contentAlignment = Alignment.Center
         ) { AvatarImage(b.avatar, 44.dp) }
+        // Royal crown (DP ke upar-left) aur VIP tag (DP ke upar-right) — chalti hui animation
+        if (b.royal in 1..5) RoyalCrown(b.royal, 34.dp, Modifier.align(Alignment.TopStart).offset(x = (-8).dp, y = (-14).dp))
+        if (b.vip.isNotBlank()) VipTag(b.vip, 30.dp, Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 8.dp))
     }
 }
 
 @Composable
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
-    speaking: Boolean, muted: Boolean, locked: Boolean = false, music: Boolean = false, onClick: () -> Unit
+    speaking: Boolean, muted: Boolean, locked: Boolean = false, music: Boolean = false,
+    royal: Int = 0, vip: String = "", onClick: () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(56.dp)) {
         Box(contentAlignment = Alignment.Center) {
@@ -1655,7 +1740,10 @@ private fun MicSeat(
             } else if (locked) {
                 val lockImg = AppConfigStore.element("rmSeatLock").image
                 if (lockImg.isNotBlank()) RemoteArt(lockImg, Modifier.size(28.dp), ContentScale.Fit)
-                else Text("\uD83D\uDD12", fontSize = 22.sp)
+                else Image(
+                    painter = painterResource(R.drawable.seat_lock_yellow), contentDescription = "Locked",
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
+                )
             } else if (AppConfigStore.element("rmSeatMic").image.isNotBlank()) {
                 // Khuli seat: admin ki apni mic image
                 RemoteArt(AppConfigStore.element("rmSeatMic").image, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Fit)
@@ -1669,12 +1757,15 @@ private fun MicSeat(
         }
             // Music chal raha ho to profile se music-notes upar uthte hue (clip ke bahar, taake poore nazar aayein)
             if (music && taken) MusicNotes(Modifier.align(Alignment.TopCenter))
+            // Royal crown (upar-left) aur VIP tag (upar-right): DP ke saath chalti hui SVGA animation
+            if (taken && royal in 1..5) RoyalCrown(royal, 32.dp, Modifier.align(Alignment.TopStart).offset(x = (-10).dp, y = (-13).dp))
+            if (taken && vip.isNotBlank()) VipTag(vip, 28.dp, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-11).dp))
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            if (taken) name else "${index + 1}",
+            if (taken) name else if (locked) "Locked" else "${index + 1}",
             color = if (mine) Color(0xFFFFD84A) else Color.White,
-            fontSize = if (taken) 11.sp else 15.sp, fontWeight = FontWeight.Black,
+            fontSize = if (taken) 11.sp else if (locked) 12.sp else 15.sp, fontWeight = FontWeight.Black,
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
         )
     }
