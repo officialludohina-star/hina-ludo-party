@@ -1244,8 +1244,7 @@ fun PartyRoomScreen(navController: NavController) {
                                         .clickable { SoundManager.playClick(); cardUser = u },
                                     contentAlignment = Alignment.Center
                                 ) { AvatarImage(u.avatar, 36.dp) }
-                                if (u.royal in 1..5) RoyalCrown(u.royal, 30.dp, Modifier.align(Alignment.TopStart).offset(x = (-8).dp, y = (-10).dp))
-                                if (u.vip.isNotBlank()) VipTag(u.vip, 26.dp, Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 8.dp))
+                                DpBadgeRow(u.royal, u.vip, 20.dp, Modifier.align(Alignment.BottomCenter).offset(y = 10.dp))
                                 if (u.banned) BanBadge(17.dp, Modifier.align(Alignment.TopEnd))
                             }
                         }
@@ -1700,9 +1699,8 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
                 .background(Color(0xFF1B1038)).border(2.dp, Color.White, CircleShape),
             contentAlignment = Alignment.Center
         ) { AvatarImage(b.avatar, 44.dp) }
-        // Royal crown (DP ke upar-left) aur VIP tag (DP ke upar-right) — chalti hui animation
-        if (b.royal in 1..5) RoyalCrown(b.royal, 34.dp, Modifier.align(Alignment.TopStart).offset(x = (-8).dp, y = (-14).dp))
-        if (b.vip.isNotBlank()) VipTag(b.vip, 30.dp, Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 8.dp))
+        // Royal / VIP DP ke neeche chhote badge
+        DpBadgeRow(b.royal, b.vip, 20.dp, Modifier.align(Alignment.BottomStart).offset(x = 5.dp, y = 4.dp))
     }
 }
 
@@ -1759,9 +1757,8 @@ private fun MicSeat(
         }
             // Music chal raha ho to profile se music-notes upar uthte hue (clip ke bahar, taake poore nazar aayein)
             if (music && taken) MusicNotes(Modifier.align(Alignment.TopCenter))
-            // Royal crown (upar-left) aur VIP tag (upar-right): DP ke saath chalti hui SVGA animation
-            if (taken && royal in 1..5) RoyalCrown(royal, 32.dp, Modifier.align(Alignment.TopStart).offset(x = (-10).dp, y = (-13).dp))
-            if (taken && vip.isNotBlank()) VipTag(vip, 28.dp, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-11).dp))
+            // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe
+            if (taken) DpBadgeRow(royal, vip, 20.dp, Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
         }
         Spacer(Modifier.height(4.dp))
         Text(

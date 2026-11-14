@@ -216,8 +216,8 @@ internal fun RoomUserCardSheet(
             Spacer(Modifier.height(UcDpBox / 2 + 8.dp))
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // VIP tag: DP ke neeche, naam ke upar (original app jaisa); naam aur baaki sab neeche khisak jaate hain
-            if (cardVip.isNotBlank()) {
-                VipTag(cardVip, 48.dp)
+            if (cardVip.isNotBlank() || cardRoyal in 1..5) {
+                DpBadgeRow(cardRoyal, cardVip, vipSize = 36.dp, royalSize = 32.dp)
                 Spacer(Modifier.height(4.dp))
             }
             Text(
@@ -309,7 +309,6 @@ internal fun RoomUserCardSheet(
             contentAlignment = Alignment.Center
         ) {
             AvatarImage(user.avatar, UcDpBox * 0.9f)
-            if (cardRoyal in 1..5) RoyalCrown(cardRoyal, 56.dp, Modifier.align(Alignment.TopStart).offset(x = (-8).dp, y = 2.dp))
             if (user.banned) BanBadge(28.dp, Modifier.align(Alignment.TopEnd))
         }
         }

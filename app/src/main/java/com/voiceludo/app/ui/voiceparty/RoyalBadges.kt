@@ -1,12 +1,16 @@
 package com.voiceludo.app.ui.voiceparty
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.opensource.svgaplayer.SVGAImageView
 import com.opensource.svgaplayer.SVGAParser
@@ -77,4 +81,18 @@ fun RoyalCrown(level: Int, size: Dp, modifier: Modifier = Modifier) {
 fun VipTag(tier: String, size: Dp, modifier: Modifier = Modifier) {
     val t = tier.lowercase()
     if (t == "knight" || t == "baron") SvgaAssetBadge("svga/vip_${t}_tag.svga", size, modifier)
+}
+
+// DP ke NEECHE chhota badge row (original app jaisa): VIP left, Royal uske saath.
+//   sirf VIP hai  -> sirf VIP | VIP nahi, sirf Royal hai -> sirf Royal | dono hain -> dono saath | kuch nahi -> khali
+@Composable
+fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifier, royalSize: Dp = vipSize) {
+    val t = vip.lowercase()
+    val hasVip = t == "knight" || t == "baron"
+    val hasRoyal = royal in 1..5
+    if (!hasVip && !hasRoyal) return
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (hasVip) VipTag(t, vipSize)
+        if (hasRoyal) RoyalCrown(royal, royalSize)
+    }
 }
