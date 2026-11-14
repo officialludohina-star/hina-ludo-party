@@ -27,6 +27,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
@@ -156,7 +157,7 @@ class MainActivity : ComponentActivity() {
                     val navController = rememberNavController()
                     // Aakhri bachao: agar kisi wajah se back stack khali ho jaye (white screen), to app khud
                     // splash par wapis jaati hai (saved session ho to seedha home), user ko khali screen nahi dikhti.
-                    val navEntry by androidx.navigation.compose.currentBackStackEntryAsState(navController)
+                    val navEntry by navController.currentBackStackEntryAsState()
                     var hadNavEntry by remember { mutableStateOf(false) }
                     androidx.compose.runtime.LaunchedEffect(navEntry) {
                         if (navEntry != null) {

@@ -180,7 +180,7 @@ data class PartyChatLine(val name: String, val text: String, val mine: Boolean, 
 // Chat mein khadi rehne wali gift line (room chhodne par chat ke saath saaf ho jati hai)
 data class PartyGiftLine(val giftId: String, val giftName: String, val count: Int, val toName: String, val fromGameId: Long, val toGameId: Long, val fromAvatar: String = "")
 // Koi room mein aaya -> chat ke upar 3 sec "entered the room" effect (DP + role + naam). seq har baar naya, taake wohi banda dobara aaye to bhi dikhe.
-data class PartyJoinBanner(val name: String, val avatar: String, val role: String, val seq: Long, val royal: Int = 0, val vip: String = "")
+data class PartyJoinBanner(val name: String, val avatar: String, val role: String, val seq: Long, val royal: Int = 0, val vip: String = "", val gameId: Long = 0L)
 
 // RecentRooms — jin rooms mein aap pichli baar gaye (lobby ke "Recently" tab ke liye), app band hone par bhi yaad rehte hain.
 object RecentRooms {
@@ -294,7 +294,7 @@ object PartyStore {
                 giftPrices.clear()
                 msg.gifts.forEach { giftPrices[it.id] = it }
             }
-            is ServerMessage.PartyJoin -> if (state != null) joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime(), msg.royal, msg.vip)
+            is ServerMessage.PartyJoin -> if (state != null) joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime(), msg.royal, msg.vip, msg.gameId)
             is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom; joinedRooms = msg.joinedRooms }
             is ServerMessage.PartyInfo -> {
                 info = msg
