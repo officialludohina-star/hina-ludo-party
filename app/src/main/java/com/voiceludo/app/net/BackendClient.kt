@@ -363,6 +363,8 @@ sealed class ServerMessage {
     // Kisi user ko ab tak mile gifts (profile card ke "Gifts" section ke liye)
     data class ReceivedGift(val id: String, val name: String, val count: Long)
     data class PartyUserGifts(val gameId: Long, val total: Long, val gifts: List<ReceivedGift>) : ServerMessage()
+    // Room card ke liye: kisi user ka gender (male|female) aur ID level (Events wala player level)
+    data class PartyUserCard(val gameId: Long, val gender: String, val level: Long) : ServerMessage()
     // Room ki Trophy: kis ne kitne diamonds gifts par kharch kiye (mode "24h" ya "7d")
     data class TrophyRow(val gameId: Long, val name: String, val avatar: String, val amount: Long)
     data class PartyTrophy(val mode: String, val total: Long, val rows: List<TrophyRow>) : ServerMessage()
@@ -881,6 +883,9 @@ object BackendClient {
     }
     fun partyUserGifts(gameId: Long) {
         if (gameId != 0L) send(JSONObject().put("type", "party_user_gifts").put("game_id", gameId))
+    }
+    fun partyUserCard(gameId: Long) {
+        if (gameId != 0L) send(JSONObject().put("type", "party_user_card").put("game_id", gameId))
     }
     fun partyChat(text: String) {
         val t = text.trim()
@@ -1448,6 +1453,9 @@ object BackendClient {
                     }
                     ServerMessage.PartyUserGifts(obj.optLong("game_id"), obj.optLong("total"), list)
                 }
+                "party_user_card" -> ServerMessage.PartyUserCard(
+                    obj.optLong("game_id"), obj.optString("gender", "male"), obj.optLong("level", 1)
+                )
                 "shop_state" -> ServerMessage.ShopStateMsg(parseShopState(obj))
                 "royal_state" -> ServerMessage.RoyalStateMsg(parseRoyal(obj.optJSONObject("royal")))
                 "vip_activated" -> ServerMessage.VipActivated(obj.optString("tier", "knight"), obj.optLong("days", 30), obj.optLong("c"), obj.optLong("d"))

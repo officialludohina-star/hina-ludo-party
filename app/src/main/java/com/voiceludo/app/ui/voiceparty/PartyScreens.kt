@@ -1491,7 +1491,11 @@ fun PartyRoomScreen(navController: NavController) {
             )
         }
         cardUser?.let { u ->
-            RoomUserCardSheet(user = u, st = st, onDismiss = { cardUser = null }, onMessage = { gid -> dmWith = gid })
+            RoomUserCardSheet(
+                user = u, st = st, onDismiss = { cardUser = null },
+                onMessage = { gid -> dmWith = gid },
+                onSendGift = { gid -> giftTo = gid; showGifts = true }
+            )
         }
         if (showSettings) {
             RoomSettingsOverlay(

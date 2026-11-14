@@ -3,6 +3,7 @@ package com.voiceludo.app.ui.voiceparty
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,9 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -47,22 +53,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.voiceludo.app.R
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerMessage
 
 // ============================================================================
-// Room mein kisi ki DP par tap -> neeche card (koi frame / wings nahi, bas saaf card):
-//   DP (ban ho to uske upar 🚫), naam, ID (copy), role chip
-//   Sab ko (apne ilawa)   : dost hai to "Message", warna "Add Friend"
+// Room mein kisi ki DP par tap -> neeche saaf dark card, DP card ke upar ke kinare par aadhi bahar (banner nahi):
+//   DP (ban ho to uske upar 🚫), naam, ID (copy), [role chip] [ID level] [gender]
+//   Apni DP par tap   : sirf "Magic Card"  (role asli: Owner / Admin / Member / Guest)
+//   Dusre ki DP par   : "Send Gifts" + "Magic Card" + (dost hai to "Message", warna "Add Friend")
 //   Owner/Admin ko (upar) : Set Role (sirf owner), Ban / Unban, Remove from Room
-// Owner par tap karne wale user ko bhi yehi card milta hai (sirf Message / Add Friend).
 // Kick / Ban ka asal kaam backend (party.go "kick" / "ban" / "unban" / "admin_add" / "admin_remove") karta hai:
 //   Remove from Room : banda room se bahar, 2 ghante ya 1 saal tak wapas nahi aa sakta
 //   Ban              : room mein rehta hai lekin mic par nahi aa sakta aur friend add nahi kar/ho sakta
+// Gender + level server se aate hain (party_user_card), jab tak na aayein gender/level chhupe rehte hain.
 // ============================================================================
-private val UcTop = Color(0xFF1B1F4D)
-private val UcBottom = Color(0xFF10112E)
+// DP + moon frame ka dabba (card ke upar ke kinare par aadhi bahar)
+private val UcDpBox = 96.dp
+private val UcTop = Color(0xFF101D23)
+private val UcBottom = Color(0xFF192844)
+private val UcEdge = listOf(Color(0xFF1D2B37), Color(0xFF172A40), Color(0xFF152739), Color(0xFF101D23))
 private val UcLine = Color(0x33FFFFFF)
 private val UcTile = Color(0xFF173A5E)
 private val UcTileLine = Color(0xFF2C6AA3)
@@ -72,6 +83,20 @@ private fun roleLabel(role: String): String = when (role) {
     "admin" -> "Admin"
     "member" -> "Member"
     else -> "Guest"
+}
+
+private fun roleChipRes(role: String): Int = when (role) {
+    "owner" -> R.drawable.uc_chip_owner
+    "admin" -> R.drawable.uc_chip_admin
+    "member" -> R.drawable.uc_chip_member
+    else -> R.drawable.uc_chip_guest
+}
+
+private fun roleIconRes(role: String): Int = when (role) {
+    "owner" -> R.drawable.uc_role_owner
+    "admin" -> R.drawable.uc_role_admin
+    "member" -> R.drawable.uc_role_member
+    else -> R.drawable.uc_role_guest
 }
 
 private fun roleColor(role: String): Color = when (role) {
@@ -95,7 +120,8 @@ internal fun RoomUserCardSheet(
     user: ServerMessage.PartyUser,
     st: ServerMessage.PartyState?,
     onDismiss: () -> Unit,
-    onMessage: (Long) -> Unit = {}
+    onMessage: (Long) -> Unit = {},
+    onSendGift: (Long) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -103,6 +129,13 @@ internal fun RoomUserCardSheet(
     val isSelf = user.gameId != 0L && user.gameId == me
     val iAmAdmin = st?.isAdmin == true
     val iAmOwner = st?.isOwner == true
+    // Apni card par role hamesha asli (is room mein meri haisiyat): Owner > Admin > Member > Guest
+    val shownRole = if (isSelf) when {
+        iAmOwner -> "owner"
+        iAmAdmin -> "admin"
+        st?.isMember == true -> "member"
+        else -> "guest"
+    } else user.role
     val canManage = iAmAdmin && !isSelf && user.role != "owner" && (user.role != "admin" || iAmOwner)
     var confirm by remember { mutableStateOf("") } // "" | kick2h | kick1y | ban | admin_add | admin_remove
     var showKickChoice by remember { mutableStateOf(false) }
@@ -117,6 +150,9 @@ internal fun RoomUserCardSheet(
     var recvGifts by remember(user.gameId) { mutableStateOf<List<ServerMessage.ReceivedGift>>(emptyList()) }
     var recvTotal by remember(user.gameId) { mutableStateOf(0L) }
     var recvLoaded by remember(user.gameId) { mutableStateOf(false) }
+    // Gender + ID level (server se; aane tak null)
+    var cardGender by remember(user.gameId) { mutableStateOf<String?>(null) }
+    var cardLevel by remember(user.gameId) { mutableStateOf<Long?>(null) }
 
     // Add Friend ka jawab (Friend request sent / already friends / banned ...) toast mein;
     // aur is user ke gifts (card kholte hi mangao, naya gift aane par dobara)
@@ -125,6 +161,8 @@ internal fun RoomUserCardSheet(
         val l: (ServerMessage) -> Unit = { m ->
             if (m is ServerMessage.FriendResult && m.action == "request" && m.gameId == user.gameId) {
                 main.post { Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show() }
+            } else if (m is ServerMessage.PartyUserCard && m.gameId == user.gameId) {
+                main.post { cardGender = m.gender; cardLevel = m.level }
             } else if (m is ServerMessage.PartyUserGifts && m.gameId == user.gameId) {
                 main.post { recvGifts = m.gifts; recvTotal = m.total; recvLoaded = true }
             } else if (m is ServerMessage.PartyGift && m.toGameId == user.gameId) {
@@ -133,37 +171,47 @@ internal fun RoomUserCardSheet(
         }
         BackendClient.addListener(l)
         BackendClient.partyUserGifts(user.gameId)
+        BackendClient.partyUserCard(user.gameId)
         onDispose { BackendClient.removeListener(l) }
     }
     val maxCardH = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
 
     Box(
-        Modifier.fillMaxSize().background(Color(0x88000000))
+        Modifier.fillMaxSize().background(Color(0xB0000000))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
         contentAlignment = Alignment.BottomCenter
     ) {
+        // Wrapper: DP card ke upar wale kinare par aadhi bahar baithti hai (room nazar aata hai),
+        // isliye DP card ke clip se bahar, alag rakhi hai.
+        Box(Modifier.fillMaxWidth()) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                .background(Brush.verticalGradient(listOf(UcTop, UcBottom)))
+            Modifier.fillMaxWidth() // screenshot mein panel ka upar ka kinara seedha hai (gol kone nahi)
+                // Panel ka background (screenshot se naapa): upar patli neeli kinari, beech mein ek jaisa dark teal,
+                // neeche ~60dp ka gehra navy gradient
+                .background(UcTop)
+                .drawBehind {
+                    val w = size.width
+                    val h = size.height
+                    val edgeH = 5.dp.toPx()
+                    val botH = minOf(62.dp.toPx(), h)
+                    drawRect(
+                        Brush.verticalGradient(listOf(UcTop, UcBottom), startY = h - botH, endY = h),
+                        topLeft = Offset(0f, h - botH), size = Size(w, botH)
+                    )
+                    drawRect(
+                        Brush.verticalGradient(UcEdge, startY = 0f, endY = edgeH),
+                        topLeft = Offset.Zero, size = Size(w, edgeH)
+                    )
+                }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                 .navigationBarsPadding()
                 .heightIn(max = maxCardH)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 18.dp),
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // ---- DP (+ ban par 🚫), naam, ID, role ----
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier.border(3.dp, roleColor(user.role), CircleShape)
-                        .clickable { royalEnlargeTap(context, user.avatar) { enlargeUrl = it } }
-                        .padding(3.dp)
-                ) {
-                    AvatarImage(user.avatar, 78.dp)
-                }
-                if (user.banned) BanBadge(30.dp, Modifier.align(Alignment.TopEnd))
-            }
-            Spacer(Modifier.height(10.dp))
+            // DP ka neeche wala aadha hissa isi jagah par aata hai
+            Spacer(Modifier.height(UcDpBox / 2 + 8.dp))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 user.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
@@ -179,12 +227,13 @@ internal fun RoomUserCardSheet(
                 Spacer(Modifier.width(6.dp))
                 Text("\u2398", color = Color(0xFFB9BCE8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    roleLabel(user.role), color = Color(0xFF10112E), fontSize = 12.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(roleColor(user.role)).padding(horizontal = 10.dp, vertical = 3.dp)
-                )
+            Spacer(Modifier.height(8.dp))
+            // ---- Role chip, ID level, gender (screenshot jaisa ek line) ----
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(roleIconRes(shownRole)), null, Modifier.height(24.dp))
+                Image(painterResource(roleChipRes(shownRole)), roleLabel(shownRole), Modifier.height(22.dp))
+                cardLevel?.let { UcLevelBadge(it) }
+                cardGender?.let { UcGenderBadge(it) }
                 if (user.banned) {
                     Text(
                         "Banned", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black,
@@ -193,14 +242,24 @@ internal fun RoomUserCardSheet(
                 }
             }
 
-            // ---- Message / Add Friend ----
+            // ---- Neeche ki row ----
+            //   apni card : sirf Magic Card
+            //   dusre ki  : Send Gifts | Magic Card | Message (dost) ya Add Friend (dost nahi)
             val canFriendAction = !isSelf && user.gameId != 0L
-            if (canFriendAction && (isFriend || !user.banned)) {
-                Spacer(Modifier.height(16.dp))
-                if (isFriend) {
-                    UcAction("\uD83D\uDCAC", "Message") { onDismiss(); onMessage(user.gameId) }
-                } else {
-                    UcAction("\uD83D\uDC64", "Add Friend") { BackendClient.sendFriendRequest(user.gameId); onDismiss() }
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top) {
+                if (!isSelf && user.gameId != 0L) {
+                    UcAction(R.drawable.uc_ic_gift, "Send Gifts") { onDismiss(); onSendGift(user.gameId) }
+                }
+                UcAction(R.drawable.uc_ic_magic, "Magic Card") {
+                    Toast.makeText(context, "Magic Card coming soon", Toast.LENGTH_SHORT).show()
+                }
+                if (canFriendAction && (isFriend || !user.banned)) {
+                    if (isFriend) {
+                        UcAction(R.drawable.uc_ic_message, "Message") { onDismiss(); onMessage(user.gameId) }
+                    } else {
+                        UcAction(R.drawable.uc_ic_addfriend, "Add Friend") { BackendClient.sendFriendRequest(user.gameId); onDismiss() }
+                    }
                 }
             }
 
@@ -273,7 +332,20 @@ internal fun RoomUserCardSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(18.dp))
+            }
+        }
+        // ---- DP + moon frame (screenshot se crop): card ke upar ke kinare par, aadhi bahar ----
+        // Frame ki photo wali jagah khali (transparent) hai; DP (0.72 size) uske neeche, frame upar.
+        Box(
+            Modifier.align(Alignment.TopCenter).offset(y = (-UcDpBox / 2)).size(UcDpBox)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { royalEnlargeTap(context, user.avatar) { enlargeUrl = it } },
+            contentAlignment = Alignment.Center
+        ) {
+            AvatarImage(user.avatar, UcDpBox * 0.72f)
+            Image(painterResource(R.drawable.uc_dp_frame), null, Modifier.fillMaxSize())
+            if (user.banned) BanBadge(28.dp, Modifier.align(Alignment.TopEnd))
+        }
         }
     }
 
@@ -310,16 +382,34 @@ internal fun RoomUserCardSheet(
     }
 }
 
+// ID level: screenshot wali shield image, number uske upar
+@Composable
+private fun UcLevelBadge(level: Long) {
+    Box(contentAlignment = Alignment.Center) {
+        Image(painterResource(R.drawable.uc_ic_level), null, Modifier.height(26.dp))
+        Text("$level", color = Color.White, fontSize = if (level >= 100) 8.sp else 10.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+// Gender: screenshot wale gol icon (female gulabi, male neela)
+@Composable
+private fun UcGenderBadge(gender: String) {
+    Image(
+        painterResource(if (gender == "female") R.drawable.uc_ic_gender_f else R.drawable.uc_ic_gender_m),
+        gender, Modifier.height(24.dp)
+    )
+}
+
 // Upar wali row ka plain action (icon + label)
 @Composable
-private fun UcAction(icon: String, label: String, onClick: () -> Unit) {
+private fun UcAction(iconRes: Int, label: String, onClick: () -> Unit) {
     Column(
         Modifier.clip(RoundedCornerShape(14.dp)).clickable { SoundManager.playClick(); onClick() }
-            .padding(horizontal = 22.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(icon, fontSize = 34.sp)
-        Spacer(Modifier.height(4.dp))
+        Image(painterResource(iconRes), label, Modifier.height(52.dp))
+        Spacer(Modifier.height(6.dp))
         Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
     }
 }
