@@ -393,9 +393,6 @@ private fun SoPersonRow(
                 Box(if (onAvatarClick != null) Modifier.clip(CircleShape).clickable { SoundManager.playClick(); onAvatarClick() } else Modifier) {
                     AvatarImage(item.avatar, 54.dp)
                 }
-                // Royal crown (DP ke upar-left) aur VIP tag (DP ke neeche) — jis ke paas hai usi ko
-                if (item.royal in 1..5) RoyalCrown(item.royal, 30.dp, Modifier.align(Alignment.TopStart).offset(x = (-9).dp, y = (-11).dp))
-                if (item.vip.isNotBlank()) VipTag(item.vip, 20.dp, Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
                 if (showDot && item.online) {
                     Box(
                         Modifier.align(Alignment.BottomEnd).size(15.dp).clip(CircleShape)
@@ -405,7 +402,21 @@ private fun SoPersonRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(item.name, color = SoRowName, fontSize = 19.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Naam ke aage: pehle Royal crown, phir VIP tag (jis ke paas hai usi ko). DP par ab kuch nahi.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.name, color = SoRowName, fontSize = 19.sp, fontWeight = FontWeight.Black,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (item.royal in 1..5) {
+                        Spacer(Modifier.width(6.dp))
+                        RoyalCrown(item.royal, 28.dp)
+                    }
+                    if (item.vip.isNotBlank()) {
+                        Spacer(Modifier.width(4.dp))
+                        VipTag(item.vip, 26.dp)
+                    }
+                }
                 if (subtitle.isNotBlank()) {
                     Text(subtitle, color = SoRowSub, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
