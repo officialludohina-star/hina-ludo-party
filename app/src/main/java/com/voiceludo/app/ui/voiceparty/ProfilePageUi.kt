@@ -377,8 +377,6 @@ private fun PfLeagueCard(
                 R.drawable.pf_ludo, 61.dp, "${rate / 10}.${rate % 10}%",
                 "$wins of $games", Modifier.weight(1f)
             )
-            PfDashV(Modifier.padding(vertical = 2.dp))
-            PfGameStats(R.drawable.pf_domino, 85.dp, "0.0%", "0 of 0", Modifier.weight(1f))
         }
     }
 }
@@ -543,6 +541,8 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
     var requested by remember(gameId) { mutableStateOf(false) }
     var idCopied by remember(gameId) { mutableStateOf(false) }
     var enlargeUrl by remember { mutableStateOf<String?>(null) }
+    var showReport by remember(gameId) { mutableStateOf(false) }
+    var showDeleteConfirm by remember(gameId) { mutableStateOf(false) }
     RoyalPhotoViewer(enlargeUrl) { enlargeUrl = null }
     FriendsStore.ensure(context)
 
@@ -553,6 +553,11 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                 m is ServerMessage.UserProfileMsg && m.gameId == gameId -> main.post { info = m }
                 m is ServerMessage.PartyUserGifts && m.gameId == gameId -> main.post { gifts = m.gifts; giftsLoaded = true }
                 m is ServerMessage.PartyGift && m.toGameId == gameId -> main.post { BackendClient.partyUserGifts(gameId) }
+                m is ServerMessage.FriendResult && (m.action == "delete" || m.action == "report") && m.gameId == gameId -> main.post {
+                    Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show()
+                    if (m.ok && m.action == "delete") navController.safePop()
+                    if (m.ok && m.action == "report") showReport = false
+                }
                 m is ServerMessage.FriendResult && m.action == "request" && m.gameId == gameId -> main.post {
                     Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show()
                     if (m.ok) requested = true
@@ -575,13 +580,22 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
     val isFriend = FriendsStore.friends.any { it.gameId == gameId } || p?.relation == "friend"
     val isPending = requested || p?.relation == "pending_out"
 
+    if (showDeleteConfirm) UpTipsDialog(
+        "Are you sure to delete this friend?",
+        onCancel = { showDeleteConfirm = false },
+        onConfirm = { showDeleteConfirm = false; BackendClient.friendDelete(gameId) }
+    )
+    if (showReport) UpReportDialog(name, avatar, p?.bio.orEmpty(), onClose = { showReport = false }) { reason ->
+        BackendClient.reportUser(gameId, reason)
+    }
+
     Box(
         Modifier.fillMaxSize().background(
             Brush.verticalGradient(listOf(Color(0xFF262A35), Color(0xFF2A3340), Color(0xFF262C3A)))
         )
     ) {
         Column(Modifier.fillMaxSize()) {
-            UpHeader(royal, navController)
+            UpHeader(isFriend, navController, onDelete = { showDeleteConfirm = true }, onReport = { showReport = true })
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Spacer(Modifier.height(8.dp))
                 PfCard {
@@ -695,7 +709,8 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
 private fun FrameStore_frameOf(gameId: Long): String = com.voiceludo.app.net.FrameStore.frameOf(gameId)
 
 @Composable
-private fun UpHeader(royal: Int, navController: NavController) {
+private fun UpHeader(isFriend: Boolean, navController: NavController, onDelete: () -> Unit, onReport: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     Box(
         Modifier.fillMaxWidth().background(
             Brush.verticalGradient(listOf(Color(0xFF252C3C), Color(0xFF222836), Color(0xFF147A55)))
@@ -705,9 +720,26 @@ private fun UpHeader(royal: Int, navController: NavController) {
             Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                if (royal in 1..5) RemoteArt(royalCrownUrl(royal), Modifier.fillMaxSize(), ContentScale.Fit)
-                else Image(painterResource(R.drawable.pf_crown), "Royal", Modifier.fillMaxSize())
+            // Royal crown ki jagah 3 dots: Delete (unfriend) + Report
+            Box(Modifier.size(46.dp)) {
+                Box(
+                    Modifier.fillMaxSize().clickable { SoundManager.playClick(); menu = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        repeat(3) { Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE6F4EE))) }
+                    }
+                }
+                androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (isFriend) androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Delete", fontWeight = FontWeight.Bold) },
+                        onClick = { menu = false; onDelete() }
+                    )
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Report", fontWeight = FontWeight.Bold) },
+                        onClick = { menu = false; onReport() }
+                    )
+                }
             }
             Spacer(Modifier.weight(1f))
             Image(
@@ -781,5 +813,104 @@ private fun UpActionButton(text: String, enabled: Boolean, onClick: () -> Unit) 
         contentAlignment = Alignment.Center
     ) {
         Text(text, color = if (enabled) Color(0xFF7A4300) else Color(0xFF6E6E6E), fontSize = 20.sp, fontWeight = FontWeight.Black, maxLines = 1)
+    }
+}
+
+
+// ---- Delete friend: "Tips" dialog ----
+@Composable
+private fun UpTipsDialog(text: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel) {
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF3CC8A0)).padding(5.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFFE2FAF1)).padding(horizontal = 18.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Tips", color = Color(0xFF1E9E7A), fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(14.dp))
+                Text(text, color = Color(0xFF666666), fontSize = 20.sp, fontWeight = FontWeight.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(20.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(
+                        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF2DD8A8))
+                            .clickable { SoundManager.playClick(); onCancel() }, contentAlignment = Alignment.Center
+                    ) { Text("Cancel", color = Color(0xFF148A6A), fontSize = 19.sp, fontWeight = FontWeight.Black) }
+                    Box(
+                        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFC000))
+                            .clickable { SoundManager.playClick(); onConfirm() }, contentAlignment = Alignment.Center
+                    ) { Text("Confirm", color = Color(0xFFB07A00), fontSize = 19.sp, fontWeight = FontWeight.Black) }
+                }
+            }
+        }
+    }
+}
+
+// ---- Report User ----
+@Composable
+private fun UpReportDialog(name: String, avatar: String, bio: String, onClose: () -> Unit, onSubmit: (String) -> Unit) {
+    var reason by remember { mutableStateOf("") }
+    val rows = listOf(
+        listOf("Porn", "Abuse", "Violence"),
+        listOf("Illegal(drugs, cheat, criminal...)", "Fraud"),
+        listOf("Sell golds/diamonds/accounts"),
+        listOf("Political and religious sensitive"),
+        listOf("Impersonate the official"),
+        listOf("Child sexual exploitation", "Others")
+    )
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF3CC8A0)).padding(5.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFFE2FAF1))) {
+                Box(Modifier.fillMaxWidth().background(Color(0xFF3CC8A0)).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text("Report User", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        "\u2715", color = Color(0xFF1E8A6C), fontSize = 22.sp, fontWeight = FontWeight.Black,
+                        modifier = Modifier.align(Alignment.CenterEnd).clickable { SoundManager.playClick(); onClose() }.padding(horizontal = 14.dp)
+                    )
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).verticalScroll(rememberScrollState())) {
+                    Text("Content", color = Color(0xFF1E9E7A), fontSize = 19.sp, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.height(6.dp))
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White).padding(10.dp)) {
+                        Row { Text("User name: ", color = Color(0xFF3FA383), fontSize = 16.sp, fontWeight = FontWeight.Black); Text(name, color = Color(0xFF555555), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Profile picture: ", color = Color(0xFF3FA383), fontSize = 16.sp, fontWeight = FontWeight.Black)
+                            Box(Modifier.size(56.dp).clip(RoundedCornerShape(4.dp))) { AvatarImage(avatar, 56.dp) }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row { Text("Bio: ", color = Color(0xFF3FA383), fontSize = 16.sp, fontWeight = FontWeight.Black); Text(bio.ifBlank { "Nothing" }, color = Color(0xFF555555), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("Reason", color = Color(0xFF1E9E7A), fontSize = 19.sp, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.height(6.dp))
+                    rows.forEach { r ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            r.forEach { t ->
+                                val sel = reason == t
+                                Box(
+                                    Modifier.weight(if (t.length > 14) 2f else 1f).height(38.dp).clip(RoundedCornerShape(12.dp))
+                                        .background(if (sel) Color(0xFF3CC8A0) else Color(0xFFC9E6DD))
+                                        .clickable { SoundManager.playClick(); reason = t },
+                                    contentAlignment = Alignment.Center
+                                ) { Text(t, color = if (sel) Color.White else Color(0xFF7A8F89), fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier.align(Alignment.CenterHorizontally).width(190.dp).height(46.dp).clip(RoundedCornerShape(12.dp))
+                            .background(if (reason.isBlank()) Color(0xFFBDBDBD) else Color(0xFFFFC000))
+                            .clickable(enabled = reason.isNotBlank()) { SoundManager.playClick(); onSubmit(reason) },
+                        contentAlignment = Alignment.Center
+                    ) { Text("Submit", color = if (reason.isBlank()) Color(0xFF8A8A8A) else Color(0xFF7A4A00), fontSize = 21.sp, fontWeight = FontWeight.Black) }
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+        }
     }
 }

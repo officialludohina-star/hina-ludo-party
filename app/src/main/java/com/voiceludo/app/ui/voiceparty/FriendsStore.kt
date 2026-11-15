@@ -123,7 +123,12 @@ object FriendsStore {
                 BackendClient.requestFriendList()
             }
             is ServerMessage.FriendResult -> {
-                if (msg.action == "respond") {
+                if (msg.action == "delete") {
+                    if (msg.ok) friends = friends.filter { it.gameId != msg.gameId }
+                    BackendClient.requestFriendList()
+                } else if (msg.action == "report") {
+                    // profile screen toast dikhati hai
+                } else if (msg.action == "respond") {
                     requests = requests.filter { it.gameId != msg.gameId }
                     if (!msg.ok) toast(msg.message)
                     BackendClient.requestFriendList()

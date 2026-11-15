@@ -951,6 +951,16 @@ object BackendClient {
         send(JSONObject().put("type", "friend_list"))
     }
 
+    // Dost ko delete (unfriend) -> FriendResult (action="delete")
+    fun friendDelete(gameId: Long) {
+        send(JSONObject().put("type", "friend_delete").put("game_id", gameId))
+    }
+
+    // User ko report -> FriendResult (action="report")
+    fun reportUser(gameId: Long, reason: String) {
+        send(JSONObject().put("type", "user_report").put("game_id", gameId).put("str", reason))
+    }
+
     fun sendDm(gameId: Long, text: String) {
         val t = text.trim()
         if (t.isEmpty()) return

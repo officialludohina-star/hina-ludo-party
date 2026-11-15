@@ -174,50 +174,52 @@ fun SocialScreen(navController: NavController) {
             // ---- Search box + "+" ----
             // Admin: "socSearchBar" — poori search bar + "+" ko upar-neeche / idhar-udhar karo
             Row(
-                Modifier.fillMaxWidth().cfgElement("socSearchBar").padding(horizontal = 8.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().cfgElement("socSearchBar").padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp))
-                        .background(SoSearchBg).border(1.dp, SoSearchBorder, RoundedCornerShape(12.dp))
+                    Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(10.dp))
+                        .background(SoSearchBg).border(1.dp, SoSearchBorder, RoundedCornerShape(10.dp))
                         .clickable { openSearch() }.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    com.voiceludo.app.ui.common.CfgIcon("socSearchIcon", 24.dp, 24.dp) { SoSearchIcon(24.dp, SoSearchText) }
+                    com.voiceludo.app.ui.common.CfgIcon("socSearchIcon", 18.dp, 18.dp) { SoSearchIcon(18.dp, SoSearchText) }
                     Spacer(Modifier.width(8.dp))
                     com.voiceludo.app.ui.common.CfgItem("socSearchText", Modifier.weight(1f)) {
-                        Text(com.voiceludo.app.ui.common.cfgLabel("socSearchText", "Search friends or group chats"), color = SoSearchText, fontSize = com.voiceludo.app.ui.common.cfgFont("socSearchText", 17).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(com.voiceludo.app.ui.common.cfgLabel("socSearchText", "Search friends or group chats"), color = SoSearchText, fontSize = com.voiceludo.app.ui.common.cfgFont("socSearchText", 14).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(
-                    Modifier.size(width = 62.dp, height = 48.dp).clip(RoundedCornerShape(12.dp))
-                        .background(SoPlusBg).border(1.dp, SoPlusBorder, RoundedCornerShape(12.dp))
+                    Modifier.size(width = 48.dp, height = 32.dp).clip(RoundedCornerShape(10.dp))
+                        .background(SoPlusBg).border(1.dp, SoPlusBorder, RoundedCornerShape(10.dp))
                         .clickable { openSearch() },
                     contentAlignment = Alignment.Center
-                ) { com.voiceludo.app.ui.common.CfgIcon("socPlus", 30.dp, 30.dp) { SoPlusIcon(30.dp, SoPlusIcon) } }
+                ) { com.voiceludo.app.ui.common.CfgIcon("socPlus", 22.dp, 22.dp) { SoPlusIcon(22.dp, SoPlusIcon) } }
             }
 
             // ---- Tabs ----
             // Admin: "socTabsRow" — chaaron tabs ki patti upar-neeche / idhar-udhar
             // Tabs ka apna background nahi hota; chuna hua tab daurti roshni (ring) se dikhta hai (Lobby ke Recently/Joined jaisa)
-            Row(Modifier.fillMaxWidth().cfgElement("socTabsRow").padding(horizontal = 4.dp).height(74.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth().cfgElement("socTabsRow").padding(start = 4.dp, end = 4.dp, top = 4.dp).height(37.dp), verticalAlignment = Alignment.Bottom) {
                 listOf("Facebook Friends", "Game Friends", "Messages", "Recent").forEach { t ->
                     val sel = tab == t
                     Box(
-                        Modifier.weight(1f).height(if (sel) 74.dp else 66.dp)
-                            .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-                            .background(if (sel) SoTabOn else SoTabOff)
+                        Modifier.weight(1f).fillMaxHeight()
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { SoundManager.playClick(); showRequests = false; tab = t },
                         contentAlignment = Alignment.Center
                     ) {
+                        androidx.compose.foundation.Image(
+                            androidx.compose.ui.res.painterResource(if (sel) R.drawable.so_tab_on else R.drawable.so_tab_off), null,
+                            Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds
+                        )
                         val tabKey = when (t) { "Facebook Friends" -> "socTabFacebook"; "Game Friends" -> "socTabGame"; "Messages" -> "socTabMessages"; else -> "socTabRecent" }
                         com.voiceludo.app.ui.common.CfgItem(tabKey) {
                         Text(
                             com.voiceludo.app.ui.common.cfgLabel(tabKey, t).replace(" ", "\n"),
                             color = if (sel) SoTabTextOn else SoTabTextOff,
-                            fontSize = com.voiceludo.app.ui.common.cfgFont(tabKey, 17).sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
-                            lineHeight = 22.sp
+                            fontSize = com.voiceludo.app.ui.common.cfgFont(tabKey, 12).sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                            lineHeight = 14.sp
                         )
                         }
                         // Messages tab par lal badge (naye DM ki ginti)
@@ -294,12 +296,12 @@ private fun SoFriends(onOpenChat: (Long) -> Unit, onOpenProfile: (ServerMessage.
         SoEmpty(if (FriendsStore.loaded) cfgLabel("socEmptyGame", "No friends") else cfgLabel("socLoading", "Loading..."), if (FriendsStore.loaded) "socEmptyGame" else "socLoading")
     } else {
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().background(SoHdrBg).padding(horizontal = 16.dp, vertical = 18.dp)) {
-                Text("Number of friends:${list.size}/300", color = SoHdrText, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Box(Modifier.fillMaxWidth().background(SoHdrBg).padding(horizontal = 10.dp, vertical = 12.dp)) {
+                Text("Number of friends:${list.size}/300", color = SoHdrText, fontSize = 16.sp, fontWeight = FontWeight.Black)
             }
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(list, key = { it.gameId }) { f ->
                     SoPersonRow(f, "", showDot = true, onClick = { onOpenChat(f.gameId) }, onAvatarClick = { onOpenProfile(f) }) {
@@ -332,7 +334,7 @@ private fun SoRequests(onBack: () -> Unit, onOpenProfile: (ServerMessage.FriendI
         } else {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(reqs, key = { it.gameId }) { r ->
                     SoPersonRow(r, "ID:${r.gameId}", showDot = false, onClick = null, onAvatarClick = { onOpenProfile(r) }) {
@@ -353,9 +355,9 @@ private fun SoSmallBtn(label: String, bg: Color, fg: Color, onClick: () -> Unit)
     Box(
         Modifier.clip(RoundedCornerShape(10.dp)).background(bg)
             .clickable { SoundManager.playClick(); onClick() }
-            .padding(horizontal = 11.dp, vertical = 9.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
-    ) { Text(label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1) }
+    ) { Text(label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1) }
 }
 
 @Composable
@@ -371,7 +373,7 @@ private fun SoBadge(count: Int) {
 private fun SoMessages(onToast: (String) -> Unit, onOpenRequests: () -> Unit, onOpenChat: (Long) -> Unit, onOpenProfile: (ServerMessage.FriendItem) -> Unit) {
     val reqCount = FriendsStore.requests.size
     val chats = FriendsStore.chatPeers()
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item { SoMessageRow("socMsgIconSystem", "socMsgSystem", R.drawable.so_system, cfgLabel("socMsgSystem", "System"), PARTY_WELCOME_TEXT) { onToast("No new system messages.") } }
         item { SoMessageRow("socMsgIconActivity", "socMsgActivity", R.drawable.so_activity, cfgLabel("socMsgActivity", "Activity"), "No new activity.") { onToast("No new activity.") } }
         item {
@@ -405,16 +407,16 @@ private fun SoPersonRow(
             .then(if (onClick != null) Modifier.clickable { SoundManager.playClick(); onClick() } else Modifier)
     ) {
         CfgBgArt("socRowBg")
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
                 // Sirf DP gol clip + tap (Royal crown / VIP tag bahar nikle hue hain, unhe clip nahi karna)
                 Box(if (onAvatarClick != null) Modifier.clip(CircleShape).clickable { SoundManager.playClick(); onAvatarClick() } else Modifier) {
-                    AvatarImage(item.avatar, 62.dp)
+                    AvatarImage(item.avatar, 44.dp)
                 }
                 if (showDot && item.online) {
                     Box(
-                        Modifier.align(Alignment.BottomEnd).size(15.dp).clip(CircleShape)
-                            .background(SoDot).border(2.dp, Color.White, CircleShape)
+                        Modifier.align(Alignment.BottomEnd).size(11.dp).clip(CircleShape)
+                            .background(SoDot).border(1.5.dp, Color.White, CircleShape)
                     )
                 }
             }
@@ -423,24 +425,24 @@ private fun SoPersonRow(
                 // Naam ke aage: pehle Royal crown, phir VIP tag (jis ke paas hai usi ko). DP par ab kuch nahi.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        item.name, color = SoRowName, fontSize = 19.sp, fontWeight = FontWeight.Black,
+                        item.name, color = SoRowName, fontSize = 15.sp, fontWeight = FontWeight.Black,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                     )
                     if (item.royal in 1..5) {
                         Spacer(Modifier.width(6.dp))
-                        RoyalCrown(item.royal, 28.dp)
+                        RoyalCrown(item.royal, 20.dp)
                     }
                     if (item.vip.isNotBlank()) {
                         Spacer(Modifier.width(4.dp))
-                        VipTag(item.vip, 26.dp)
+                        VipTag(item.vip, 18.dp)
                     }
                 }
                 if (subtitle.isNotBlank()) {
-                    Text(subtitle, color = SoRowSub, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, color = SoRowSub, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Spacer(Modifier.width(8.dp))
-            if (time.isNotBlank()) Text(time, color = SoRowSub, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Top))
+            if (time.isNotBlank()) Text(time, color = SoRowSub, fontSize = 14.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Top))
             trailing()
         }
     }
@@ -455,15 +457,15 @@ private fun SoMessageRow(iconKey: String, titleKey: String, iconRes: Int, title:
             .clickable { SoundManager.playClick(); onClick() }
     ) {
         CfgBgArt("socRowBg")
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            com.voiceludo.app.ui.common.CfgIcon(iconKey, 60.dp, 60.dp) {
-                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(iconRes), null, Modifier.size(60.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.voiceludo.app.ui.common.CfgIcon(iconKey, 38.dp, 38.dp) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(iconRes), null, Modifier.size(38.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                com.voiceludo.app.ui.common.CfgItem(titleKey) { Text(title, color = SoRowName, fontSize = com.voiceludo.app.ui.common.cfgFont(titleKey, 20).sp, fontWeight = FontWeight.Black) }
+                com.voiceludo.app.ui.common.CfgItem(titleKey) { Text(title, color = SoRowName, fontSize = com.voiceludo.app.ui.common.cfgFont(titleKey, 17).sp, fontWeight = FontWeight.Black) }
                 if (subtitle.isNotBlank()) {
-                    Text(subtitle, color = SoRowSub, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, color = SoRowSub, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             SoBadge(badge)
