@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.foundation.layout.padding
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -319,6 +320,12 @@ class MainActivity : ComponentActivity() {
 
                         // VIP approve hote hi bonus ka popup (kisi bhi screen par)
                         VipActivatedPopup()
+
+                        // Room "Keep" kiya ho to chhota room bubble (har screen par)
+                        com.voiceludo.app.ui.voiceparty.KeptRoomBubble(
+                            navController,
+                            Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 110.dp)
+                        )
                     }
                     }
                 }

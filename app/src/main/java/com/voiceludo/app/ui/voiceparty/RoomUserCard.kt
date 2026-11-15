@@ -311,11 +311,14 @@ internal fun RoomUserCardSheet(
                 },
             contentAlignment = Alignment.Center
         ) {
-            AvatarImage(user.avatar, UcDpBox * 0.9f)
             // Laga hua profile frame (server se)
             val cardFrame = com.voiceludo.app.net.FrameStore.frameOf(user.gameId)
+            val hasCardFrame = cardFrame.isNotBlank() && cardFrame != FrameCatalog.CLASSIC
+            // Frame ho to frame ka poora size = UcDpBox (DP ke barabar), DP uske andar wali gol jagah mein
+            if (hasCardFrame) AvatarImage(user.avatar, frameFitPhoto(cardFrame, UcDpBox, UcDpBox))
+            else AvatarImage(user.avatar, UcDpBox * 0.9f)
             if (cardFrame.isNotBlank()) {
-                FrameOverlay(cardFrame, UcDpBox * 0.9f)
+                FrameOverlay(cardFrame, frameFitPhoto(cardFrame, UcDpBox, UcDpBox))
                 Box(
                     Modifier.size(UcDpBox * 0.9f).clip(CircleShape)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {

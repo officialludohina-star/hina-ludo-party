@@ -31,6 +31,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import com.voiceludo.app.R
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -225,6 +226,8 @@ object PartyStore {
     var joinedRooms by mutableStateOf<List<ServerMessage.PartyRoomItem>>(emptyList())
         private set
     var closedReason by mutableStateOf<String?>(null)
+    // "Keep" dabane par room chalta rehta hai (home par chhota bubble); true = room abhi band nahi karna
+    var kept by mutableStateOf(false)
     // Room panel / settings ka data (server "party_info") — panel khulte hi BackendClient.partyInfo() se aata hai.
     var info by mutableStateOf<ServerMessage.PartyInfo?>(null)
         private set
@@ -1014,6 +1017,7 @@ fun PartyRoomScreen(navController: NavController) {
     }
 
     var confirmExit by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { PartyStore.kept = false }
     var showInfo by remember { mutableStateOf(false) }
     var showTrophy by remember { mutableStateOf(false) }
     var trophy24 by remember { mutableStateOf(0L) }
@@ -1155,6 +1159,7 @@ fun PartyRoomScreen(navController: NavController) {
         VoiceEngine.start(appCtx)
         VoiceEngine.setMic(false) // seat par baithne tak mic band (privacy)
         onDispose {
+            if (PartyStore.kept) return@onDispose // Keep: room aur awaz chalte rehte hain
             VoiceEngine.stop()
             if (BackendClient.inParty) BackendClient.partyLeave()
             PartyStore.reset()
@@ -1671,13 +1676,32 @@ fun PartyRoomScreen(navController: NavController) {
 
     // ---- Dialogs ----
     if (confirmExit) {
-        AlertDialog(
+        androidx.compose.ui.window.Dialog(
             onDismissRequest = { confirmExit = false },
-            title = { Text("Leave room?", fontWeight = FontWeight.Black) },
-            text = { Text("Aap room se bahar ho jayenge.") },
-            confirmButton = { TextButton(onClick = { confirmExit = false; leave() }) { Text("Leave") } },
-            dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("Stay") } }
-        )
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                Modifier.fillMaxSize().clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null
+                ) { confirmExit = false },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(
+                        painterResource(R.drawable.room_keep), "Keep",
+                        Modifier.size(84.dp).clickable { confirmExit = false; PartyStore.kept = true; navController.safePop() }
+                    )
+                    Text("Keep", color = Color(0xFF7FF0CF), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.height(44.dp))
+                    Image(
+                        painterResource(R.drawable.room_exit), "Exit",
+                        Modifier.size(84.dp).clickable { confirmExit = false; leave() }
+                    )
+                    Text("Exit", color = Color(0xFF7FF0CF), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                }
+            }
+        }
     }
     if (inviteSeatIdx >= 0) {
         val takenIds = (st?.seats ?: emptyList()).filter { it.taken }.map { it.gameId }.toSet()
@@ -2012,5 +2036,40 @@ private fun TrophyDialog(onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+
+// Room "Keep" kiya ho to baaki screens par chhota bubble: tap = wapas room, X = room chhodo
+@Composable
+fun KeptRoomBubble(navController: NavController, modifier: Modifier = Modifier) {
+    val st = PartyStore.state
+    val route = navController.currentBackStackEntryAsState().value?.destination?.route ?: ""
+    LaunchedEffect(st == null) { if (st == null) PartyStore.kept = false }
+    val hide = route == "vp_party_room" || route.startsWith("ludo_") || route == "vp_splash" ||
+        route == "vp_main" || route.contains("login") || route.contains("signup") || route.contains("password")
+    if (!PartyStore.kept || st == null || hide) return
+    Row(
+        modifier.clip(RoundedCornerShape(26.dp)).background(Color(0xEE102A3A))
+            .clickable { navController.safeNavigate("vp_party_room") { launchSingleTop = true } }
+            .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape)) { AvatarImage(st.ownerAvatar, 36.dp) }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            st.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 90.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "\u2715", color = Color(0xFFB9C7C1), fontSize = 16.sp, fontWeight = FontWeight.Black,
+            modifier = Modifier.clickable {
+                PartyStore.kept = false
+                VoiceEngine.stop()
+                if (BackendClient.inParty) BackendClient.partyLeave()
+                PartyStore.reset()
+            }.padding(4.dp)
+        )
     }
 }
