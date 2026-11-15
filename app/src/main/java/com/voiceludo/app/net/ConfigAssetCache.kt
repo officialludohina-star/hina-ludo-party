@@ -86,13 +86,13 @@ object ConfigAssetCache {
             val own = url.startsWith(HTTP_BASE)
             when {
                 own && url.endsWith(".svga") -> runCatching {
-                    SVGAParser(app).decodeFromURL(
-                        java.net.URL(url),
-                        object : SVGAParser.ParseCompletion {
-                            override fun onComplete(videoItem: SVGAVideoEntity) { svgaMem[url] = videoItem }
-                            override fun onError() { started.remove(url) }
-                        }
-                    )
+                    val cb = object : SVGAParser.ParseCompletion {
+                        override fun onComplete(videoItem: SVGAVideoEntity) { svgaMem[url] = videoItem }
+                        override fun onError() { started.remove(url) }
+                    }
+                    val localName = BundledAssets.nameOf(url)
+                    if (localName != null) SVGAParser(app).decodeFromAssets("admin/$localName", cb)
+                    else SVGAParser(app).decodeFromURL(java.net.URL(url), cb)
                 }.onFailure { started.remove(url) }
 
                 own && url.endsWith(".svg") -> {

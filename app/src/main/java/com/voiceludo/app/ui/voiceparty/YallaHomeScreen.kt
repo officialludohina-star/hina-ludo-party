@@ -440,7 +440,7 @@ private fun StatRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        LeaguePlate(Modifier.weight(1f).homeLayout("unlockBadge")) { tap("unlockBadge") { onLeague() } }
+        LeaguePlate(Modifier.weight(1f).homeLayout("leaguePlate")) { tap("leaguePlate") { onLeague() } }
         RankPlate(Modifier.weight(1f).homeLayout("rankBadge")) { tap("rankBadge") { } }
     }
 }

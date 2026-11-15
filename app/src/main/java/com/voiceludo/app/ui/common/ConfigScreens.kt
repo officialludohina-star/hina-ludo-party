@@ -201,18 +201,22 @@ private fun SvgaArt(url: String, modifier: Modifier, cover: Boolean) {
                         self.setVideoItem(cachedEntity)
                         self.startAnimation()
                     } else runCatching {
-                        com.opensource.svgaplayer.SVGAParser(ctx).decodeFromURL(
-                            java.net.URL(url),
-                            object : com.opensource.svgaplayer.SVGAParser.ParseCompletion {
-                                override fun onComplete(videoItem: com.opensource.svgaplayer.SVGAVideoEntity) {
-                                    ConfigAssetCache.putSvga(url, videoItem)
-                                    self.setVideoItem(videoItem)
-                                    self.startAnimation()
-                                }
-
-                                override fun onError() {}
+                        val cb = object : com.opensource.svgaplayer.SVGAParser.ParseCompletion {
+                            override fun onComplete(videoItem: com.opensource.svgaplayer.SVGAVideoEntity) {
+                                ConfigAssetCache.putSvga(url, videoItem)
+                                self.setVideoItem(videoItem)
+                                self.startAnimation()
                             }
-                        )
+
+                            override fun onError() {}
+                        }
+                        val localName = com.voiceludo.app.net.BundledAssets.nameOf(url)
+                        if (localName != null) {
+                            // APK ke andar wali copy — server ka intezar nahi
+                            com.opensource.svgaplayer.SVGAParser(ctx).decodeFromAssets("admin/$localName", cb)
+                        } else {
+                            com.opensource.svgaplayer.SVGAParser(ctx).decodeFromURL(java.net.URL(url), cb)
+                        }
                     }
                 }
             }

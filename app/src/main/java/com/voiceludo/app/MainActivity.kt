@@ -129,6 +129,7 @@ class MainActivity : ComponentActivity() {
         // dikhta tha jab tak network na aa jaye). Ab ek dafa load hone ke baad
         // (chahe pichli app-session mein hi kyun na ho) yeh images disk cache se
         // turant mil jati hain — bina internet ka intezaar kiye.
+        com.voiceludo.app.net.BundledAssets.init(this)
         val gifImageLoader = ImageLoader.Builder(this)
             .components {
                 if (Build.VERSION.SDK_INT >= 28) {
@@ -138,6 +139,8 @@ class MainActivity : ComponentActivity() {
                 }
                 // Admin panel ki (static) SVG files ke liye
                 add(SvgDecoder.Factory())
+                // Admin panel ki jo files APK mein (assets/admin) rakhi hain, wo foran dikhein
+                add(com.voiceludo.app.net.BundledUrlMapper())
             }
             .memoryCache {
                 MemoryCache.Builder(this)
