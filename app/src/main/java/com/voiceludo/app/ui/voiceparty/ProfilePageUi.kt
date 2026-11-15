@@ -76,7 +76,7 @@ fun ProfilePageBody(
     onEditGender: () -> Unit,
     onEditBio: () -> Unit
 ) {
-    LaunchedEffect(Unit) { BackendClient.myProfileStats() }
+    LaunchedEffect(Unit) { BackendClient.myProfileStats(); com.voiceludo.app.net.LeagueStore.refresh() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PfHeader(navController)
         Spacer(Modifier.height(8.dp))
@@ -359,7 +359,9 @@ private fun PfLevelShield(level: Long) {
 private fun PfLeagueCard(
     rate: Long = ProfileStatsStore.winRateX10,
     wins: Long = ProfileStatsStore.wins,
-    games: Long = ProfileStatsStore.games
+    games: Long = ProfileStatsStore.games,
+    league: Int = com.voiceludo.app.net.LeagueStore.league,
+    bestLeague: Int = com.voiceludo.app.net.LeagueStore.best
 ) {
     PfCard {
         Row(
@@ -367,9 +369,9 @@ private fun PfLeagueCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("My League", color = PfTitle, fontSize = 19.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-            PfLeagueTile(R.drawable.pf_league_cur, "Current")
+            PfLeagueTile(league, "Current")
             Spacer(Modifier.width(24.dp))
-            PfLeagueTile(R.drawable.pf_league_high, "Highest")
+            PfLeagueTile(bestLeague, "Highest")
         }
         PfDashH(Modifier.padding(horizontal = 18.dp))
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 12.dp)) {
@@ -382,9 +384,9 @@ private fun PfLeagueCard(
 }
 
 @Composable
-private fun PfLeagueTile(icon: Int, label: String) {
+private fun PfLeagueTile(league: Int, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(painterResource(icon), label, Modifier.size(45.dp, 43.dp))
+        LeagueCup(league, Modifier.size(45.dp, 43.dp))
         Text(label, color = PfTitle, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -685,7 +687,7 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                         }
                     }
                 }
-                PfLeagueCard(p?.winRateX10 ?: 0L, p?.wins ?: 0L, p?.games ?: 0L)
+                PfLeagueCard(p?.winRateX10 ?: 0L, p?.wins ?: 0L, p?.games ?: 0L, p?.league ?: 0, p?.bestLeague ?: 0)
                 UpGiftsCard(gifts, giftsLoaded)
                 Spacer(Modifier.height(20.dp))
             }

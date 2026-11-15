@@ -152,11 +152,12 @@ internal fun RoomUserCardSheet(
     var recvTotal by remember(user.gameId) { mutableStateOf(0L) }
     var recvLoaded by remember(user.gameId) { mutableStateOf(false) }
     // Gender + ID level (server se; aane tak null)
-    var cardGender by remember(user.gameId) { mutableStateOf<String?>(null) }
-    var cardLevel by remember(user.gameId) { mutableStateOf<Long?>(null) }
+    val cachedCard = com.voiceludo.app.net.UserCardCache.map[user.gameId]
+    var cardGender by remember(user.gameId) { mutableStateOf<String?>(cachedCard?.gender) }
+    var cardLevel by remember(user.gameId) { mutableStateOf<Long?>(cachedCard?.level) }
     // Royal crown (1..5) aur VIP tag — pehle room list se, phir server ke card jawab se
-    var cardRoyal by remember(user.gameId) { mutableStateOf(user.royal) }
-    var cardVip by remember(user.gameId) { mutableStateOf(user.vip) }
+    var cardRoyal by remember(user.gameId) { mutableStateOf(if (user.royal > 0) user.royal else (cachedCard?.royal ?: 0)) }
+    var cardVip by remember(user.gameId) { mutableStateOf(user.vip.ifBlank { cachedCard?.vip.orEmpty() }) }
 
     // Add Friend ka jawab (Friend request sent / already friends / banned ...) toast mein;
     // aur is user ke gifts (card kholte hi mangao, naya gift aane par dobara)

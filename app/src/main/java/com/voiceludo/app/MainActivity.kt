@@ -282,6 +282,7 @@ class MainActivity : ComponentActivity() {
                                 UserProfileScreen(navController, entry.arguments?.getString("gameId") ?: "")
                             }
                             composable("vp_social") { SocialScreen(navController) }
+                            composable("vp_league") { com.voiceludo.app.ui.voiceparty.LeagueScreen(navController) }
                             composable("vp_events") { EventsScreen(navController) }
                             composable("vp_shop") { ShopScreen(navController) }
                             composable("vp_royal") { RoyalLevelScreen(navController) }

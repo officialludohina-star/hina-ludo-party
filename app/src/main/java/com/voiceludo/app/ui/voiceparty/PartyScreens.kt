@@ -1017,7 +1017,11 @@ fun PartyRoomScreen(navController: NavController) {
     }
 
     var confirmExit by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { PartyStore.kept = false }
+    LaunchedEffect(Unit) {
+        PartyStore.kept = false
+        // Apna card (VIP / Royal / level) pehle se mangwa lo, taake DP par tap karte hi VIP tag foran dikhe
+        BackendClient.gameId.takeIf { it != 0L }?.let { BackendClient.partyUserCard(it) }
+    }
     var showInfo by remember { mutableStateOf(false) }
     var showTrophy by remember { mutableStateOf(false) }
     var trophy24 by remember { mutableStateOf(0L) }

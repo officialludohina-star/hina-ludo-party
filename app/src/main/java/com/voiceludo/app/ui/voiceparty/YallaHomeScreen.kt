@@ -94,6 +94,8 @@ fun YallaHomeScreen(navController: NavController) {
 
     // Friend request / DM kisi bhi screen par aaye to pakadne ke liye (FriendsStore ek dafa listener lagata hai).
     androidx.compose.runtime.LaunchedEffect(Unit) { FriendsStore.ensure(context) }
+    // League / Rank plate ka number
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.voiceludo.app.net.LeagueStore.refresh() }
 
     // Home khulte hi apna on-device saved naam/avatar (agar avatar pehle se
     // upload ho kar hosted URL ban chuka ho) ek dafa bekend ko sync kar dete
@@ -180,7 +182,7 @@ fun YallaHomeScreen(navController: NavController) {
                     onGemClick = { tap("gemPill") { ShopStore.tab = 1; navController.safeNavigate("vp_shop") { launchSingleTop = true } } }
                 )
                 Spacer(Modifier.height(6.dp))
-                StatRow(tap = tap)
+                StatRow(tap = tap, onLeague = { navController.safeNavigate("vp_league") { launchSingleTop = true } })
                 Spacer(Modifier.height(28.dp))
                 ModeGrid(tap = { key, fallback -> tap(key, fallback) }, navController = navController)
             }
@@ -431,38 +433,15 @@ private fun Pill(
 @Composable
 private fun StatRow(
     tap: (String, () -> Unit) -> Unit = { _, _ -> },
-    unlockW: Int = 160, unlockH: Int = 76, unlockOffX: Int = -16, unlockOffY: Int = 2,
-    rankW: Int = 180, rankH: Int = 76, rankOffX: Int = 0, rankOffY: Int = 0
+    onLeague: () -> Unit = {}
 ) {
+    // League plate (cup + No.) aur Rank plate (globe + No.) — reference screenshot se crop ki hui images
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Start
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Pehle se chhota kiya gaya aur left side ki taraf rakha gaya — size/position
-        // debug panel (gear icon) se live tune kiye gaye numbers yahan baake hain.
-        RemoteArt(
-            url = cfgImg("unlockBadge", "file:///android_asset/img/unlock_level4_badge.webp"),
-            contentDescription = "Unlock at Level 4",
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier
-                .width(unlockW.dp)
-                .height(unlockH.dp)
-                .offset(x = unlockOffX.dp, y = unlockOffY.dp)
-                .homeLayout("unlockBadge")
-                .clickable { tap("unlockBadge") { } }
-        )
-        Spacer(Modifier.width(8.dp))
-        RemoteArt(
-            url = cfgImg("rankBadge", "file:///android_asset/img/rank_level4_badge.webp"),
-            contentDescription = "Rank, Unlock at Level 4",
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier
-                .width(rankW.dp)
-                .height(rankH.dp)
-                .offset(x = rankOffX.dp, y = rankOffY.dp)
-                .homeLayout("rankBadge")
-                .clickable { tap("rankBadge") { } }
-        )
+        LeaguePlate(Modifier.weight(1f).homeLayout("unlockBadge")) { tap("unlockBadge") { onLeague() } }
+        RankPlate(Modifier.weight(1f).homeLayout("rankBadge")) { tap("rankBadge") { } }
     }
 }
 

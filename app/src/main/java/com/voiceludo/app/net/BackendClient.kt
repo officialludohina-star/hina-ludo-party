@@ -372,7 +372,8 @@ sealed class ServerMessage {
     data class UserProfileMsg(
         val gameId: Long, val found: Boolean, val name: String, val avatar: String, val frame: String,
         val royal: Int, val vip: String, val flagName: String, val flagIcon: String, val gender: String,
-        val bio: String, val level: Long, val wins: Long, val games: Long, val winRateX10: Long, val relation: String
+        val bio: String, val level: Long, val wins: Long, val games: Long, val winRateX10: Long, val relation: String,
+        val league: Int = 0, val bestLeague: Int = 0
     ) : ServerMessage()
     // Room ki Trophy: kis ne kitne diamonds gifts par kharch kiye (mode "24h" ya "7d")
     data class TrophyRow(val gameId: Long, val name: String, val avatar: String, val amount: Long)
@@ -879,6 +880,10 @@ object BackendClient {
     }
 
     // Apni Profile page: level / XP / Ludo wins (server: profile_stats.go)
+    // League (server: league.go)
+    fun leagueInfo() { send(JSONObject().put("type", "league_info")) }
+    fun leagueList(league: Int) { send(JSONObject().put("type", "league_list").put("amount", league)) }
+
     fun myProfileStats() {
         send(JSONObject().put("type", "my_profile_stats"))
     }
@@ -1260,7 +1265,7 @@ object BackendClient {
         return try {
             val obj = JSONObject(text)
             // Profile frames: server ka frame se juda har message FrameStore mein (UI wahin se dekhta hai)
-            mainHandler.post { runCatching { FrameStore.ingest(obj); ProfileStatsStore.ingest(obj) } }
+            mainHandler.post { runCatching { FrameStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj) } }
             when (obj.optString("type")) {
                 "auth" -> {
                     playerId = obj.optString("player_id")
@@ -1519,7 +1524,7 @@ object BackendClient {
                     obj.optString("frame"), obj.optInt("royal"), obj.optString("vip"), obj.optString("flag_name"),
                     obj.optString("flag_icon"), obj.optString("gender", "male"), obj.optString("bio"),
                     obj.optLong("level", 1), obj.optLong("wins"), obj.optLong("games"), obj.optLong("win_rate_x10"),
-                    obj.optString("relation", "none")
+                    obj.optString("relation", "none"), obj.optInt("league"), obj.optInt("best_league")
                 )
                 "shop_state" -> ServerMessage.ShopStateMsg(parseShopState(obj))
                 "royal_state" -> ServerMessage.RoyalStateMsg(parseRoyal(obj.optJSONObject("royal")))
