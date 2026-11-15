@@ -440,8 +440,10 @@ private fun StatRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        LeaguePlate(Modifier.weight(1f).homeLayout("leaguePlate")) { tap("leaguePlate") { onLeague() } }
-        RankPlate(Modifier.weight(1f).homeLayout("rankBadge")) { tap("rankBadge") { } }
+        // Naye keys (leaguePlate2 / rankPlate2): purani panel settings (bade/tede kiye hue size-offset) yahan nahi lagte —
+        // dono plates seedhi barabar line mein reference photo jaisi aati hain. Panel se chaho to ab bhi in naye items se badal sakte ho.
+        LeaguePlate(Modifier.weight(1f).homeLayout("leaguePlate2")) { tap("leaguePlate") { onLeague() } }
+        RankPlate(Modifier.weight(1f).homeLayout("rankPlate2")) { tap("rankBadge") { } }
     }
 }
 
@@ -517,17 +519,17 @@ private fun BottomNav(tap: (String, () -> Unit) -> Unit, onEvents: () -> Unit = 
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
-        NavItem(cfgImg("navEvents", "file:///android_asset/img/Events.png"), cfgLabel("navEvents", "Events"), active == "Events", Modifier.homeLayout("navEvents"), cfgFont("navEvents", 12)) { active = "Events"; tap("navEvents") { onEvents() } }
-        NavItem(cfgImg("navBattle", "file:///android_asset/img/Battle.png"), cfgLabel("navBattle", "Battle"), active == "Battle", Modifier.homeLayout("navBattle"), cfgFont("navBattle", 12)) { active = "Battle"; go("navBattle") }
-        NavItem(cfgImg("navChat", "file:///android_asset/img/Chat.png"), cfgLabel("navChat", "Chat"), active == "Chat", Modifier.homeLayout("navChat"), cfgFont("navChat", 12)) { active = "Chat"; tap("navChat") { onChat() } }
-        NavItem(cfgImg("navSocial", "file:///android_asset/img/Social.png"), cfgLabel("navSocial", "Social"), active == "Social", Modifier.homeLayout("navSocial"), cfgFont("navSocial", 12), badge = FriendsStore.totalUnread()) { active = "Social"; tap("navSocial") { onSocial() } }
+        NavItem(cfgImg("navEvents", "file:///android_asset/img/Events.png"), cfgLabel("navEvents", "Events"), active == "Events", Modifier.homeLayout("navEvents"), cfgFont("navEvents", 12), navKey = "navEvents") { active = "Events"; tap("navEvents") { onEvents() } }
+        NavItem(cfgImg("navBattle", "file:///android_asset/img/Battle.png"), cfgLabel("navBattle", "Battle"), active == "Battle", Modifier.homeLayout("navBattle"), cfgFont("navBattle", 12), navKey = "navBattle") { active = "Battle"; go("navBattle") }
+        NavItem(cfgImg("navChat", "file:///android_asset/img/Chat.png"), cfgLabel("navChat", "Chat"), active == "Chat", Modifier.homeLayout("navChat"), cfgFont("navChat", 12), navKey = "navChat") { active = "Chat"; tap("navChat") { onChat() } }
+        NavItem(cfgImg("navSocial", "file:///android_asset/img/Social.png"), cfgLabel("navSocial", "Social"), active == "Social", Modifier.homeLayout("navSocial"), cfgFont("navSocial", 12), badge = FriendsStore.totalUnread(), navKey = "navSocial") { active = "Social"; tap("navSocial") { onSocial() } }
     }
 }
 
 @Composable
-private fun NavItem(iconUrl: String, label: String, active: Boolean = false, layoutModifier: Modifier = Modifier, fontSp: androidx.compose.ui.unit.TextUnit = 12.sp, badge: Int = 0, onClick: () -> Unit = {}) {
+private fun NavItem(iconUrl: String, label: String, active: Boolean = false, layoutModifier: Modifier = Modifier, fontSp: androidx.compose.ui.unit.TextUnit = 12.sp, badge: Int = 0, navKey: String = "", onClick: () -> Unit = {}) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = layoutModifier.clickable { SoundManager.playClick(); onClick() }) {
-        NavIconBox(iconUrl, label, active, badge)
+        NavIconBox(iconUrl, label, active, badge, navKey)
         Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp)
     }
 }

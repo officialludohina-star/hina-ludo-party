@@ -81,7 +81,7 @@ private fun leagueTimeLeft(endsAt: Long): String {
 @Composable
 fun LeaguePlate(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.aspectRatio(352f / 98f).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
+        modifier.aspectRatio(353f / 98f).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
     ) {
         Image(painterResource(R.drawable.lg_plate_league), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
         LeagueCup(LeagueStore.league, Modifier.align(Alignment.CenterStart).padding(start = 2.dp).size(44.dp))
@@ -92,7 +92,8 @@ fun LeaguePlate(modifier: Modifier = Modifier, onClick: () -> Unit) {
         )
         Text(
             if (LeagueStore.rank > 0) "No.${LeagueStore.rank}" else "No.--",
-            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center)
+            // Chhota number (reference photo jaisa) — pehle 20sp tha jo bahut bara lagta tha
+            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center)
         )
     }
 }
@@ -100,12 +101,12 @@ fun LeaguePlate(modifier: Modifier = Modifier, onClick: () -> Unit) {
 @Composable
 fun RankPlate(modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
     Box(
-        modifier.aspectRatio(354f / 98f).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
+        modifier.aspectRatio(353f / 98f).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
     ) {
         Image(painterResource(R.drawable.lg_plate_rank), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
         Text(
             if (LeagueStore.globalRank > 0) "No.${LeagueStore.globalRank}" else "No.1000+",
-            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black,
+            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black,
             modifier = Modifier.align(Alignment.Center).padding(end = 24.dp)
         )
     }

@@ -52,7 +52,7 @@ fun SplashAutoLoginScreen(navController: NavController) {
         val start = SystemClock.elapsedRealtime()
         while (true) {
             val el = SystemClock.elapsedRealtime() - start
-            if ((el >= 500 && ConfigAssetCache.ownSvgsReady(AppConfigStore.config)) || el >= 2500) break
+            if ((el >= 500 && ConfigAssetCache.ownSvgsReady(AppConfigStore.config) && ConfigAssetCache.homeAssetsReady(AppConfigStore.config)) || el >= 2500) break
             delay(50)
         }
         assetsReady = true

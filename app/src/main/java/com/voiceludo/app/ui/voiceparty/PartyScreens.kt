@@ -950,7 +950,7 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
                 // Home ke BottomNav jaisa hi panel wala size/jagah/animation (warna Chat/Social par bataan chhote dikhte the)
                 modifier = Modifier.homeLayout(key).clickable(enabled = !isActive) { SoundManager.playClick(); onSelect(key) }
             ) {
-                NavIconBox(icon, label, isActive, badge = if (key == "navSocial") FriendsStore.totalUnread() else 0)
+                NavIconBox(icon, label, isActive, badge = if (key == "navSocial") FriendsStore.totalUnread() else 0, navKey = key)
                 Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp)
             }
         }
@@ -958,11 +958,47 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
     }
 }
 
+// Bottom nav ke 4 icons (Events / Battle / Chat / Social) APK ke andar hain (res/drawable-nodpi/nav_*.png) —
+// isliye app khulte hi bina kisi intezar (na backend, na internet) foran nazar aate hain.
+private fun navLocalRes(key: String): Int = when (key) {
+    "navEvents" -> R.drawable.nav_events
+    "navBattle" -> R.drawable.nav_battle
+    "navChat" -> R.drawable.nav_chat
+    "navSocial" -> R.drawable.nav_social
+    else -> 0
+}
+
+// Pehle APK wala icon (foran), uske upar panel/server ka icon (agar panel mein alag icon lagaya ho).
+// Server wala icon load hote hi APK wala hat jata hai — is dauran icon kabhi khali nahi hota.
+@Composable
+private fun NavArt(url: String, navKey: String, label: String, modifier: Modifier) {
+    val local = navLocalRes(navKey)
+    // Default (APK wali) image ya khali link: sirf local dikhao, server ka intezar hi nahi
+    val useRemote = url.isNotBlank() && !url.startsWith("file:///android_asset/")
+    var remoteReady by remember(url) { mutableStateOf(false) }
+    val animated = url.endsWith(".svg") || url.endsWith(".svga")
+    LaunchedEffect(url) {
+        // SVG/SVGA ke liye "load ho gaya" ka signal nahi milta — thodi der baad APK wala icon hata do
+        if (useRemote && animated) { delay(1800); remoteReady = true }
+    }
+    Box(modifier) {
+        if (local != 0 && (!useRemote || !remoteReady)) {
+            Image(painterResource(local), contentDescription = label, modifier = Modifier.fillMaxSize())
+        }
+        if (useRemote || local == 0) {
+            RemoteArt(
+                url = url, contentDescription = label, modifier = Modifier.fillMaxSize(),
+                onAspect = { remoteReady = true }
+            )
+        }
+    }
+}
+
 // Bottom nav ka icon: size HAMESHA same (tap par bara/chhota nahi hota). Jo screen khuli hai us icon par
 // sirf halki animation chalti hai (glow pulse + thora sa upar-neeche), layout bilkul nahi hilta.
 // Home, Chat (room list) aur Social teeno yahi use karte hain.
 @Composable
-internal fun NavIconBox(iconUrl: String, label: String, active: Boolean, badge: Int = 0) {
+internal fun NavIconBox(iconUrl: String, label: String, active: Boolean, badge: Int = 0, navKey: String = "") {
     Box(Modifier.size(width = 78.dp, height = 57.dp), contentAlignment = Alignment.Center) {
         // Naye (padhe nahi gaye) messages ka lal badge: 1 aaya to 1, 2 aaye to 2
         if (badge > 0) {
@@ -989,12 +1025,12 @@ internal fun NavIconBox(iconUrl: String, label: String, active: Boolean, badge: 
                     scaleY = 0.92f + 0.14f * pulse
                 }
             )
-            RemoteArt(
-                url = iconUrl, contentDescription = label,
+            NavArt(
+                url = iconUrl, navKey = navKey, label = label,
                 modifier = Modifier.size(46.dp).graphicsLayer { translationY = -3.dp.toPx() * pulse }
             )
         } else {
-            RemoteArt(url = iconUrl, contentDescription = label, modifier = Modifier.size(46.dp))
+            NavArt(url = iconUrl, navKey = navKey, label = label, modifier = Modifier.size(46.dp))
         }
     }
 }

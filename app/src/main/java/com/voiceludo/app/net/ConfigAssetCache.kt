@@ -30,6 +30,19 @@ object ConfigAssetCache {
     private val io = Executors.newFixedThreadPool(2)
     private val http = OkHttpClient()
     private val started = ConcurrentHashMap.newKeySet<String>()
+    // Jin raster images (png/webp/jpg/gif) ka load khatam ho chuka (memory/disk cache mein aa gayi ya error) — splash inka intezar karta hai
+    private val loaded = ConcurrentHashMap.newKeySet<String>()
+
+    private fun prefetchReq(app: Context, url: String): ImageRequest =
+        ImageRequest.Builder(app).data(url)
+            // RemoteArt bhi 1024 size se load karta hai — same size se cache ka entry foran mil jata hai
+            .size(coil.size.Size(1024, 1024))
+            .listener(object : ImageRequest.Listener {
+                override fun onSuccess(request: ImageRequest, result: coil.request.SuccessResult) { loaded.add(url) }
+                override fun onError(request: ImageRequest, result: coil.request.ErrorResult) { loaded.add(url) }
+                override fun onCancel(request: ImageRequest) { started.remove(url) }
+            })
+            .build()
 
     // SVG: url -> data URI (state map, taake aate hi screen khud update ho jaye)
     private val svgData = mutableStateMapOf<String, String>()
@@ -73,7 +86,7 @@ object ConfigAssetCache {
         for (url in BUILTIN_URLS) {
             if (!started.add(url)) continue
             runCatching {
-                Coil.imageLoader(app).enqueue(ImageRequest.Builder(app).data(url).build())
+                Coil.imageLoader(app).enqueue(prefetchReq(app, url))
             }.onFailure { started.remove(url) }
         }
     }
@@ -96,6 +109,10 @@ object ConfigAssetCache {
                 }.onFailure { started.remove(url) }
 
                 own && url.endsWith(".svg") -> {
+                    // APK ke andar wali SVG ho to foran wahin se (na server, na disk cache ka intezar)
+                    val bundled = BundledAssets.nameOf(url)
+                    val bytes = if (bundled != null) runCatching { app.assets.open("admin/$bundled").use { it.readBytes() } }.getOrNull() else null
+                    if (bytes != null && bytes.isNotEmpty()) { svgData[url] = svgUri(bytes); continue }
                     // Disk par pehle se saved SVG chhoti hoti hai — main thread par hi foran padh kar
                     // data-URI bana do, taake pehli screen banne se PEHLE hi icon tayyar ho (app khulte hi).
                     val f = svgCacheFile(app, url)
@@ -105,7 +122,7 @@ object ConfigAssetCache {
                 }
 
                 else -> runCatching {
-                    Coil.imageLoader(app).enqueue(ImageRequest.Builder(app).data(url).build())
+                    Coil.imageLoader(app).enqueue(prefetchReq(app, url))
                 }.onFailure { started.remove(url) }
             }
         }
@@ -121,6 +138,25 @@ object ConfigAssetCache {
     // Splash ke liye: panel ki saari apni SVG icons tayyar ho chuki hain ya nahi.
     fun ownSvgsReady(cfg: AppConfig): Boolean = urlsOf(cfg).none {
         it.startsWith(HTTP_BASE) && it.endsWith(".svg") && svgData[it] == null
+    }
+
+    // Home screen ki images (icons, 2&4 players / Team cards, buttons, background) memory mein tayyar hain ya nahi.
+    // Splash itni der ruk jata hai (max 2.5 sec) — taake Home khulte hi sab icon foran nazar aayen, backend ka intezar na ho.
+    fun homeAssetsReady(cfg: AppConfig): Boolean {
+        val urls = LinkedHashSet<String>()
+        cfg.elements.values.forEach { urls.add(it.image) }
+        cfg.buttons.forEach { urls.add(it.image) }
+        cfg.screens["home"]?.let { sc -> urls.add(sc.bgImage); sc.elements.forEach { urls.add(it.src) } }
+        urls.remove("")
+        return urls.all { u ->
+            val own = u.startsWith(HTTP_BASE)
+            when {
+                own && u.endsWith(".svga") -> svgaMem.containsKey(u)
+                own && u.endsWith(".svg") -> svgData[u] != null
+                !u.startsWith("http") && !u.startsWith("file:") -> true
+                else -> u in loaded
+            }
+        }
     }
 
     // Pehli WebView banne mein der lagti hai (Chromium init) — app khulte hi ek khali WebView bana kar
