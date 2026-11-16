@@ -59,7 +59,7 @@ import com.voiceludo.app.ui.common.FitNameText
 import com.voiceludo.app.ui.common.keepInsideRoot
 import com.voiceludo.app.ui.common.RemoteArt
 import com.voiceludo.app.ui.common.ConfigScreenElements
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerMessage

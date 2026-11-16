@@ -581,7 +581,7 @@ val LocalCfgNav = androidx.compose.runtime.staticCompositionLocalOf<NavControlle
 // CfgSlot jaisa, par bina NavController ke (room panel / settings jaise overlays ke liye):
 // admin ki image, jagah, size, animation, chhupana aur "Tap par kaam". Image khali = app ka apna icon (content).
 @Composable
-fun CfgIcon(key: String, w: Dp, h: Dp, onTap: (() -> Unit)? = null, content: @Composable () -> Unit) {
+fun CfgIcon(key: String, w: Dp, h: Dp, onTap: (() -> Unit)? = null, useImage: Boolean = true, content: @Composable () -> Unit) {
     val e = AppConfigStore.element(key)
     if (!e.visible) return
     val nav = LocalCfgNav.current
@@ -592,7 +592,8 @@ fun CfgIcon(key: String, w: Dp, h: Dp, onTap: (() -> Unit)? = null, content: @Co
         else -> Modifier
     }
     Box(Modifier.size(w, h).cfgElement(key).then(tap), contentAlignment = Alignment.Center) {
-        if (e.image.isNotBlank()) RemoteArt(e.image, Modifier.fillMaxSize(), ContentScale.Fit) else content()
+        // useImage = false: panel ki image ignore (jagah / size / tap phir bhi panel ki) — jaise Royal level ka apna crown
+        if (useImage && e.image.isNotBlank()) RemoteArt(e.image, Modifier.fillMaxSize(), ContentScale.Fit) else content()
     }
 }
 

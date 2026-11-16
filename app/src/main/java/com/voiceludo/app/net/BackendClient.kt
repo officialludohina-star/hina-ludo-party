@@ -141,11 +141,11 @@ data class ShopItem(
 data class ShopOrderRow(val id: String, val label: String, val price: Double, val currency: String, val status: String, val note: String)
 // ---- Royal Level (server: royal.go) — points sirf diamonds kharidne se; fayde server se aate hain ----
 data class RoyalBenefit(val id: String, val name: String)
-data class RoyalLevelInfo(val level: Int, val need: Long, val benefits: List<RoyalBenefit>)
+data class RoyalLevelInfo(val level: Int, val need: Long, val benefits: List<RoyalBenefit>, val congrats: String = "", val crown: String = "")
 data class RoyalState(
     val points: Long = 0L,
     val level: Int = 0,
-    val next: Long = 7000L, // agla level kholne ke total points; 0 = sab se bara level ho chuka
+    val next: Long = 7500L, // agla level kholne ke total points; 0 = sab se bara level ho chuka
     val levels: List<RoyalLevelInfo> = emptyList(),
     val bioMax: Int = 70 // bio ke max characters (server royal.go: 70, "Longer Bio" wale level par 150)
 )
@@ -163,7 +163,7 @@ internal fun parseRoyal(o: JSONObject?): RoyalState {
                     bs.add(RoyalBenefit(y.optString("id"), y.optString("name")))
                 }
             }
-            levels.add(RoyalLevelInfo(x.optInt("level"), x.optLong("need"), bs))
+            levels.add(RoyalLevelInfo(x.optInt("level"), x.optLong("need"), bs, x.optString("congrats").trim(), x.optString("crown").trim()))
         }
     }
     return RoyalState(o.optLong("points"), o.optInt("level"), o.optLong("next"), levels, o.optInt("bio_max", 70))
@@ -1033,6 +1033,8 @@ object BackendClient {
         // Der background rehne ke baad voice sockets bhi mare hue ho sakte hain — foran naye.
         if (backgroundedAt > 0L && now - backgroundedAt > 5_000) VoiceSockets.kick()
         backgroundedAt = 0L
+        // App wapas aate hi Royal level dobara mangwao — band / background ke dauran khula level foran Congratulations dikhaye
+        if (authed && _state.value == ConnState.CONNECTED) shopGet()
     }
 
     // Phone ka net wapis aaya.

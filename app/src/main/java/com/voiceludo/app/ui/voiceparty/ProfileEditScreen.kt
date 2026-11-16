@@ -44,7 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.voiceludo.app.R
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.net.BackendClient

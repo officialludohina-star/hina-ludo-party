@@ -114,7 +114,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.ui.common.RemoteArt
 import com.voiceludo.app.ui.common.ConfigScreenBackground
@@ -717,6 +717,8 @@ fun PartyLobbyScreen(navController: NavController) {
                     if (!navController.popBackStack("vp_social", false)) {
                         navController.safeNavigate("vp_social") { launchSingleTop = true }
                     }
+                } else if (key == "navEvents") {
+                    navController.safeNavigate("vp_events") { popUpTo("vp_home"); launchSingleTop = true }
                 } else {
                     navController.safePop()
                 }
@@ -936,7 +938,7 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
     ) {
     CfgBgArt("socNavBarBg")
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         items.forEach { (key, defIcon, defLabel) ->
@@ -951,7 +953,7 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
                 modifier = Modifier.homeLayout(key).clickable(enabled = !isActive) { SoundManager.playClick(); onSelect(key) }
             ) {
                 NavIconBox(icon, label, isActive, badge = if (key == "navSocial") FriendsStore.totalUnread() else 0, navKey = key)
-                Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp)
+                Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp, modifier = Modifier.offset(y = (-6).dp))
             }
         }
     }

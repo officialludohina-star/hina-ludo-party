@@ -105,6 +105,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // System ke 3 buttons (back / home / recents) kabhi bottom edge ke paas tap / halka swipe hone se thori der ke liye upar aa
+    // jate hain. App ki screen ko koi bhi touch (system bar par touch yahan tak aati hi nahi) aate hi unhe foran dobara chhupa do.
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            val ins = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
+            if (ins != null && (ins.isVisible(WindowInsetsCompat.Type.navigationBars()) || ins.isVisible(WindowInsetsCompat.Type.statusBars()))) {
+                window.decorView.post { applyImmersiveFullScreen() }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) applyImmersiveFullScreen()
@@ -116,6 +128,7 @@ class MainActivity : ComponentActivity() {
         com.voiceludo.app.audio.SoundManager.init(this)
         AppConfigStore.init(applicationContext)
         com.voiceludo.app.ui.voiceparty.RoyalStore.install()
+        com.voiceludo.app.ui.voiceparty.RoyalCongratsStore.install(this)
 
         // Dice-roll GIF (aur koi bhi doosri animated GIF) ko sahi se animate karne ke liye
         // Coil ke default ImageLoader mein GIF decoder register karna zaroori hai — warna
@@ -144,7 +157,7 @@ class MainActivity : ComponentActivity() {
             }
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.25)
+                    .maxSizePercent(0.35)
                     .build()
             }
             .diskCache {
@@ -156,6 +169,8 @@ class MainActivity : ComponentActivity() {
             .respectCacheHeaders(false)
             .build()
         Coil.setImageLoader(gifImageLoader)
+        // App ki apni saari images abhi se memory cache mein (tab / screen badalte hi foran dikhein)
+        com.voiceludo.app.net.ConfigAssetCache.prefetchLocalAssets(this)
 
         setContent {
             MaterialTheme {
@@ -325,6 +340,9 @@ class MainActivity : ComponentActivity() {
 
                         // VIP approve hote hi bonus ka popup (kisi bhi screen par)
                         VipActivatedPopup()
+
+                        // Royal 1..5 khulte hi poori screen ke upar Congratulations animation
+                        com.voiceludo.app.ui.voiceparty.RoyalCongratsOverlay()
 
                         // Room "Keep" kiya ho to chhota room bubble (har screen par)
                         com.voiceludo.app.ui.voiceparty.KeptRoomBubble(
