@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
             }
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.25)
+                    .maxSizePercent(0.35)
                     .build()
             }
             .diskCache {
@@ -156,6 +156,8 @@ class MainActivity : ComponentActivity() {
             .respectCacheHeaders(false)
             .build()
         Coil.setImageLoader(gifImageLoader)
+        // App ki apni saari images abhi se memory cache mein (tab / screen badalte hi foran dikhein)
+        com.voiceludo.app.net.ConfigAssetCache.prefetchLocalAssets(this)
 
         setContent {
             MaterialTheme {

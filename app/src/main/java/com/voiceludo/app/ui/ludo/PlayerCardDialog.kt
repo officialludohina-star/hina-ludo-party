@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import com.voiceludo.app.R
 import com.voiceludo.app.net.AppConfigStore
