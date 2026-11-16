@@ -64,7 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerMessage

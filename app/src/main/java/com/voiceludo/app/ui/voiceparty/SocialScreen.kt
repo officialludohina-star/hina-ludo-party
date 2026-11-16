@@ -263,8 +263,9 @@ fun SocialScreen(navController: NavController) {
                             }
                         }
                     }
+                    "navEvents" -> navController.safeNavigate("vp_events") { popUpTo("vp_home"); launchSingleTop = true }
                     else -> {
-                        // Events / Battle -> home par wapas
+                        // Battle -> home par wapas
                         if (!navController.popBackStack("vp_home", false)) {
                             navController.safePop()
                         }

@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
         com.voiceludo.app.audio.SoundManager.init(this)
         AppConfigStore.init(applicationContext)
         com.voiceludo.app.ui.voiceparty.RoyalStore.install()
+        com.voiceludo.app.ui.voiceparty.RoyalCongratsStore.install(this)
 
         // Dice-roll GIF (aur koi bhi doosri animated GIF) ko sahi se animate karne ke liye
         // Coil ke default ImageLoader mein GIF decoder register karna zaroori hai — warna
@@ -144,7 +145,7 @@ class MainActivity : ComponentActivity() {
             }
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.25)
+                    .maxSizePercent(0.35)
                     .build()
             }
             .diskCache {
@@ -156,6 +157,8 @@ class MainActivity : ComponentActivity() {
             .respectCacheHeaders(false)
             .build()
         Coil.setImageLoader(gifImageLoader)
+        // App ki apni saari images abhi se memory cache mein (tab / screen badalte hi foran dikhein)
+        com.voiceludo.app.net.ConfigAssetCache.prefetchLocalAssets(this)
 
         setContent {
             MaterialTheme {
@@ -325,6 +328,9 @@ class MainActivity : ComponentActivity() {
 
                         // VIP approve hote hi bonus ka popup (kisi bhi screen par)
                         VipActivatedPopup()
+
+                        // Royal 1..5 khulte hi poori screen ke upar Congratulations animation
+                        com.voiceludo.app.ui.voiceparty.RoyalCongratsOverlay()
 
                         // Room "Keep" kiya ho to chhota room bubble (har screen par)
                         com.voiceludo.app.ui.voiceparty.KeptRoomBubble(

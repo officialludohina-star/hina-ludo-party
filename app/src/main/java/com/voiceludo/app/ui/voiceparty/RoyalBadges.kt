@@ -16,6 +16,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.opensource.svgaplayer.SVGAImageView
 import com.opensource.svgaplayer.SVGAParser
 import com.opensource.svgaplayer.SVGAVideoEntity
+import com.voiceludo.app.net.HTTP_BASE
 
 // ============================================================================
 // Royal crown (Royal 1..5) aur VIP tag (Knight / Baron) — chalti hui SVGA animation.
@@ -69,6 +70,82 @@ fun SvgaAssetBadge(asset: String, size: Dp, modifier: Modifier = Modifier) {
             }
         )
     }
+}
+
+// Server (royal.go) se aati SVGA: crown / congrats. Download ek dafa hota hai (SVGAParser apna cache rakhta hai).
+// Server na mile to fallbackAsset (app ke andar ki file) chalti hai; woh bhi na ho to kuch nahi.
+// Server wali file badalni ho to ROYAL_SVGA_VER badha do (URL badalte hi phir se download hogi).
+const val ROYAL_SVGA_VER = 1
+fun royalCrownSvgaUrl(level: Int): String = "$HTTP_BASE/royal/crown_${level.coerceIn(1, 5)}.svga?v=$ROYAL_SVGA_VER"
+fun royalCongratsSvgaUrl(level: Int): String = "$HTTP_BASE/royal/congrats_${level.coerceIn(1, 5)}.svga?v=$ROYAL_SVGA_VER"
+
+@Composable
+fun SvgaUrlBadge(url: String, size: Dp, modifier: Modifier = Modifier, fallbackAsset: String? = null) {
+    val holder = remember { arrayOfNulls<SVGAImageView>(1) }
+    DisposableEffect(Unit) {
+        onDispose {
+            holder[0]?.stopAnimation(true)
+            holder[0] = null
+        }
+    }
+    key(url) {
+        AndroidView(
+            modifier = modifier.size(size),
+            factory = { ctx ->
+                SVGAImageView(ctx).apply {
+                    holder[0] = this
+                    loops = 0
+                    clearsAfterStop = false
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    isClickable = false
+                    isFocusable = false
+                    val self = this
+                    val cached = svgaAssetCache[url]
+                    if (cached != null) {
+                        self.setVideoItem(cached)
+                        self.startAnimation()
+                    } else {
+                        val onFail = {
+                            if (fallbackAsset != null) runCatching {
+                                SVGAParser(ctx).decodeFromAssets(
+                                    fallbackAsset,
+                                    object : SVGAParser.ParseCompletion {
+                                        override fun onComplete(videoItem: SVGAVideoEntity) {
+                                            self.setVideoItem(videoItem)
+                                            self.startAnimation()
+                                        }
+
+                                        override fun onError() {}
+                                    }
+                                )
+                            }
+                            Unit
+                        }
+                        runCatching {
+                            SVGAParser(ctx).decodeFromURL(
+                                java.net.URL(url),
+                                object : SVGAParser.ParseCompletion {
+                                    override fun onComplete(videoItem: SVGAVideoEntity) {
+                                        svgaAssetCache[url] = videoItem
+                                        self.setVideoItem(videoItem)
+                                        self.startAnimation()
+                                    }
+
+                                    override fun onError() { onFail() }
+                                }
+                            )
+                        }.onFailure { onFail() }
+                    }
+                }
+            }
+        )
+    }
+}
+
+// Jo Royal khula hai uska chalta hua crown — server se (fallback: app ke andar r1..r5)
+@Composable
+fun RoyalCrownLive(level: Int, size: Dp, modifier: Modifier = Modifier) {
+    if (level in 1..5) SvgaUrlBadge(royalCrownSvgaUrl(level), size, modifier, "svga/r$level.svga")
 }
 
 // Royal level 1..5 ka crown (0 ya is se bahar => kuch nahi)
