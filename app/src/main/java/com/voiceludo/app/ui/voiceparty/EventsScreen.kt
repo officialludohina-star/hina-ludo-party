@@ -79,6 +79,9 @@ internal val EvGreenBtn = Color(0xFF22C55E)
 internal const val EV_GEM = "\uD83D\uDC8E" // ab istemal nahi hota — har jagah EvGem() (game ka apna diamond icon)
 
 // Naye card PNG (assets/img): naam + icon image mein hi bana hua hai. Upar-neeche ka safed hissa cut kiya hua.
+// Upar ka "Events" banner (naya PNG, kinaron se cut kiya hua, peeche transparent)
+private const val EV_IMG_BANNER = "file:///android_asset/img/ev_banner.webp"
+private const val EV_BANNER_ASPECT = 3.2258f
 private const val EV_IMG_CHEST = "file:///android_asset/img/ev_card_chest.webp"
 private const val EV_IMG_VIP = "file:///android_asset/img/ev_card_vip.webp"
 private const val EV_IMG_TASKS = "file:///android_asset/img/ev_card_tasks.webp"
@@ -96,10 +99,13 @@ private fun evClock(sec: Long): String {
     return String.format("%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
 }
 
+// Pichli baar ka Events state — screen khulte hi foran dikhe (server ka jawab aane tak "..." na dikhe)
+private object EvCache { var last: EvState? = null }
+
 @Composable
 fun EventsScreen(navController: NavController) {
     val context = LocalContext.current
-    var st by remember { mutableStateOf<EvState?>(null) }
+    var st by remember { mutableStateOf<EvState?>(EvCache.last) }
     var coins by remember { mutableStateOf(BackendClient.coins) }
     var diamonds by remember { mutableStateOf(BackendClient.diamonds) }
     var sheet by remember { mutableStateOf("") } // "", daily, tasks, level
@@ -113,6 +119,7 @@ fun EventsScreen(navController: NavController) {
             when (m) {
                 is ServerMessage.EvStateMsg -> main.post {
                     st = m.s
+                    EvCache.last = m.s
                     busy = false
                     if (m.s.claimKind.isNotEmpty() && (m.s.claimC > 0L || m.s.claimD > 0L)) {
                         popup = Triple(m.s.claimKind, m.s.claimC, m.s.claimD)
@@ -174,24 +181,26 @@ fun EventsScreen(navController: NavController) {
         ConfigScreenElements("events", navController, "back")
 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            // ---- upar ki patti: back, level, coins, diamonds ----
+            // ---- upar ki patti: back, profile photo, coins, diamonds (Home jaisi) ----
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CfgIcon("evBack", 44.dp, 44.dp, onTap = { navController.safePop() }) {
+                CfgIcon("evBack", 40.dp, 40.dp, onTap = { navController.safePop() }) {
                     Text("\u2039", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black)
                 }
                 Spacer(Modifier.width(4.dp))
-                CfgIcon("evLevelBadge", 40.dp, 40.dp) { EvLevelBadge(st?.level ?: 1L, 40.dp) }
-                Spacer(Modifier.weight(1f))
-                EvPill(coinText = evNum(coins), isCoin = true)
-                Spacer(Modifier.width(8.dp))
-                EvPill(coinText = evNum(diamonds), isCoin = false)
+                HomeAvatar(onClick = { navController.safeNavigate("vp_profile_edit") { launchSingleTop = true } })
+                Spacer(Modifier.width(6.dp))
+                HomeWalletPills(
+                    coins = coins, diamonds = diamonds,
+                    onCoinClick = { ShopStore.tab = 0; navController.safeNavigate("vp_shop") { launchSingleTop = true } },
+                    onGemClick = { ShopStore.tab = 1; navController.safeNavigate("vp_shop") { launchSingleTop = true } }
+                )
             }
 
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(evSetInt("ev_gap", 12, 0, 60).dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(start = evSetInt("ev_padx", 14, 0, 90).dp, end = evSetInt("ev_padx", 14, 0, 90).dp, top = 4.dp, bottom = 24.dp)
             ) {
@@ -269,6 +278,23 @@ fun EventsScreen(navController: NavController) {
                     }
                 }
             }
+
+            // ---- neeche ke 4 buttons (Events / Battle / Chat / Social) — Home jaise ----
+            LobbyBottomNav(active = "navEvents", onSelect = { key ->
+                when (key) {
+                    "navChat" -> navController.safeNavigate("vp_party") { popUpTo("vp_home"); launchSingleTop = true }
+                    "navSocial" -> navController.safeNavigate("vp_social") { popUpTo("vp_home"); launchSingleTop = true }
+                    "navBattle" -> {
+                        val e = AppConfigStore.element("navBattle")
+                        if (e.action.isNotBlank()) {
+                            com.voiceludo.app.ui.common.runConfigAction(e.action, navController, context)
+                        } else if (!navController.popBackStack("vp_home", false)) {
+                            navController.safeNavigate("vp_home") { launchSingleTop = true }
+                        }
+                    }
+                    else -> {}
+                }
+            })
         }
 
         // ---- neeche se khulne wale sheets ----
@@ -364,22 +390,21 @@ private fun EvBar(frac: Float, label: String) {
     }
 }
 
-// Upar ka bada banner (admin panel: Events > "evBanner" image). Image na ho to default rang wala banner.
+// Upar ka bada banner. Default: naya "Events" PNG (app ke andar). Admin panel ki purani evBanner image tabhi chalti hai
+// jab setting "ev_use_admin_img" = 1 ho. Purana jamuni "Events" button hata diya gaya.
 @Composable
 private fun EvBanner() {
     val cfg = AppConfigStore.element("evBanner")
-    val title = AppConfigStore.element("evTitle").label.ifBlank { "Events" }
+    val useAdmin = cfg.image.isNotBlank() && AppConfigStore.setting("ev_use_admin_img", "").trim() == "1"
+    if (!useAdmin) {
+        RemoteArt(EV_IMG_BANNER, Modifier.fillMaxWidth().aspectRatio(EV_BANNER_ASPECT), ContentScale.FillBounds)
+        return
+    }
     Box(
-        Modifier.fillMaxWidth().height(evSetInt("ev_bannerH", 110, 40, 260).dp).clip(RoundedCornerShape(evSetInt("ev_rad", 20, 0, 60).dp))
-            .background(Brush.horizontalGradient(listOf(cfgColor("ev_banA", Color(0xFF8E3DD8)), cfgColor("ev_banB", Color(0xFFD63DA8)))))
-            .border(2.dp, cfgColor("ev_banBorder", EvGold), RoundedCornerShape(evSetInt("ev_rad", 20, 0, 60).dp)),
+        Modifier.fillMaxWidth().height(evSetInt("ev_bannerH", 110, 40, 260).dp).clip(RoundedCornerShape(evSetInt("ev_rad", 20, 0, 60).dp)),
         contentAlignment = Alignment.Center
     ) {
-        if (cfg.image.isNotBlank()) {
-            RemoteArt(cfg.image, Modifier.fillMaxSize(), ContentScale.Crop)
-        } else {
-            Text(title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
-        }
+        RemoteArt(cfg.image, Modifier.fillMaxSize(), ContentScale.Crop)
     }
 }
 

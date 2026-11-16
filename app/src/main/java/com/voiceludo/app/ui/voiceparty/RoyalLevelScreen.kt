@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.HTTP_BASE
 import com.voiceludo.app.net.RoyalLevelInfo
@@ -212,7 +212,12 @@ private fun RoyalBanner(info: RoyalLevelInfo, royal: RoyalState, canPrev: Boolea
     ) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(18.dp))
-            RemoteArt(royalCrownUrl(info.level), Modifier.size(118.dp), ContentScale.Fit)
+            // Jo Royal khula hai uska crown chalta hua (tap karo to Congratulations dobara); baaki par crown image
+            if (reached && info.level in 1..5) {
+                SvgaAssetBadge("svga/r${info.level}.svga", 118.dp, Modifier.clickable { RoyalCongratsStore.play(info.level) })
+            } else {
+                RemoteArt(royalCrownUrl(info.level), Modifier.size(118.dp), ContentScale.Fit)
+            }
             Text("ROYAL ${info.level}", color = Color(0xFFE9C96A), fontSize = 20.sp, fontWeight = FontWeight.Black)
             Spacer(Modifier.weight(1f))
             Box(Modifier.fillMaxWidth().background(Color(0x66000000)).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {

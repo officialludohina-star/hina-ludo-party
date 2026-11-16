@@ -483,7 +483,14 @@ private fun ShopRoyalCard(royal: RoyalState, onClick: () -> Unit) {
         CfgBgArt("shpRoyalBg")
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                CfgIcon("shpRoyalCrown", 74.dp, 66.dp) { RemoteArt(royalCrownUrl(royal.level), Modifier.fillMaxSize(), ContentScale.Fit) }
+                CfgIcon("shpRoyalCrown", 74.dp, 66.dp) {
+                    // Jo Royal khula hai uska chalta hua crown (SVGA); Royal 0 par pehle jaisa crown image
+                    if (royal.level in 1..5) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SvgaAssetBadge("svga/r${royal.level}.svga", 72.dp) }
+                    } else {
+                        RemoteArt(royalCrownUrl(royal.level), Modifier.fillMaxSize(), ContentScale.Fit)
+                    }
+                }
                 ShopText("shpRoyalLv", "LV.${royal.level}", Color(0xFFE6D96B), 15f)
             }
             Column(Modifier.weight(1f).padding(end = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
