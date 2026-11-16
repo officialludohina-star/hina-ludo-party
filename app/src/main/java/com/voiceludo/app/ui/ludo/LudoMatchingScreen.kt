@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.ui.common.ConfigScreenBackground
 import com.voiceludo.app.ui.common.cfgElement
 import com.voiceludo.app.ui.common.ConfigScreenElements

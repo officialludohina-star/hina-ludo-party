@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.HTTP_BASE
 import com.voiceludo.app.net.RoyalLevelInfo
@@ -110,6 +110,9 @@ fun RoyalPhotoViewer(url: String?, onDismiss: () -> Unit) {
         }
     }
 }
+
+// Royal points ka number Indian tareeqe se: 7,500 / 21,000 / 1,50,000 / 3,00,000
+fun royalNum(n: Long): String = java.text.NumberFormat.getInstance(java.util.Locale("en", "IN")).format(n)
 
 fun royalCrownUrl(level: Int): String = "$HTTP_BASE/royal/crown_${level.coerceIn(0, 5)}.png"
 fun royalIconUrl(id: String): String = "$HTTP_BASE/royal/ic_$id.png"
@@ -212,7 +215,12 @@ private fun RoyalBanner(info: RoyalLevelInfo, royal: RoyalState, canPrev: Boolea
     ) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(18.dp))
-            RemoteArt(royalCrownUrl(info.level), Modifier.size(118.dp), ContentScale.Fit)
+            // Jo Royal khula hai uska crown chalta hua (tap karo to Congratulations dobara); baaki par crown image
+            if (reached && info.level in 1..5) {
+                RoyalCrownLive(info.level, 118.dp, Modifier.clickable { RoyalCongratsStore.play(info.level) })
+            } else {
+                RemoteArt(royalCrownUrl(info.level), Modifier.size(118.dp), ContentScale.Fit)
+            }
             Text("ROYAL ${info.level}", color = Color(0xFFE9C96A), fontSize = 20.sp, fontWeight = FontWeight.Black)
             Spacer(Modifier.weight(1f))
             Box(Modifier.fillMaxWidth().background(Color(0x66000000)).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -221,13 +229,16 @@ private fun RoyalBanner(info: RoyalLevelInfo, royal: RoyalState, canPrev: Boolea
                         if (reached) "You have reached this level." else "You haven't reached this level.",
                         color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
                     )
-                    // Sirf agla level (jo abhi khulna hai) — kitne points ho chuke / kitne chahiye
-                    if (!reached && info.level == royal.level + 1) {
-                        Text(
-                            "${royal.points} / ${info.need} points", color = Color(0xFFD4EE72), fontSize = 13.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
+                    // Har level par uske points: khula hua = kitne points par khula; agla = ho chuke / chahiye; baaki = kitne chahiye
+                    val needTxt = royalNum(info.need)
+                    Text(
+                        when {
+                            reached -> "Unlocked at $needTxt points"
+                            info.level == royal.level + 1 -> "${royalNum(royal.points)} / $needTxt points"
+                            else -> "Needs $needTxt points"
+                        },
+                        color = Color(0xFFD4EE72), fontSize = 13.sp, fontWeight = FontWeight.Black
+                    )
                 }
             }
         }

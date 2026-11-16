@@ -483,7 +483,15 @@ private fun ShopRoyalCard(royal: RoyalState, onClick: () -> Unit) {
         CfgBgArt("shpRoyalBg")
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                CfgIcon("shpRoyalCrown", 74.dp, 66.dp) { RemoteArt(royalCrownUrl(royal.level), Modifier.fillMaxSize(), ContentScale.Fit) }
+                // Royal 1..5 par panel ki image ignore: jo Royal khula hai uska chalta hua crown (server se SVGA).
+                // Royal 0 par panel ki image / default crown image pehle jaisa.
+                CfgIcon("shpRoyalCrown", 74.dp, 66.dp, useImage = royal.level !in 1..5) {
+                    if (royal.level in 1..5) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { RoyalCrownLive(royal.level, 72.dp) }
+                    } else {
+                        RemoteArt(royalCrownUrl(royal.level), Modifier.fillMaxSize(), ContentScale.Fit)
+                    }
+                }
                 ShopText("shpRoyalLv", "LV.${royal.level}", Color(0xFFE6D96B), 15f)
             }
             Column(Modifier.weight(1f).padding(end = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -501,7 +509,7 @@ private fun ShopRoyalCard(royal: RoyalState, onClick: () -> Unit) {
                                 .background(Brush.horizontalGradient(listOf(Color(0xFF3FAE5A), Color(0xFFB7DD4A))))
                         )
                     }
-                    ShopText("shpRoyalProgress", if (royal.next > 0L) "${royal.points}/${royal.next}" else "MAX", Color.White, 16f)
+                    ShopText("shpRoyalProgress", if (royal.next > 0L) "${royalNum(royal.points)}/${royalNum(royal.next)}" else "MAX", Color.White, 16f)
                 }
             }
         }
