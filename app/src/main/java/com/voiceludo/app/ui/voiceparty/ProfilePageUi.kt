@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.R
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.net.BackendClient
@@ -524,6 +524,9 @@ object UserProfileHints {
 
 fun NavController.openUserProfile(gameId: Long, name: String = "", avatar: String = "", royal: Int = 0, vip: String = "") {
     if (gameId == 0L) return
+    // Room ke andar se profile kholne par room CHHODNA nahi: "Keep" jaisa — room aur awaz chalte rehte hain,
+    // back karte hi wapas usi room mein (upar chhota room bubble bhi dikhta hai)
+    if (currentBackStackEntry?.destination?.route == "vp_party_room" && PartyStore.state != null) PartyStore.kept = true
     UserProfileHints.map[gameId] = UserProfileHints.Hint(name, avatar, royal, vip)
     if (gameId == BackendClient.gameId) {
         safeNavigate("vp_profile_edit") { launchSingleTop = true }   // apni DP -> apni (edit wali) profile

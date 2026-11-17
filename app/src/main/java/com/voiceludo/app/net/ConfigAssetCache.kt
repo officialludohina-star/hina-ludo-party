@@ -91,6 +91,43 @@ object ConfigAssetCache {
         }
     }
 
+    // App ke andar (assets/img) ki SAARI images app khulte hi memory cache mein — taake kisi bhi tab / screen par
+    // tap karte hi icon, background aur card foran nazar aayein (koi reload / khali jagah nahi).
+    // Pehle woh jo Home / bottom nav / Events par lagti hain, phir baaki.
+    private val LOCAL_FIRST = listOf(
+        "lobby_bg.png", "bg-add-coin.png", "coin-v.png", "plus-coin.webp", "plus.png", "diamond.png",
+        "shop-cart.png", "setting-icon.webp", "user-icon.png", "2-4-players.png", "team.png",
+        "Events.png", "Battle.png", "Chat.png", "Social.png", "selected-light-green-glow-transparent.png",
+        "ev_card_chest.webp", "ev_card_vip.webp", "ev_card_tasks.webp", "ev_card_daily.webp", "ev_card_level.webp",
+        "ev_banner.webp"
+    )
+
+    fun prefetchLocalAssets(ctx: Context) {
+        val app = ctx.applicationContext
+        io.execute {
+            val all = ArrayList<String>()
+            fun walk(dir: String) {
+                val names = runCatching { app.assets.list(dir) }.getOrNull() ?: return
+                for (n in names) {
+                    val path = "$dir/$n"
+                    val low = n.lowercase()
+                    if (low.endsWith(".png") || low.endsWith(".webp") || low.endsWith(".jpg") || low.endsWith(".jpeg")) all.add(path)
+                    else if (!n.contains('.')) walk(path)
+                }
+            }
+            walk("img")
+            val first = LOCAL_FIRST.mapNotNull { n -> all.firstOrNull { it == "img/$n" } }
+            val rest = all.filter { it !in first }
+            main.post {
+                for (path in first + rest) {
+                    val url = "file:///android_asset/$path"
+                    if (!started.add(url)) continue
+                    runCatching { Coil.imageLoader(app).enqueue(prefetchReq(app, url)) }.onFailure { started.remove(url) }
+                }
+            }
+        }
+    }
+
     // Main thread se bulao.
     fun prefetch(ctx: Context, cfg: AppConfig) {
         val app = ctx.applicationContext

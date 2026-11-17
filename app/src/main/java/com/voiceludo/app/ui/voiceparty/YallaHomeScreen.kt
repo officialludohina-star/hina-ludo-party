@@ -29,7 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.net.BackendClient
@@ -235,6 +235,19 @@ private fun SettingsDialog(onDismiss: () -> Unit, onLoggedOut: () -> Unit) {
         title = { Text("Settings", fontWeight = FontWeight.Black) },
         text = {
             Column {
+                // Sound: tap ki tick-tick + game ki awazein | Music: lobby music — dono yaad rehte hain
+                var soundOn by remember { mutableStateOf(SoundManager.soundEnabled) }
+                var musicOn by remember { mutableStateOf(SoundManager.musicEnabled) }
+                SettingsSwitchRow("Sound (tap / game sounds)", soundOn) {
+                    soundOn = it
+                    SoundManager.setSoundEnabled(context, it)
+                    if (it) SoundManager.playClick()
+                }
+                SettingsSwitchRow("Music", musicOn) {
+                    musicOn = it
+                    SoundManager.setMusicEnabled(context, it)
+                }
+                Spacer(Modifier.height(6.dp))
                 SettingsInfoRow("Device", deviceName)
                 SettingsInfoRow("Logged in ID", session?.second ?: "—")
                 SettingsInfoRow("Login method", methodLabel)
@@ -258,10 +271,88 @@ private fun SettingsDialog(onDismiss: () -> Unit, onLoggedOut: () -> Unit) {
 }
 
 @Composable
+private fun SettingsSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, fontSize = 15.sp, color = Color(0xFF222222), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
 private fun SettingsInfoRow(label: String, value: String) {
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
         Text(label, fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
         Text(value, fontSize = 14.sp, color = Color(0xFF222222), fontWeight = FontWeight.Bold)
+    }
+}
+
+
+// Profile photo + Royal crown — Home aur Events dono ka ek hi (profile mein save ki hui photo).
+@Composable
+internal fun HomeAvatar(onClick: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val savedAvatar = ProfileStore.get(context).avatarUri
+    val avatarModel: Any = when {
+        savedAvatar.isEmpty() -> cfgImg("avatar", "file:///android_asset/img/user-icon.png")
+        savedAvatar.startsWith("http") -> savedAvatar
+        else -> java.io.File(savedAvatar)
+    }
+    Box(modifier = Modifier.size(46.dp).homeLayout("avatar").clickable { SoundManager.playClick(); onClick() }) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFF22c55e), Color(0xFFa349ff)))),
+            contentAlignment = Alignment.Center
+        ) {
+            if (avatarModel is String) {
+                RemoteArt(
+                    avatarModel,
+                    Modifier.size(46.dp).clip(CircleShape),
+                    if (savedAvatar.isEmpty()) ContentScale.Fit else ContentScale.Crop,
+                    "avatar"
+                )
+            } else {
+                AsyncImage(
+                    model = avatarModel,
+                    contentDescription = "avatar",
+                    modifier = Modifier.size(46.dp).clip(CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+            }
+        }
+        // Mera Royal crown (1..5) — avatar ke upar-left par chalti hui animation
+        RoyalStore.state.level.let { lv ->
+            if (lv in 1..5) RoyalCrown(lv, 30.dp, Modifier.align(Alignment.TopStart).offset(x = (-9).dp, y = (-11).dp))
+        }
+    }
+}
+
+// Coins + Diamonds pills: Home screen jaise (17M / 965M, + button). Events par bhi yahi.
+@Composable
+internal fun HomeWalletPills(coins: Long, diamonds: Long, onCoinClick: () -> Unit, onGemClick: () -> Unit) {
+    Box(modifier = Modifier.homeLayout("coinPill").clickable { SoundManager.playClick(); onCoinClick() }) {
+        Pill(
+            iconUrl = cfgImg("coinPill", "file:///android_asset/img/coin-v.png"),
+            value = BackendClient.coinsText.ifBlank { formatAmount(coins) },
+            valueColor = Color(0xFFffd700),
+            addBg = Color.Transparent,
+            addContent = { AsyncImage(model = "file:///android_asset/img/plus-coin.webp", contentDescription = "add", modifier = Modifier.size(22.dp)) }
+        )
+    }
+    Spacer(Modifier.width(6.dp))
+    Box(modifier = Modifier.homeLayout("gemPill").clickable { SoundManager.playClick(); onGemClick() }) {
+        Pill(
+            iconUrl = cfgImg("gemPill", "file:///android_asset/img/diamond.png"),
+            value = BackendClient.diamondsText.ifBlank { formatAmount(diamonds) },
+            valueColor = Color(0xFF00e5ff),
+            addBg = Color.Transparent,
+            addContent = { AsyncImage(model = "file:///android_asset/img/plus.png", contentDescription = "add", modifier = Modifier.size(22.dp)) }
+        )
     }
 }
 
@@ -274,9 +365,6 @@ private fun TopBar(
     onGemClick: () -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    // Home ka avatar hamesha profile screen mein save ki hui photo dikhata hai
-    // (HTML ke #homeAvatarImg jaisa) — agar kuch save nahi hui to default icon.
-    val savedAvatar = ProfileStore.get(context).avatarUri
 
     // Live coins/diamonds — BackendClient mein already login/signup ke waqt aa
     // chuke hote hain (yahan screen khulte hi unki current value le lete hain),
@@ -299,46 +387,13 @@ private fun TopBar(
         BackendClient.addListener(listener)
         onDispose { BackendClient.removeListener(listener) }
     }
-    val avatarModel: Any = when {
-        savedAvatar.isEmpty() -> cfgImg("avatar", "file:///android_asset/img/user-icon.png")
-        savedAvatar.startsWith("http") -> savedAvatar
-        else -> java.io.File(savedAvatar)
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(modifier = Modifier.size(46.dp).homeLayout("avatar").clickable { SoundManager.playClick(); onAvatarClick() }) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF22c55e), Color(0xFFa349ff)))),
-                contentAlignment = Alignment.Center
-            ) {
-                if (avatarModel is String) {
-                    RemoteArt(
-                        avatarModel,
-                        Modifier.size(46.dp).clip(CircleShape),
-                        if (savedAvatar.isEmpty()) ContentScale.Fit else ContentScale.Crop,
-                        "avatar"
-                    )
-                } else {
-                    AsyncImage(
-                        model = avatarModel,
-                        contentDescription = "avatar",
-                        modifier = Modifier.size(46.dp).clip(CircleShape),
-                        contentScale = ContentScale.Crop
-                    )
-                }
-            }
-            // Mera Royal crown (1..5) — avatar ke upar-left par chalti hui animation
-            RoyalStore.state.level.let { lv ->
-                if (lv in 1..5) RoyalCrown(lv, 30.dp, Modifier.align(Alignment.TopStart).offset(x = (-9).dp, y = (-11).dp))
-            }
-        }
+        HomeAvatar(onClick = onAvatarClick)
 
         Spacer(Modifier.width(6.dp))
 
@@ -381,14 +436,14 @@ private fun TopBar(
         RemoteArt(
             url = cfgImg("shop", "file:///android_asset/img/shop-cart.png"),
             contentDescription = "shop",
-            modifier = Modifier.size(26.dp).homeLayout("shop").clickable { SoundManager.playClick(); onShopClick() }
+            modifier = Modifier.requiredSize(26.dp).homeLayout("shop").clickable { SoundManager.playClick(); onShopClick() }
         )
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         RemoteArt(
             url = cfgImg("settings", "file:///android_asset/img/setting-icon.webp"),
             contentDescription = "settings",
             modifier = Modifier
-                .size(34.dp)
+                .requiredSize(34.dp)
                 .homeLayout("settings")
                 .clickable { SoundManager.playClick(); onSettingsClick() }
         )
@@ -396,14 +451,23 @@ private fun TopBar(
 }
 
 @Composable
-private fun Pill(
+internal fun Pill(
     iconUrl: String,
     value: String,
     valueColor: Color,
     addBg: Color,
     addContent: @Composable () -> Unit
 ) {
-    Box {
+    // Pill ki chaurai HAMESHA ek jaisi (coins / diamonds kitne bhi hon) — patti chhoti-badi nahi hoti, settings icon nahi dabta.
+    // Number lamba ho to sirf uska font chhota hota hai.
+    val fs = when {
+        value.length <= 4 -> 13f
+        value.length == 5 -> 12f
+        value.length == 6 -> 10.5f
+        value.length == 7 -> 9.5f
+        else -> 8.5f
+    }
+    Box(modifier = Modifier.width(100.dp)) {
         AsyncImage(
             model = PILL_BG_IMG,
             contentDescription = null,
@@ -412,20 +476,26 @@ private fun Pill(
         )
         Row(
             modifier = Modifier
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-        RemoteArt(url = iconUrl, contentDescription = null, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(value, color = valueColor, fontWeight = FontWeight.Black, fontSize = 13.sp)
-        Spacer(Modifier.width(4.dp))
-        Box(
-            modifier = Modifier
-                .size(18.dp)
-                .clip(CircleShape)
-                .background(addBg),
-            contentAlignment = Alignment.Center
-        ) { addContent() }
+            RemoteArt(url = iconUrl, contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(3.dp))
+            Text(
+                value, color = valueColor, fontWeight = FontWeight.Black, fontSize = fs.sp,
+                maxLines = 1, softWrap = false,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(3.dp))
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(addBg),
+                contentAlignment = Alignment.Center
+            ) { addContent() }
         }
     }
 }
@@ -516,7 +586,8 @@ private fun BottomNav(tap: (String, () -> Unit) -> Unit, onEvents: () -> Unit = 
         modifier = Modifier
             .fillMaxWidth()
             .background(Color.Black.copy(alpha = 0.35f))
-            .padding(vertical = 10.dp),
+            .navigationBarsPadding()
+            .padding(top = 10.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         NavItem(cfgImg("navEvents", "file:///android_asset/img/Events.png"), cfgLabel("navEvents", "Events"), active == "Events", Modifier.homeLayout("navEvents"), cfgFont("navEvents", 12), navKey = "navEvents") { active = "Events"; tap("navEvents") { onEvents() } }
@@ -530,7 +601,8 @@ private fun BottomNav(tap: (String, () -> Unit) -> Unit, onEvents: () -> Unit = 
 private fun NavItem(iconUrl: String, label: String, active: Boolean = false, layoutModifier: Modifier = Modifier, fontSp: androidx.compose.ui.unit.TextUnit = 12.sp, badge: Int = 0, navKey: String = "", onClick: () -> Unit = {}) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = layoutModifier.clickable { SoundManager.playClick(); onClick() }) {
         NavIconBox(iconUrl, label, active, badge, navKey)
-        Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp)
+        // Naam icon ke bilkul neeche (icon box ki khali patti mein) — screen ke kinare se kat-ta nahi
+        Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp, modifier = Modifier.offset(y = (-6).dp))
     }
 }
 

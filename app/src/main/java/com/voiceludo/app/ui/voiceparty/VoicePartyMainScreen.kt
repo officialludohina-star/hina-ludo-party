@@ -26,7 +26,7 @@ import androidx.navigation.NavController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.ui.common.ConfigScreenElements

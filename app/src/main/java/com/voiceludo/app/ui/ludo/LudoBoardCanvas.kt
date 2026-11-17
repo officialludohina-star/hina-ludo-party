@@ -60,7 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 
 // Asal HTML jaisa hi board — wohi Checkerboard-duel background image, aur usi ke
 // upar har token apni asal PNG/WEBP image (piece-green/yellow/blue/red) ke sath

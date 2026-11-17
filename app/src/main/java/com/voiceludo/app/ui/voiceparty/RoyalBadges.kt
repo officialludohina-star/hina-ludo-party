@@ -16,6 +16,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.opensource.svgaplayer.SVGAImageView
 import com.opensource.svgaplayer.SVGAParser
 import com.opensource.svgaplayer.SVGAVideoEntity
+import com.voiceludo.app.net.HTTP_BASE
 
 // ============================================================================
 // Royal crown (Royal 1..5) aur VIP tag (Knight / Baron) — chalti hui SVGA animation.
@@ -69,6 +70,165 @@ fun SvgaAssetBadge(asset: String, size: Dp, modifier: Modifier = Modifier) {
             }
         )
     }
+}
+
+// Server (royal.go) se aati SVGA: crown / congrats. Download ek dafa hota hai (SVGAParser apna cache rakhta hai).
+// Server na mile to fallbackAsset (app ke andar ki file) chalti hai; woh bhi na ho to kuch nahi.
+// Server wali file badalni ho to ROYAL_SVGA_VER badha do (URL badalte hi phir se download hogi).
+const val ROYAL_SVGA_VER = 2
+fun royalCrownSvgaUrl(level: Int): String = "$HTTP_BASE/royal/crown_${level.coerceIn(1, 5)}.svga?v=$ROYAL_SVGA_VER"
+fun royalCongratsSvgaUrl(level: Int): String = "$HTTP_BASE/royal/congrats_${level.coerceIn(1, 5)}.svga?v=$ROYAL_SVGA_VER"
+
+// Admin panel (Shop -> Royal Level -> Royal SVGA animations) mein koi Library file chuni ho to wohi, warna server ki apni file.
+private fun royalAbsUrl(u: String): String = if (u.startsWith("/")) HTTP_BASE + u else u
+fun hasCustomCongrats(level: Int): Boolean =
+    RoyalStore.state.levels.firstOrNull { it.level == level }?.congrats.orEmpty().isNotBlank()
+
+fun royalCongratsUrlFor(level: Int): String {
+    val u = RoyalStore.state.levels.firstOrNull { it.level == level }?.congrats.orEmpty()
+    return if (u.isNotBlank()) royalAbsUrl(u) else royalCongratsSvgaUrl(level)
+}
+fun royalCrownUrlFor(level: Int): String {
+    val u = RoyalStore.state.levels.firstOrNull { it.level == level }?.crown.orEmpty()
+    return if (u.isNotBlank()) royalAbsUrl(u) else royalCrownSvgaUrl(level)
+}
+
+@Composable
+fun SvgaUrlBadge(url: String, size: Dp, modifier: Modifier = Modifier, fallbackAsset: String? = null) {
+    val holder = remember { arrayOfNulls<SVGAImageView>(1) }
+    DisposableEffect(Unit) {
+        onDispose {
+            holder[0]?.stopAnimation(true)
+            holder[0] = null
+        }
+    }
+    key(url) {
+        AndroidView(
+            modifier = modifier.size(size),
+            factory = { ctx ->
+                SVGAImageView(ctx).apply {
+                    holder[0] = this
+                    loops = 0
+                    clearsAfterStop = false
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    isClickable = false
+                    isFocusable = false
+                    val self = this
+                    val cached = svgaAssetCache[url]
+                    if (cached != null) {
+                        self.setVideoItem(cached)
+                        self.startAnimation()
+                    } else {
+                        val onFail = {
+                            if (fallbackAsset != null) runCatching {
+                                SVGAParser(ctx).decodeFromAssets(
+                                    fallbackAsset,
+                                    object : SVGAParser.ParseCompletion {
+                                        override fun onComplete(videoItem: SVGAVideoEntity) {
+                                            self.setVideoItem(videoItem)
+                                            self.startAnimation()
+                                        }
+
+                                        override fun onError() {}
+                                    }
+                                )
+                            }
+                            Unit
+                        }
+                        runCatching {
+                            SVGAParser(ctx).decodeFromURL(
+                                java.net.URL(url),
+                                object : SVGAParser.ParseCompletion {
+                                    override fun onComplete(videoItem: SVGAVideoEntity) {
+                                        svgaAssetCache[url] = videoItem
+                                        self.setVideoItem(videoItem)
+                                        self.startAnimation()
+                                    }
+
+                                    override fun onError() { onFail() }
+                                }
+                            )
+                        }.onFailure { onFail() }
+                    }
+                }
+            }
+        )
+    }
+}
+
+// Room mein entry ki patti ka peechhe ka SVGA (Royal 3 / 4 / 5): jis patti par lage use bhar deta hai (stretch).
+// Admin ki chuni hui Library file ho to wohi (server se), warna app ke andar assets/svga/royal_entry_rN.svga.
+@Composable
+fun royalEntryBgUrl(level: Int): String = RoyalStore.state.levels.firstOrNull { it.level == level }?.entry.orEmpty().let {
+    if (it.isBlank()) "" else royalAbsUrl(it)
+}
+
+@Composable
+fun SvgaStretch(customUrl: String, fallbackAsset: String, modifier: Modifier = Modifier) {
+    val holder = remember { arrayOfNulls<SVGAImageView>(1) }
+    DisposableEffect(Unit) {
+        onDispose {
+            holder[0]?.stopAnimation(true)
+            holder[0] = null
+        }
+    }
+    key(customUrl, fallbackAsset) {
+        AndroidView(
+            modifier = modifier,
+            factory = { ctx ->
+                SVGAImageView(ctx).apply {
+                    holder[0] = this
+                    loops = 0
+                    clearsAfterStop = false
+                    scaleType = android.widget.ImageView.ScaleType.FIT_XY
+                    isClickable = false
+                    isFocusable = false
+                    val self = this
+                    fun playAsset() {
+                        runCatching {
+                            SVGAParser(ctx).decodeFromAssets(
+                                fallbackAsset,
+                                object : SVGAParser.ParseCompletion {
+                                    override fun onComplete(videoItem: SVGAVideoEntity) {
+                                        self.setVideoItem(videoItem)
+                                        self.startAnimation()
+                                    }
+
+                                    override fun onError() {}
+                                }
+                            )
+                        }
+                    }
+                    val cached = if (customUrl.isNotBlank()) svgaAssetCache[customUrl] else null
+                    if (cached != null) {
+                        self.setVideoItem(cached)
+                        self.startAnimation()
+                    } else if (customUrl.isBlank()) {
+                        playAsset()
+                    } else runCatching {
+                        SVGAParser(ctx).decodeFromURL(
+                            java.net.URL(customUrl),
+                            object : SVGAParser.ParseCompletion {
+                                override fun onComplete(videoItem: SVGAVideoEntity) {
+                                    svgaAssetCache[customUrl] = videoItem
+                                    self.setVideoItem(videoItem)
+                                    self.startAnimation()
+                                }
+
+                                override fun onError() { playAsset() }
+                            }
+                        )
+                    }.onFailure { playAsset() }
+                }
+            }
+        )
+    }
+}
+
+// Jo Royal khula hai uska chalta hua crown — server se (fallback: app ke andar r1..r5)
+@Composable
+fun RoyalCrownLive(level: Int, size: Dp, modifier: Modifier = Modifier) {
+    if (level in 1..5) SvgaUrlBadge(royalCrownUrlFor(level), size, modifier, "svga/r$level.svga")
 }
 
 // Royal level 1..5 ka crown (0 ya is se bahar => kuch nahi)

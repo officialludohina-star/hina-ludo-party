@@ -36,6 +36,37 @@ object SoundManager {
     // koi toggle ho) — abhi default false (sound ON) rakha hai.
     var muted = false
 
+    // Settings ke do toggle (phone mein yaad rehte hain): Sound = tap ki tick-tick + saari game awazein, Music = lobby music
+    var soundEnabled = true
+        private set
+    var musicEnabled = true
+        private set
+    private var lobbyWanted = false          // abhi koi lobby screen music maang rahi hai
+    private var lobbyCtx: Context? = null
+    private const val PREFS = "audio_prefs"
+
+    private fun loadPrefs(ctx: Context) {
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        soundEnabled = p.getBoolean("sound_on", true)
+        musicEnabled = p.getBoolean("music_on", true)
+    }
+
+    fun setSoundEnabled(ctx: Context, on: Boolean) {
+        soundEnabled = on
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("sound_on", on).apply()
+    }
+
+    fun setMusicEnabled(ctx: Context, on: Boolean) {
+        musicEnabled = on
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("music_on", on).apply()
+        if (!on) {
+            lobbyPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
+            lobbyPlayer = null
+        } else if (lobbyWanted) {
+            startLobbyMusic(lobbyCtx ?: ctx)
+        }
+    }
+
     private val allSfx = intArrayOf(
         R.raw.sfx_kill, R.raw.sfx_click, R.raw.sfx_win, R.raw.sfx_dice_roll,
         R.raw.sfx_extra_dice, R.raw.sfx_opp_left, R.raw.sfx_last_sec,
@@ -50,6 +81,7 @@ object SoundManager {
     fun init(context: Context) {
         if (gamePool != null) return
         val appCtx = context.applicationContext
+        loadPrefs(appCtx)
         gamePool = buildPool(appCtx, AudioAttributes.USAGE_GAME, gameIds, gameLoaded)
         callPool = buildPool(appCtx, AudioAttributes.USAGE_VOICE_COMMUNICATION, callIds, callLoaded)
     }
@@ -80,7 +112,7 @@ object SoundManager {
     private fun lobbyVolume() = if (callActive) CALL_MUSIC_GAIN else 0.5f
 
     private fun play(resId: Int) {
-        if (muted) return
+        if (muted || !soundEnabled) return
         val inCall = callActive
         val pool = (if (inCall) callPool else gamePool) ?: return
         val id = (if (inCall) callIds else gameIds)[resId] ?: return
@@ -112,7 +144,9 @@ object SoundManager {
     // shuru, wahan se nikalte hi (matched ho jaye ya wapis chale jayein) band.
     fun startLobbyMusic(context: Context) {
         stopLobbyMusic()
-        if (muted) return
+        lobbyWanted = true
+        lobbyCtx = context.applicationContext
+        if (muted || !musicEnabled) return
         val attrs = AudioAttributes.Builder()
             .setUsage(if (callActive) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -129,6 +163,7 @@ object SoundManager {
     }
 
     fun stopLobbyMusic() {
+        lobbyWanted = false
         lobbyPlayer?.let {
             runCatching { it.stop() }
             runCatching { it.release() }
@@ -147,7 +182,7 @@ object SoundManager {
     }
 
     fun resumeLobbyMusic() {
-        if (muted) return
+        if (muted || !musicEnabled) return
         lobbyPlayer?.let { runCatching { if (!it.isPlaying) it.start() } }
     }
 

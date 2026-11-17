@@ -457,7 +457,7 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo, onEditPhoto: () -> Unit)
                 // Room DP (gol kone wali square) + pencil: room ki photo / profile update
                 Box(Modifier.size(80.dp).clickable { SoundManager.playClick(); onEditPhoto() }) {
                     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                        AvatarImage(info.avatar, 80.dp)
+                        RoomDpImage(info.avatar, 80.dp, 12.dp)
                     }
                     androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_pencil_badge),
@@ -984,7 +984,7 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                         StCard {
                             Row(Modifier.fillMaxWidth().padding(14.dp)) {
                                 Box(Modifier.clickable { SoundManager.playClick(); onEditPhoto() }) {
-                                    AvatarImage(info.avatar, 84.dp)
+                                    RoomDpImage(info.avatar, 84.dp, 12.dp)
                                     androidx.compose.foundation.Image(
                                         painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_pencil_badge), contentDescription = "Edit",
                                         modifier = Modifier.align(Alignment.BottomEnd).size(34.dp)

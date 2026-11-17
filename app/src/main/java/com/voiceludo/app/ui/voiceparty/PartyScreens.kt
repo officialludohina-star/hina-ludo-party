@@ -92,6 +92,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
@@ -114,7 +117,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
+import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.ui.common.RemoteArt
 import com.voiceludo.app.ui.common.ConfigScreenBackground
@@ -355,6 +358,21 @@ internal fun AvatarImage(url: String, size: Dp) {
         BlankAvatar(size)
     } else {
         Box(Modifier.size(size).clip(CircleShape).background(Color(0xFFDADADA))) {
+            AsyncImage(
+                model = absAvatarUrl(url), contentDescription = null,
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+// Room ki DP: gol nahi, rounded square (chaar kone wala dabba)
+@Composable
+internal fun RoomDpImage(url: String, size: Dp, corner: Dp = size * 0.2f) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(corner)).background(Color(0xFFDADADA)), contentAlignment = Alignment.Center) {
+        if (url.isBlank()) {
+            BlankAvatar(size * 0.7f)
+        } else {
             AsyncImage(
                 model = absAvatarUrl(url), contentDescription = null,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
@@ -717,6 +735,8 @@ fun PartyLobbyScreen(navController: NavController) {
                     if (!navController.popBackStack("vp_social", false)) {
                         navController.safeNavigate("vp_social") { launchSingleTop = true }
                     }
+                } else if (key == "navEvents") {
+                    navController.safeNavigate("vp_events") { popUpTo("vp_home"); launchSingleTop = true }
                 } else {
                     navController.safePop()
                 }
@@ -901,7 +921,7 @@ private fun RoomRow(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
     ) {
         CfgBgArt("plbRowBg")
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            AvatarImage(r.avatar, 46.dp)
+            RoomDpImage(r.avatar, 46.dp, 10.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(r.name, color = LbRowName, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -936,7 +956,7 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
     ) {
     CfgBgArt("socNavBarBg")
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         items.forEach { (key, defIcon, defLabel) ->
@@ -951,7 +971,7 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
                 modifier = Modifier.homeLayout(key).clickable(enabled = !isActive) { SoundManager.playClick(); onSelect(key) }
             ) {
                 NavIconBox(icon, label, isActive, badge = if (key == "navSocial") FriendsStore.totalUnread() else 0, navKey = key)
-                Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp)
+                Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp, modifier = Modifier.offset(y = (-6).dp))
             }
         }
     }
@@ -1274,8 +1294,8 @@ fun PartyRoomScreen(navController: NavController) {
                             .ifBlank { st?.users?.firstOrNull { it.role == "owner" || ((st?.ownerGameId ?: 0L) != 0L && it.gameId == st?.ownerGameId) }?.avatar ?: "" }
                     )
                     CfgSlot("rmAvatar", 58.dp, 58.dp, navController, onTap = { SoundManager.playClick(); showPanel = true }, imageAsOverlay = true) {
-                        Box(Modifier.size(58.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
-                            AvatarImage(roomDpUrl, 52.dp)
+                        Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+                            RoomDpImage(roomDpUrl, 52.dp, 11.dp)
                         }
                     }
                     Spacer(Modifier.width(8.dp))
@@ -1802,11 +1822,19 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
         else -> Color(0xFF6C5CE7) to Color(0xFF2A2A6A)
     }
     val roleText = when (b.role) { "owner" -> "Owner"; "admin" -> "Admin"; "member" -> "Member"; else -> "" }
+    // Royal 3 / 4 / 5 wale ki entry par uska apna chalta hua SVGA patti (purple / hara / laal); baaki ke liye pehle jaisi gradient patti
+    val entryR = if (b.royal >= 3) b.royal.coerceAtMost(5) else 0
     Box(Modifier.widthIn(max = 300.dp)) {
-        Column(
+        Box(
             Modifier.padding(start = 24.dp).clip(RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp, topStart = 12.dp, bottomStart = 12.dp))
-                .background(Brush.horizontalGradient(listOf(c1, c2)))
-                .padding(start = 32.dp, end = 14.dp, top = 5.dp, bottom = 7.dp)
+        ) {
+            if (entryR > 0) {
+                SvgaStretch(royalEntryBgUrl(entryR), "svga/royal_entry_r$entryR.svga", Modifier.matchParentSize())
+            } else {
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(c1, c2))))
+            }
+        Column(
+            Modifier.padding(start = 32.dp, end = 14.dp, top = 5.dp, bottom = 7.dp)
         ) {
             if (roleText.isNotEmpty()) {
                 Text(roleText, color = Color(0xFFEBDDFF), fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
@@ -1818,6 +1846,7 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
                 )
                 Text("  entered the room", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
             }
+        }
         }
         Box(
             Modifier.align(Alignment.CenterStart).size(50.dp).clip(CircleShape)
@@ -2080,6 +2109,12 @@ private fun TrophyDialog(onDismiss: () -> Unit) {
 }
 
 
+// Bubble ki dragi hui jagah (default jagah se kitna hata)
+private object KeptBubblePos {
+    var dx by mutableStateOf(0f)
+    var dy by mutableStateOf(0f)
+}
+
 // Room "Keep" kiya ho to baaki screens par chhota bubble: tap = wapas room, X = room chhodo
 @Composable
 fun KeptRoomBubble(navController: NavController, modifier: Modifier = Modifier) {
@@ -2089,13 +2124,31 @@ fun KeptRoomBubble(navController: NavController, modifier: Modifier = Modifier) 
     val hide = route == "vp_party_room" || route.startsWith("ludo_") || route == "vp_splash" ||
         route == "vp_main" || route.contains("login") || route.contains("signup") || route.contains("password")
     if (!PartyStore.kept || st == null || hide) return
+    // Bubble ko ungli se kahin bhi le ja sakte ho (jagah yaad rehti hai); tap = wapas room
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    var bubbleSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val screenW = with(dens) { cfg.screenWidthDp.dp.toPx() }
+    val screenH = with(dens) { cfg.screenHeightDp.dp.toPx() }
+    val padEnd = with(dens) { 10.dp.toPx() }
+    val padBottom = with(dens) { 110.dp.toPx() }
     Row(
-        modifier.clip(RoundedCornerShape(26.dp)).background(Color(0xEE102A3A))
+        modifier
+            .offset { androidx.compose.ui.unit.IntOffset(KeptBubblePos.dx.toInt(), KeptBubblePos.dy.toInt()) }
+            .onSizeChanged { bubbleSize = it }
+            .pointerInput(Unit) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    KeptBubblePos.dx = (KeptBubblePos.dx + drag.x).coerceIn(-(screenW - bubbleSize.width - padEnd), padEnd)
+                    KeptBubblePos.dy = (KeptBubblePos.dy + drag.y).coerceIn(-(screenH - padBottom - bubbleSize.height), padBottom)
+                }
+            }
+            .clip(RoundedCornerShape(26.dp)).background(Color(0xEE102A3A))
             .clickable { navController.safeNavigate("vp_party_room") { launchSingleTop = true } }
             .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(36.dp).clip(CircleShape)) { AvatarImage(st.ownerAvatar, 36.dp) }
+        RoomDpImage(st.roomAvatar.ifBlank { st.ownerAvatar }, 36.dp, 9.dp)
         Spacer(Modifier.width(8.dp))
         Text(
             st.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
