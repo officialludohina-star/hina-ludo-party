@@ -79,7 +79,10 @@ data class GameEvent(
     val message: String? = null,
     // Master mode: agar yeh move ek "joint pair" ka hai to backend partner
     // token ka index bhi bhejta hai — dono tokens sath move hote hain.
-    val jointTokenIndex: Int? = null
+    val jointTokenIndex: Int? = null,
+    // Team mode: roll karne wale ke apne token ghar pohanch chuke hon to number teammate ke token par
+    // lagta hai — us surat mein teammate ka color yahan aata hai (null = roll karne wale ke apne token).
+    val onColor: String? = null
 )
 
 data class GameSnapshot(
@@ -103,7 +106,12 @@ data class GameSnapshot(
     val extraRollNextCost: Map<String, Long>,
     // Koi token chal nahi sakta aur server diamond-reroll ki window (3 sec) ke liye turn rok kar rakhta hai —
     // is dauran dice dobara tap nahi hota, window poori hote hi turn agay chali jati hai.
-    val heldPass: Boolean = false
+    val heldPass: Boolean = false,
+    // Team mode (2v2): moveColor = is roll ke number jis color ke token chalayenge, team = 2v2 game hai,
+    // teams = color -> "A"/"B".
+    val moveColor: String? = null,
+    val team: Boolean = false,
+    val teams: Map<String, String> = emptyMap()
 )
 
 // ---- Events screen (Daily Reward / Tasks / Level Reward / Gold Chest / VIP) ----
@@ -332,6 +340,20 @@ sealed class ServerMessage {
     ) : ServerMessage()
     // Owner/admin ne mujhe mic par bulaya (backend party_invite)
     data class PartyInvite(val seat: Int, val name: String) : ServerMessage()
+    // ---- Team mode (backend: team.go) ----
+    data class TeamMember(val name: String, val avatar: String, val host: Boolean, val me: Boolean)
+    // Lobby/queue ki taaza halat. queued = matchmaking chal rahi hai, single = akela (Single) queue mein hai.
+    data class TeamState(
+        val code: String, val mode: String, val bet: Int, val betText: String, val magic: Boolean,
+        val queued: Boolean, val single: Boolean, val youHost: Boolean, val members: List<TeamMember>
+    ) : ServerMessage()
+    // Dost ne team mein bulaya (mode + coins ke sath)
+    data class TeamInviteIn(
+        val code: String, val name: String, val avatar: String, val mode: String,
+        val bet: Int, val betText: String, val magic: Boolean, val seconds: Int
+    ) : ServerMessage()
+    data class TeamResult(val ok: Boolean, val message: String) : ServerMessage()
+    data class TeamClosed(val message: String) : ServerMessage()
     // Koi room mein aaya — neeche 2-3 sec ki patti ke liye
     data class PartyJoin(val name: String, val gameId: Long, val avatar: String, val role: String = "guest", val royal: Int = 0, val vip: String = "") : ServerMessage()
     // Room panel (Profile / Members / Moments) + Settings — backend party.go "party_info"
@@ -378,7 +400,7 @@ sealed class ServerMessage {
     // Room ki Trophy: kis ne kitne diamonds gifts par kharch kiye (mode "24h" ya "7d")
     data class TrophyRow(val gameId: Long, val name: String, val avatar: String, val amount: Long)
     data class PartyTrophy(val mode: String, val total: Long, val rows: List<TrophyRow>) : ServerMessage()
-    data class PartyChatMsg(val name: String, val gameId: Long, val text: String, val official: Boolean = false) : ServerMessage()
+    data class PartyChatMsg(val name: String, val gameId: Long, val text: String, val official: Boolean = false, val avatar: String = "", val royal: Int = 0, val vip: String = "") : ServerMessage()
     data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "", val joined: Boolean = false, val announcement: String = "")
     data class PartyRooms(val rooms: List<PartyRoomItem>, val myRoomId: String = "", val myRoom: PartyRoomItem? = null, val joinedRooms: List<PartyRoomItem> = emptyList()) : ServerMessage()
     object PartyClosed : ServerMessage()
@@ -748,6 +770,27 @@ object BackendClient {
                 .put("magic", magic)
         )
     }
+
+    // ---- Team mode (backend: team.go) ----
+    private fun teamBody(type: String, mode: String, bet: Int, magic: Boolean) =
+        JSONObject().put("type", type).put("mode", mode.lowercase()).put("bet", bet).put("magic", magic)
+
+    fun teamCreate(mode: String, bet: Int, magic: Boolean) = send(teamBody("team_create", mode, bet, magic))
+    fun teamSingle(mode: String, bet: Int, magic: Boolean) {
+        clearOpponentProfileCache()
+        send(teamBody("team_single", mode, bet, magic))
+    }
+    fun teamJoin(code: String) = send(JSONObject().put("type", "team_join").put("str", code))
+    fun teamInvite(gameId: Long) = send(JSONObject().put("type", "team_invite").put("game_id", gameId))
+    fun teamInviteRespond(code: String, accept: Boolean) =
+        send(JSONObject().put("type", "team_invite_respond").put("str", code).put("accept", accept))
+    fun teamStart() {
+        clearOpponentProfileCache()
+        send(JSONObject().put("type", "team_start"))
+    }
+    fun teamLeave() = send(JSONObject().put("type", "team_leave"))
+    // Matchmaking search band (premade team ho to lobby bana rehta hai)
+    fun teamUnqueue() = send(JSONObject().put("type", "team_unqueue"))
 
     fun roll() {
         send(JSONObject().put("type", "roll"))
@@ -1219,7 +1262,14 @@ object BackendClient {
             magicDiceCells = jsonArrayToIntList(obj.optJSONArray("magicDiceCells")),
             magicRocketCells = jsonArrayToIntList(obj.optJSONArray("magicRocketCells")),
             extraRollNextCost = extraCost,
-            heldPass = obj.optBoolean("heldPass", false)
+            heldPass = obj.optBoolean("heldPass", false),
+            moveColor = obj.optString("moveColor").ifBlank { null },
+            team = obj.optBoolean("team", false),
+            teams = obj.optJSONObject("teams")?.let { t ->
+                val m = mutableMapOf<String, String>()
+                t.keys().forEach { k -> m[k] = t.optString(k) }
+                m
+            } ?: emptyMap()
         )
     }
 
@@ -1258,7 +1308,8 @@ object BackendClient {
                 finishOrder = jsonArrayToStringList(e.optJSONArray("finishOrder")),
                 message = message.ifBlank { null },
                 jointTokenIndex = if (e.has("jointTokenIndex") && !e.isNull("jointTokenIndex"))
-                    e.optInt("jointTokenIndex") else null
+                    e.optInt("jointTokenIndex") else null,
+                onColor = e.optString("onColor").ifBlank { null }
             )
         }
     }
@@ -1438,6 +1489,27 @@ object BackendClient {
                     )
                 }
                 "party_invite" -> ServerMessage.PartyInvite(obj.optInt("seat", -1), obj.optString("name"))
+                "team_state" -> {
+                    val arr = obj.optJSONArray("members")
+                    val members = ArrayList<ServerMessage.TeamMember>()
+                    if (arr != null) for (i in 0 until arr.length()) {
+                        val m = arr.optJSONObject(i) ?: continue
+                        members.add(ServerMessage.TeamMember(m.optString("name"), m.optString("avatar"), m.optBoolean("host"), m.optBoolean("me")))
+                    }
+                    ServerMessage.TeamState(
+                        code = obj.optString("code"), mode = obj.optString("mode"), bet = obj.optInt("bet"),
+                        betText = obj.optString("betText"), magic = obj.optBoolean("magic"),
+                        queued = obj.optBoolean("queued"), single = obj.optBoolean("single"),
+                        youHost = obj.optBoolean("you_host"), members = members
+                    )
+                }
+                "team_invite" -> ServerMessage.TeamInviteIn(
+                    code = obj.optString("code"), name = obj.optString("name"), avatar = obj.optString("avatar"),
+                    mode = obj.optString("mode"), bet = obj.optInt("bet"), betText = obj.optString("betText"),
+                    magic = obj.optBoolean("magic"), seconds = obj.optInt("seconds", 60)
+                )
+                "team_result" -> ServerMessage.TeamResult(obj.optBoolean("ok"), obj.optString("message"))
+                "team_closed" -> ServerMessage.TeamClosed(obj.optString("message"))
                 "party_join" -> ServerMessage.PartyJoin(obj.optString("name"), obj.optLong("game_id"), obj.optString("avatar"), obj.optString("role", "guest").ifBlank { "guest" }, obj.optInt("royal"), obj.optString("vip"))
                 "party_info" -> {
                     fun <T> arrOf(key: String, f: (JSONObject) -> T): List<T> {
@@ -1558,7 +1630,7 @@ object BackendClient {
                     ServerMessage.PartyTrophy(obj.optString("mode", "24h"), obj.optLong("total"), list)
                 }
                 "party_sticker" -> ServerMessage.PartySticker(obj.optString("name"), obj.optLong("game_id"), obj.optString("sticker"), obj.optInt("count", 1))
-                "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false))
+                "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false), obj.optString("avatar"), obj.optInt("royal", 0), obj.optString("vip"))
                 "party_rooms" -> {
                     val arr = obj.optJSONArray("rooms")
                     val jarr = obj.optJSONArray("joined_rooms")

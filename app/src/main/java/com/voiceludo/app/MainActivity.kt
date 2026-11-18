@@ -325,6 +325,14 @@ class MainActivity : ComponentActivity() {
                                 val betIndex = backStackEntry.arguments?.getString("betIndex")?.toIntOrNull() ?: 0
                                 LudoMatchingScreen(navController, mode = mode, players = players, magic = magic, betIndex = betIndex)
                             }
+                            composable("team_mode_select") { com.voiceludo.app.ui.ludo.TeamModeSelectScreen(navController) }
+                            composable("team_lobby") { com.voiceludo.app.ui.ludo.TeamLobbyScreen(navController) }
+                            composable("team_matching/{mode}/{magic}/{betIndex}") { backStackEntry ->
+                                val mode = backStackEntry.arguments?.getString("mode") ?: "CLASSIC"
+                                val magic = backStackEntry.arguments?.getString("magic")?.toBooleanStrictOrNull() ?: false
+                                val betIndex = backStackEntry.arguments?.getString("betIndex")?.toIntOrNull() ?: 0
+                                LudoMatchingScreen(navController, mode = mode, players = 4, magic = magic, betIndex = betIndex, team = true)
+                            }
                             composable("ludo_game/{mode}/{players}/{magic}/{betIndex}") { backStackEntry ->
                                 val mode = backStackEntry.arguments?.getString("mode") ?: "classic"
                                 val players = backStackEntry.arguments?.getString("players")?.toIntOrNull() ?: 4
@@ -340,6 +348,9 @@ class MainActivity : ComponentActivity() {
 
                         // VIP approve hote hi bonus ka popup (kisi bhi screen par)
                         VipActivatedPopup()
+
+                        // Dost ka Team invite popup (kisi bhi screen par)
+                        com.voiceludo.app.ui.ludo.TeamInviteHost(navController)
 
                         // Royal 1..5 khulte hi poori screen ke upar Congratulations animation
                         com.voiceludo.app.ui.voiceparty.RoyalCongratsOverlay()

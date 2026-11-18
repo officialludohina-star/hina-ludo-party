@@ -161,6 +161,8 @@ private fun SheetItem(iconRes: Int, label: String, modifier: Modifier = Modifier
 // Room ke "..." par tap: Share + Room Settings (Theme, Room Lock, Mic Mode, Message Cleanup, Upgrade, Daily Bonus, Settings)
 @Composable
 internal fun RoomMenuSheet(
+    isOwner: Boolean,
+    isAdmin: Boolean,
     onDismiss: () -> Unit,
     onShare: () -> Unit,
     onTheme: () -> Unit,
@@ -194,14 +196,15 @@ internal fun RoomMenuSheet(
                 Modifier.width(111.dp).height(28.dp)
             )
             Spacer(Modifier.height(12.dp))
-            val items = listOf(
-                Triple(R.drawable.rm_menu_theme, "Theme", onTheme),
-                Triple(R.drawable.rm_menu_roomlock, "Room Lock", onRoomLock),
-                Triple(R.drawable.rm_menu_micmode, "Mic Mode", onMicMode),
-                Triple(R.drawable.rm_menu_cleanup, "Message Cleanup", onCleanup),
-                Triple(R.drawable.rm_menu_upgrade, "Upgrade", onUpgrade),
+            // Jo kaam sirf owner/admin kar sakta hai, woh item unhe hi dikhta hai (guest ko nahi)
+            val items = listOfNotNull(
+                if (isOwner) Triple(R.drawable.rm_menu_theme, "Theme", onTheme) else null,
+                if (isOwner) Triple(R.drawable.rm_menu_roomlock, "Room Lock", onRoomLock) else null,
+                if (isOwner) Triple(R.drawable.rm_menu_micmode, "Mic Mode", onMicMode) else null,
+                if (isAdmin) Triple(R.drawable.rm_menu_cleanup, "Message Cleanup", onCleanup) else null,
+                if (isOwner) Triple(R.drawable.rm_menu_upgrade, "Upgrade", onUpgrade) else null,
                 Triple(R.drawable.rm_menu_bonus, "Daily Bonus", onDailyBonus),
-                Triple(R.drawable.rm_menu_settings, "Settings", onSettings)
+                if (isAdmin) Triple(R.drawable.rm_menu_settings, "Settings", onSettings) else null
             )
             items.chunked(4).forEach { rowItems ->
                 Row(

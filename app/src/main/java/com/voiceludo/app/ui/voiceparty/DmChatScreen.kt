@@ -124,14 +124,23 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                     Modifier.size(44.dp).clip(CircleShape).clickable { SoundManager.playClick(); if (onBack != null) onBack() else navController.safePop() },
                     contentAlignment = Alignment.Center
                 ) { Text("\u2039", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black) }
-                AvatarImage(peer?.avatar ?: "", 42.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        peer?.name?.ifBlank { null } ?: "ID:$gid", color = Color.White, fontSize = 19.sp,
-                        fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    Text("ID:$gid", color = Color(0xFFBFF3E1), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                // DP ya naam par tap -> dost ki profile khule
+                Row(
+                    Modifier.weight(1f).clickable {
+                        SoundManager.playClick()
+                        if (gid != 0L) navController.openUserProfile(gid, peer?.name ?: "", peer?.avatar ?: "", peer?.royal ?: 0, peer?.vip ?: "")
+                    },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AvatarImage(peer?.avatar ?: "", 42.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            peer?.name?.ifBlank { null } ?: "ID:$gid", color = Color.White, fontSize = 19.sp,
+                            fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text("ID:$gid", color = Color(0xFFBFF3E1), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 

@@ -648,7 +648,7 @@ fun LudoBoardCanvas(
         // jis bhi cell mein ho, doosron ke upar apne aap aa jata hai.
         fun prioOf(x: PathToken): Int {
             val turnColor = x.color == state.currentColor
-            val mineMovable = turnColor && x.color == state.myColor && x.idx in state.movable
+            val mineMovable = x.color == state.tokenOwner && state.currentColor == state.myColor && x.idx in state.movable
             return when {
                 state.movingTokenKey.value == "${x.color}_${x.idx}" -> 3
                 mineMovable -> 2
@@ -662,7 +662,7 @@ fun LudoBoardCanvas(
         // Har cell ka sab se upar wala movable token (glow sirf usi par)
         val topMovableOfCell = HashMap<String, String>()
         orderedPathTokens.forEach { x ->
-            if (x.color == state.currentColor && x.color == state.myColor &&
+            if (x.color == state.tokenOwner && state.currentColor == state.myColor &&
                 !state.isMoving.value && x.idx in state.movable
             ) topMovableOfCell[x.cellKey] = "${x.color}_${x.idx}"
         }
@@ -722,7 +722,7 @@ fun LudoBoardCanvas(
                 val targetY = centerY - rawTokenSizeDp / 2
                 tokenCenters["${t.color}_${t.idx}"] = centerX to centerY
 
-                val isMovable = t.color == state.currentColor &&
+                val isMovable = t.color == state.tokenOwner &&
                     state.currentColor == state.myColor &&
                     !state.isMoving.value &&
                     t.idx in state.movable
@@ -731,7 +731,7 @@ fun LudoBoardCanvas(
                 // aaye turn ke shuru se hi (roll karne se pehle bhi) uski token ke
                 // gird uske apne ghar/color wali ring nazar aani chahiye — sirf usi
                 // player ko (dusron ko nahi), poori baari ke dauran.
-                val isCurrentTurn = t.color == state.currentColor && t.color == state.myColor && !state.isMoving.value
+                val isCurrentTurn = t.color == state.tokenOwner && state.currentColor == state.myColor && !state.isMoving.value
 
                 // key(color, idx) — token ki asal "identity" (color+idx) se bandha hua
                 // animation-state, iske bagair jab tokens yard se nikalte ya kisi cell
@@ -904,7 +904,7 @@ fun LudoBoardCanvas(
                 val targetY = centerY - tokenSizeDp / 2
                 tokenCenters["${color}_$i"] = centerX to centerY
 
-                val isMovable = color == state.currentColor &&
+                val isMovable = color == state.tokenOwner &&
                     state.currentColor == state.myColor &&
                     !state.isMoving.value &&
                     i in state.movable
@@ -920,7 +920,7 @@ fun LudoBoardCanvas(
                 // baari mein — ab poori baari ke dauran (roll se pehle bhi)
                 // nazar aati hai, taake "meri baari hai" turn shuru hote hi
                 // pata chal jaye.
-                val isCurrentTurnYard = color == state.currentColor && color == state.myColor && !state.isMoving.value
+                val isCurrentTurnYard = color == state.tokenOwner && state.currentColor == state.myColor && !state.isMoving.value
 
                 key(color, i) {
                     val animX by animateDpAsState(targetValue = targetX, animationSpec = tween(GameTuning.yardMs), label = "yardTokenX")
@@ -946,7 +946,7 @@ fun LudoBoardCanvas(
         // tap ho to poochna usi token ke UPAR hota hai (profile/dice ke paas nahi). Sirf ek number
         // ho to tap par token seedha chal padta hai (LudoGameState.tapToken).
         state.rollChoice.value?.let { choice ->
-            val c = tokenCenters["${state.myColor}_${choice.tokenIdx}"]
+            val c = tokenCenters["${state.tokenOwner}_${choice.tokenIdx}"]
             if (c != null) {
                 // 200dp ka wrapper token ke center par; board ghumne ke ulte rotate kar ke seedha rakha
                 Box(
