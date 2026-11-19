@@ -1491,14 +1491,34 @@ fun PartyRoomScreen(navController: NavController) {
                     }
                     val badged = line.royal > 0 || line.vip.isNotEmpty()
                     if (badged) {
-                        // VIP / Royal user: DP + uske neeche crown aur VIP tag, saath mein message
-                        Row(verticalAlignment = Alignment.Top) {
-                            Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                AvatarImage(line.avatar, 36.dp)
-                                DpBadgeRow(line.royal, line.vip, 12.dp, roomMode = true, modifier = Modifier.offset(y = (-4).dp))
+                        // VIP / Royal user: patti (strip) ke ANDAR, message ke aage — DP, phir VIP tag aur Royal crown (dono jo bhi lage hon),
+                        // phir naam: message. Pehle DP/badge patti ke bahar neeche dikhte the.
+                        val vipLower = line.vip.lowercase()
+                        Row(
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66101030))
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AvatarImage(line.avatar, 28.dp)
+                            Spacer(Modifier.width(4.dp))
+                            if (vipLower == "knight" || vipLower == "baron") {
+                                VipTag(vipLower, 24.dp)
+                                Spacer(Modifier.width(2.dp))
                             }
-                            Spacer(Modifier.width(6.dp))
-                            PartyChatLineText(line, Modifier.weight(1f))
+                            if (line.royal in 1..5) {
+                                RoyalCrown(line.royal, 24.dp)
+                                Spacer(Modifier.width(2.dp))
+                            }
+                            Text(
+                                androidx.compose.ui.text.buildAnnotatedString {
+                                    pushStyle(androidx.compose.ui.text.SpanStyle(color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontWeight = FontWeight.Black))
+                                    append(line.name + ": ")
+                                    pop()
+                                    append(line.text)
+                                },
+                                color = Color.White, fontSize = 13.sp,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
                         }
                     } else {
                         PartyChatLineText(line)
@@ -1912,21 +1932,22 @@ private fun MicSeat(
 ) {
     // Mic seat par koi profile frame nahi dikhta (sirf DP)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(56.dp)) {
-        Box(contentAlignment = Alignment.Center) {
-        // Jiski awaaz aa rahi ho uski DP ke around on_mic.svga chalti hai; mic off / chup ho to band
+        // Fixed 54dp ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
+        Box(modifier = Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+        // Jiski awaaz aa rahi ho uski DP ke around sirf on_mic.svga chalti hai; mic off / chup ho to band
         if (taken && speaking && !muted) MicSpeakingWave(Modifier.requiredSize(MIC_WAVE_SIZE))
         Box(
             Modifier.size(54.dp).clip(CircleShape)
-                .background(if (taken) Color(0x33FFFFFF) else Color(0x55B8B8D8))
-                .border(BorderStroke(1.dp, Color(0x44FFFFFF)), CircleShape)
+                // Baithe hue user ki DP par koi gola/ring/frame nahi — sirf DP. Khali seat par pehle jaisa.
+                .then(if (taken) Modifier else Modifier.background(Color(0x55B8B8D8)).border(BorderStroke(1.dp, Color(0x44FFFFFF)), CircleShape))
                 .clickable { SoundManager.playClick(); onClick() },
             contentAlignment = Alignment.Center
         ) {
-            AppConfigStore.element("rmSeat").image.takeIf { it.isNotBlank() }?.let {
+            if (!taken) AppConfigStore.element("rmSeat").image.takeIf { it.isNotBlank() }?.let {
                 RemoteArt(it, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Crop)
             }
             if (taken) {
-                AvatarImage(avatar, 46.dp)
+                AvatarImage(avatar, 54.dp)
                 if (muted) {
                     // Mic band: peela "mic off" icon (admin se apni image bhi lag sakti hai)
                     val seatOffImg = AppConfigStore.element("rmSeatMicOff").image

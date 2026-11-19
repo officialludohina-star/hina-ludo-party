@@ -218,7 +218,7 @@ fun LudoModeSelectScreen(navController: NavController) {
                 }
             }
 
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(if (players == 4) 24.dp else 40.dp))
 
             // START BUTTON — asal "Start" image (text image ke andar hi baked-in hai).
             // aspectRatio image ke asal ratio (2172x724) ke mutabiq rakha hai taake
@@ -229,7 +229,9 @@ fun LudoModeSelectScreen(navController: NavController) {
                 contentDescription = "Start",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .cfgElement(k("Start"))
+                    // 4 Player par agar uski apni (m4Start) setting nahi hai to 2 Player ka y-offset
+                    // lagne se Start neeche chala jata tha — us surat mein offset nahi lagate.
+                    .then(if (players == 4 && k("Start").startsWith("m2")) Modifier else Modifier.cfgElement(k("Start")))
                     .padding(horizontal = 24.dp)
                     .widthIn(max = 260.dp)
                     .fillMaxWidth()

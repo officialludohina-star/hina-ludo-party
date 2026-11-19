@@ -537,7 +537,7 @@ private fun ModeGrid(navController: NavController, tap: (String, () -> Unit) -> 
             fontSp = cfgFont("modeCard2", 15),
             gradient = Brush.linearGradient(listOf(Color(0xFF8a7bd8), Color(0xFF5a4bc4))),
             modifier = Modifier.weight(1f).homeLayout("modeCard2")
-        ) { tap("modeCard2") { navController.safeNavigate("team_mode_select") } }
+        ) { if (AppConfigStore.element("modeCard2").visible) navController.safeNavigate("team_mode_select") }
     }
 }
 
