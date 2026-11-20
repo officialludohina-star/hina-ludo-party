@@ -71,7 +71,7 @@ class VoiceService : Service() {
                 // Android 10+: getMediaProjection se PEHLE service ko mediaProjection type ke sath foreground karna zaroori.
                 enterForeground(withProjection = true)
                 if (data == null || !startMusicCapture(code, data)) {
-                    MusicShare.onFailed?.invoke("Music capture shuru nahi ho saka")
+                    MusicShare.onFailed?.invoke("Could not start music capture")
                     stopMusicInternal()
                     enterForeground(withProjection = false)
                 }
@@ -297,7 +297,7 @@ class VoiceService : Service() {
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "startMusic failed: ${e.message}")
-                MusicShare.onFailed?.invoke("Music shuru nahi ho saka")
+                MusicShare.onFailed?.invoke("Could not start music")
             }
         }
 

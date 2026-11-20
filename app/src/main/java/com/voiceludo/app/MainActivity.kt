@@ -124,11 +124,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Share link (https://.../r/<roomId> ya voiceparty://room/<roomId>) se app khuli ho to room yaad rakho
+        com.voiceludo.app.net.RoomLink.parse(intent)?.let { com.voiceludo.app.net.RoomLink.pending = it }
         applyImmersiveFullScreen()
         com.voiceludo.app.audio.SoundManager.init(this)
         AppConfigStore.init(applicationContext)
         com.voiceludo.app.ui.voiceparty.RoyalStore.install()
         com.voiceludo.app.ui.voiceparty.RoyalCongratsStore.install(this)
+        // Process band hone ke baad restore (savedInstanceState != null): saved login memory mein wapas, taake reconnect par re-login ho
+        if (savedInstanceState != null) BackendClient.restoreSession(this)
 
         // Dice-roll GIF (aur koi bhi doosri animated GIF) ko sahi se animate karne ke liye
         // Coil ke default ImageLoader mein GIF decoder register karna zaroori hai — warna
@@ -242,10 +246,48 @@ class MainActivity : ComponentActivity() {
                         val listener: (ServerMessage) -> Unit = { msg ->
                             if (msg is ServerMessage.ForceLogout) {
                                 forceLogoutMsg = msg.message.ifBlank { "Your ID has been logged in on another phone/device." }
+                                android.os.Handler(android.os.Looper.getMainLooper()).post { com.voiceludo.app.ui.voiceparty.UserScope.wipe(context) }
+                            } else if (msg is ServerMessage.Auth) {
+                                // Is phone par pichla ID alag tha to uski chat / rooms / list saaf
+                                android.os.Handler(android.os.Looper.getMainLooper()).post { com.voiceludo.app.ui.voiceparty.UserScope.onAuth(context, msg.gameId) }
                             }
                         }
                         BackendClient.addListener(listener)
                         onDispose { BackendClient.removeListener(listener) }
+                    }
+                    // Share link se aaya room: login + home ready hote hi us room mein enter
+                    val pendingRoom = com.voiceludo.app.net.RoomLink.pending
+                    androidx.compose.runtime.LaunchedEffect(pendingRoom) {
+                        val rid = pendingRoom ?: return@LaunchedEffect
+                        com.voiceludo.app.ui.voiceparty.PartyStore.ensure()
+                        fun ready(): Boolean {
+                            val r = navController.currentDestination?.route ?: return false
+                            return BackendClient.isAuthed && r != "vp_splash" && r != "vp_main" &&
+                                !r.contains("login") && !r.contains("signup") && !r.contains("password") && !r.startsWith("ludo_")
+                        }
+                        var waited = 0L
+                        while (!ready() && waited < 300_000L) { kotlinx.coroutines.delay(300); waited += 300 }
+                        if (!ready()) { com.voiceludo.app.net.RoomLink.pending = null; return@LaunchedEffect }
+                        var failMsg: String? = null
+                        val errL: (ServerMessage) -> Unit = { m -> if (m is ServerMessage.Err) failMsg = m.message }
+                        BackendClient.addListener(errL)
+                        try {
+                            if (com.voiceludo.app.ui.voiceparty.PartyStore.state?.roomId != rid) {
+                                BackendClient.partyJoin(rid)
+                                var w = 0L
+                                while (com.voiceludo.app.ui.voiceparty.PartyStore.state?.roomId != rid && failMsg == null && w < 15_000L) {
+                                    kotlinx.coroutines.delay(200); w += 200
+                                }
+                            }
+                        } finally {
+                            BackendClient.removeListener(errL)
+                        }
+                        if (com.voiceludo.app.ui.voiceparty.PartyStore.state?.roomId == rid) {
+                            navController.safeNavigate("vp_party_room") { launchSingleTop = true }
+                        } else {
+                            android.widget.Toast.makeText(context, failMsg ?: "Could not open the room", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        com.voiceludo.app.net.RoomLink.pending = null
                     }
                     forceLogoutMsg?.let { msg ->
                         AlertDialog(
@@ -325,6 +367,14 @@ class MainActivity : ComponentActivity() {
                                 val betIndex = backStackEntry.arguments?.getString("betIndex")?.toIntOrNull() ?: 0
                                 LudoMatchingScreen(navController, mode = mode, players = players, magic = magic, betIndex = betIndex)
                             }
+                            composable("team_mode_select") { com.voiceludo.app.ui.ludo.TeamModeSelectScreen(navController) }
+                            composable("team_lobby") { com.voiceludo.app.ui.ludo.TeamLobbyScreen(navController) }
+                            composable("team_matching/{mode}/{magic}/{betIndex}") { backStackEntry ->
+                                val mode = backStackEntry.arguments?.getString("mode") ?: "CLASSIC"
+                                val magic = backStackEntry.arguments?.getString("magic")?.toBooleanStrictOrNull() ?: false
+                                val betIndex = backStackEntry.arguments?.getString("betIndex")?.toIntOrNull() ?: 0
+                                LudoMatchingScreen(navController, mode = mode, players = 4, magic = magic, betIndex = betIndex, team = true)
+                            }
                             composable("ludo_game/{mode}/{players}/{magic}/{betIndex}") { backStackEntry ->
                                 val mode = backStackEntry.arguments?.getString("mode") ?: "classic"
                                 val players = backStackEntry.arguments?.getString("players")?.toIntOrNull() ?: 4
@@ -340,6 +390,9 @@ class MainActivity : ComponentActivity() {
 
                         // VIP approve hote hi bonus ka popup (kisi bhi screen par)
                         VipActivatedPopup()
+
+                        // Dost ka Team invite popup (kisi bhi screen par)
+                        com.voiceludo.app.ui.ludo.TeamInviteHost(navController)
 
                         // Royal 1..5 khulte hi poori screen ke upar Congratulations animation
                         com.voiceludo.app.ui.voiceparty.RoyalCongratsOverlay()
@@ -358,6 +411,13 @@ class MainActivity : ComponentActivity() {
 
     // App poori tarah background gayi (home, app-switch, screen off) — server is seat ko auto kar deta hai.
     // (onStart/onStop use kiye, taake permission dialog jaisi cheezon par galti se "away" na jaye.)
+    // App pehle se khuli ho aur koi room link tap kare (launchMode=singleTask)
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        com.voiceludo.app.net.RoomLink.parse(intent)?.let { com.voiceludo.app.net.RoomLink.pending = it }
+    }
+
     override fun onStart() {
         super.onStart()
         BackendClient.onAppForeground()

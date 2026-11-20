@@ -90,7 +90,7 @@ private fun srToast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.
 
 // Pichli search ki hui IDs (sirf wo jo mili) — upar 4 tak yaad rehti hain, app band hone par bhi.
 private object RecentSearches {
-    private const val PREFS = "voiceludo_recent_search"
+    private val PREFS: String get() = "voiceludo_recent_search_${BackendClient.gameId}"
     private const val KEY = "ids"
     private const val MAX = 4
     fun load(ctx: Context): List<String> =
@@ -288,8 +288,13 @@ private fun rememberRoomJoiner(navController: NavController): SrRoomJoiner {
     }
     return SrRoomJoiner(joining) { id ->
         if (!joining) {
-            joining = true
-            BackendClient.partyJoin(id)
+            if (PartyStore.state?.roomId == id) {
+                // Keep kiya hua room — seedha andar (dobara join karne par loading atak jati thi)
+                navController.safeNavigate("vp_party_room") { launchSingleTop = true }
+            } else {
+                joining = true
+                BackendClient.partyJoin(id)
+            }
         }
     }
 }

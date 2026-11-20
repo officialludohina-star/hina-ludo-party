@@ -295,7 +295,7 @@ fun runConfigAction(
                 com.voiceludo.app.net.BackendClient.sendFriendRequest(owner)
                 Toast.makeText(context, "Friend request bhej di", Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(context, "Room owner nahi mila", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Room owner not found", Toast.LENGTH_SHORT).show()
             }
         }
         action.startsWith("startMode:") -> navController.safeNavigate("ludo_mode_select")

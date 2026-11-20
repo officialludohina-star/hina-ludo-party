@@ -124,7 +124,7 @@ fun LudoModeSelectScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     ModeButton("Classic", mode == LudoMode.CLASSIC, Modifier.weight(1f)) { mode = LudoMode.CLASSIC }
-                    ModeButton("Arrow", mode == LudoMode.ARROW, Modifier.weight(1f), showHot = true) { mode = LudoMode.ARROW }
+                    ModeButton("Arrow", mode == LudoMode.ARROW, Modifier.weight(1f)) { mode = LudoMode.ARROW }
                     ModeButton("Quick", mode == LudoMode.QUICK, Modifier.weight(1f)) { mode = LudoMode.QUICK }
                     ModeButton("Master", mode == LudoMode.MASTER, Modifier.weight(1f)) { mode = LudoMode.MASTER }
                 }
@@ -218,7 +218,7 @@ fun LudoModeSelectScreen(navController: NavController) {
                 }
             }
 
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(if (players == 4) 24.dp else 40.dp))
 
             // START BUTTON — asal "Start" image (text image ke andar hi baked-in hai).
             // aspectRatio image ke asal ratio (2172x724) ke mutabiq rakha hai taake
@@ -229,7 +229,9 @@ fun LudoModeSelectScreen(navController: NavController) {
                 contentDescription = "Start",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .cfgElement(k("Start"))
+                    // 4 Player par agar uski apni (m4Start) setting nahi hai to 2 Player ka y-offset
+                    // lagne se Start neeche chala jata tha — us surat mein offset nahi lagate.
+                    .then(if (players == 4 && k("Start").startsWith("m2")) Modifier else Modifier.cfgElement(k("Start")))
                     .padding(horizontal = 24.dp)
                     .widthIn(max = 260.dp)
                     .fillMaxWidth()
@@ -455,7 +457,7 @@ private fun ModeTab(
 }
 
 @Composable
-private fun LudoCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun LudoCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .padding(top = 18.dp, start = 14.dp, end = 14.dp)
@@ -468,7 +470,7 @@ private fun LudoCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun ModeButton(label: String, active: Boolean, modifier: Modifier = Modifier, showHot: Boolean = false, onClick: () -> Unit) {
+internal fun ModeButton(label: String, active: Boolean, modifier: Modifier = Modifier, showHot: Boolean = false, onClick: () -> Unit) {
     Box(modifier = modifier.clickable { SoundManager.playClick(); onClick() }) {
         // Box ka background hi asal image hai (select image mein gold border +
         // corner checkmark ribbon pehle se baked-in hai, unselect plain blue box) —
