@@ -35,6 +35,9 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
+      - name: Build release AAB
+        run: gradle bundleRelease --stacktrace
+
       # APK goes to GitHub Releases (does not use Actions artifact storage quota)
       - name: Upload APK to Release
         if: github.event_name != 'pull_request'
@@ -44,7 +47,9 @@ jobs:
           name: Voice Ludo Party build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           prerelease: true
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/bundle/release/app-release.aab
 
       # Optional artifact copy; will not fail the build if quota is full
       - name: Upload APK artifact
