@@ -565,6 +565,16 @@ fun GiftChatLine(line: PartyGiftLine, senderName: String, mine: Boolean, showRet
         Column(Modifier.weight(1f, fill = false)) {
             // 1) dene wale ka naam (+ return icon, sirf jise gift mila)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Naam ke aage VIP tag aur Royal crown (jo bhi lage hon) — jaise normal chat message mein
+                val vipLower = line.vip.lowercase()
+                if (vipLower == "knight" || vipLower == "baron") {
+                    VipTag(vipLower, 24.dp)
+                    Spacer(Modifier.width(2.dp))
+                }
+                if (line.royal in 1..5) {
+                    RoyalCrown(line.royal, 24.dp)
+                    Spacer(Modifier.width(2.dp))
+                }
                 Text(
                     senderName, color = if (mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF),
                     fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis,

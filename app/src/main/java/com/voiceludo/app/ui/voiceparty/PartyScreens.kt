@@ -49,6 +49,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -180,15 +181,15 @@ const val PARTY_WELCOME_TEXT = "Welcome to Voice Ludo Party. Please respect each
 // ============================================================================
 // PartyStore — backend ke party messages ek hi jagah jama karta hai (lobby aur room dono dekhte hain)
 // ============================================================================
-data class PartyChatLine(val name: String, val text: String, val mine: Boolean, val official: Boolean = false, val gift: PartyGiftLine? = null)
+data class PartyChatLine(val name: String, val text: String, val mine: Boolean, val official: Boolean = false, val gift: PartyGiftLine? = null, val avatar: String = "", val royal: Int = 0, val vip: String = "")
 // Chat mein khadi rehne wali gift line (room chhodne par chat ke saath saaf ho jati hai)
-data class PartyGiftLine(val giftId: String, val giftName: String, val count: Int, val toName: String, val fromGameId: Long, val toGameId: Long, val fromAvatar: String = "")
+data class PartyGiftLine(val giftId: String, val giftName: String, val count: Int, val toName: String, val fromGameId: Long, val toGameId: Long, val fromAvatar: String = "", val royal: Int = 0, val vip: String = "")
 // Koi room mein aaya -> chat ke upar 3 sec "entered the room" effect (DP + role + naam). seq har baar naya, taake wohi banda dobara aaye to bhi dikhe.
 data class PartyJoinBanner(val name: String, val avatar: String, val role: String, val seq: Long, val royal: Int = 0, val vip: String = "", val gameId: Long = 0L)
 
 // RecentRooms — jin rooms mein aap pichli baar gaye (lobby ke "Recently" tab ke liye), app band hone par bhi yaad rehte hain.
 object RecentRooms {
-    private const val PREFS = "voiceludo_recent_rooms"
+    private val PREFS: String get() = "voiceludo_recent_rooms_${BackendClient.gameId}"
     private const val KEY = "rooms"
     private const val MAX = 15
     fun load(ctx: android.content.Context): List<ServerMessage.PartyRoomItem> {
@@ -201,6 +202,9 @@ object RecentRooms {
                 ServerMessage.PartyRoomItem(o.optString("id"), o.optString("name"), 0, o.optLong("owner"), o.optString("avatar"))
             }
         } catch (e: Exception) { emptyList() }
+    }
+    fun clear(ctx: android.content.Context) {
+        ctx.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().clear().apply()
     }
     // Naya room sabse upar; wahi room dobara aaye to purani jagah se hat kar upar aata hai.
     fun add(ctx: android.content.Context, r: ServerMessage.PartyRoomItem) {
@@ -272,7 +276,7 @@ object PartyStore {
                 closedReason = null
             }
             is ServerMessage.PartyChatMsg -> {
-                chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official))
+                chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official, avatar = msg.avatar, royal = msg.royal, vip = msg.vip))
                 while (chat.size > 150) chat.removeAt(0)
             }
             is ServerMessage.PartySticker -> if (state != null) {
@@ -285,11 +289,19 @@ object PartyStore {
                     ?: state?.seats?.firstOrNull { it.taken && it.gameId == msg.gameId }?.avatar ?: ""
                 chat.add(PartyChatLine(
                     msg.name, "", msg.gameId != 0L && msg.gameId == BackendClient.gameId,
-                    gift = PartyGiftLine(msg.giftId, msg.giftName, msg.count, msg.toName, msg.gameId, msg.toGameId, fromAv)
+                    gift = PartyGiftLine(
+                        msg.giftId, msg.giftName, msg.count, msg.toName, msg.gameId, msg.toGameId, fromAv,
+                        // Dene wale ka Royal / VIP (server bhejta hai; na aaye to room ki list se)
+                        royal = if (msg.royal > 0) msg.royal else (state?.users?.firstOrNull { it.gameId == msg.gameId }?.royal ?: 0),
+                        vip = msg.vip.ifBlank { state?.users?.firstOrNull { it.gameId == msg.gameId }?.vip ?: "" }
+                    )
                 ))
                 while (chat.size > 150) chat.removeAt(0)
-                stickerQueue.add(PartyStickerEvent(System.nanoTime(), msg.name, msg.giftId, msg.count, msg.toName))
-                while (stickerQueue.size > 6) stickerQueue.removeAt(0)
+                // Admin panel se lagi gift video phone mein ho to wahi chalti hai (count baar, max anim_max); warna purana sticker animation
+                if (!GiftVideoQueue.enqueue(msg.anim, msg.snd, msg.vol, msg.count, msg.animMax)) {
+                    stickerQueue.add(PartyStickerEvent(System.nanoTime(), msg.name, msg.giftId, msg.count, msg.toName))
+                    while (stickerQueue.size > 6) stickerQueue.removeAt(0)
+                }
                 // "You received N diamonds" wala message ab nahi dikhta (user ki request)
             }
             is ServerMessage.PartyGiftBanner -> if (state != null) {
@@ -321,6 +333,26 @@ object PartyStore {
             }
             else -> {}
         }
+    }
+
+    // Doosre ID se login / logout par: pichle user ka sab kuch (chat, rooms, list) saaf — kuch bhi naye user ko nahi dikhta.
+    fun fullReset() {
+        state = null
+        info = null
+        joinBanner = null
+        invite = null
+        notice = null
+        closedReason = null
+        kept = false
+        chat.clear()
+        stickerQueue.clear()
+        bannerQueue.clear()
+        rooms = emptyList()
+        myRoomId = ""
+        myRoom = null
+        joinedRooms = emptyList()
+        chatRoomId = null
+        chatOwnerGameId = 0L
     }
 
     fun reset() {
@@ -514,7 +546,7 @@ fun PartyLobbyScreen(navController: NavController) {
             delay(20_000)
             if (loading != null) {
                 loading = null
-                toast(context, "Network slow hai, dobara try karein")
+                toast(context, "Network is slow, please try again")
             }
         }
     }
@@ -545,8 +577,13 @@ fun PartyLobbyScreen(navController: NavController) {
 
     val startCreate = {
         if (loading == null) {
-            loading = if (PartyStore.myRoomId.isNotEmpty()) "Opening room..." else "Creating room..."
-            BackendClient.partyCreate()
+            if (PartyStore.myRoomId.isNotEmpty() && PartyStore.state?.roomId == PartyStore.myRoomId) {
+                // Mera room Keep mein chal raha hai — seedha wapas andar
+                navController.safeNavigate("vp_party_room") { launchSingleTop = true }
+            } else {
+                loading = if (PartyStore.myRoomId.isNotEmpty()) "Opening room..." else "Creating room..."
+                BackendClient.partyCreate()
+            }
         }
     }
 
@@ -720,8 +757,13 @@ fun PartyLobbyScreen(navController: NavController) {
                         gridItems(rooms, key = { it.roomId }) { r ->
                             RoomTile(r) {
                                 if (loading == null) {
-                                    loading = "Joining room..."
-                                    BackendClient.partyJoin(r.roomId)
+                                    if (PartyStore.state?.roomId == r.roomId) {
+                                        // Keep kiya hua room: server se dobara join nahi (state same rehti hai, loading atak jati thi) — seedha andar
+                                        navController.safeNavigate("vp_party_room") { launchSingleTop = true }
+                                    } else {
+                                        loading = "Joining room..."
+                                        BackendClient.partyJoin(r.roomId)
+                                    }
                                 }
                             }
                         }
@@ -1079,6 +1121,7 @@ fun PartyRoomScreen(navController: NavController) {
         BackendClient.gameId.takeIf { it != 0L }?.let { BackendClient.partyUserCard(it) }
     }
     var showInfo by remember { mutableStateOf(false) }
+    var showShare by remember { mutableStateOf(false) }     // "..." > Share -> game friends ki list
     var showTrophy by remember { mutableStateOf(false) }
     var trophy24 by remember { mutableStateOf(0L) }
     // Trophy chip ka number: is room mein pichle 24 ghante mein gifts par kharch diamonds (naya gift aane par dobara)
@@ -1488,16 +1531,40 @@ fun PartyRoomScreen(navController: NavController) {
                         )
                         return@items
                     }
-                    Text(
-                        androidx.compose.ui.text.buildAnnotatedString {
-                            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontWeight = FontWeight.Black))
-                            append(line.name + ": ")
-                            pop()
-                            append(line.text)
-                        },
-                        color = Color.White, fontSize = 13.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66101030)).padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    val badged = line.royal > 0 || line.vip.isNotEmpty()
+                    if (badged) {
+                        // VIP / Royal user: patti (strip) ke ANDAR, message ke aage — DP, phir VIP tag aur Royal crown (dono jo bhi lage hon),
+                        // phir naam: message. Pehle DP/badge patti ke bahar neeche dikhte the.
+                        val vipLower = line.vip.lowercase()
+                        Row(
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66101030))
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AvatarImage(line.avatar, 28.dp)
+                            Spacer(Modifier.width(4.dp))
+                            if (vipLower == "knight" || vipLower == "baron") {
+                                VipTag(vipLower, 24.dp)
+                                Spacer(Modifier.width(2.dp))
+                            }
+                            if (line.royal in 1..5) {
+                                RoyalCrown(line.royal, 24.dp)
+                                Spacer(Modifier.width(2.dp))
+                            }
+                            Text(
+                                androidx.compose.ui.text.buildAnnotatedString {
+                                    pushStyle(androidx.compose.ui.text.SpanStyle(color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontWeight = FontWeight.Black))
+                                    append(line.name + ": ")
+                                    pop()
+                                    append(line.text)
+                                },
+                                color = Color.White, fontSize = 13.sp,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
+                    } else {
+                        PartyChatLineText(line)
+                    }
                 }
             }
             // ---- "<role> / <naam> entered the room" effect (jab bhi koi aaye) ----
@@ -1621,17 +1688,16 @@ fun PartyRoomScreen(navController: NavController) {
 
         // ---- Room panel + Settings (DP par tap) ----
         if (showUpgrade) RoomUpgradeOverlay { showUpgrade = false }
+        if (showShare && st != null) {
+            RoomShareDialog(st.roomId, st.name, st.roomAvatar.ifBlank { st.ownerAvatar }, st.ownerGameId) { showShare = false }
+        }
         // "..." menu (Share, Theme, Room Lock, Mic Mode, Message Cleanup, Upgrade, Daily Bonus, Settings)
         if (showInfo) {
             RoomMenuSheet(
+                isOwner = st?.isOwner == true,
+                isAdmin = st?.isAdmin == true,
                 onDismiss = { showInfo = false },
-                onShare = {
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Join my room \"${st?.name ?: ""}\" on Voice Party! Room ID: ${st?.ownerGameId ?: 0}")
-                    }
-                    context.startActivity(Intent.createChooser(send, "Share room").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                },
+                onShare = { showShare = true },
                 onTheme = { toast(context, "Room themes are coming soon") },
                 onRoomLock = { toast(context, "Room lock is coming soon") },
                 onMicMode = {
@@ -1704,6 +1770,7 @@ fun PartyRoomScreen(navController: NavController) {
         }
         // Stickers: sab ke liye jo sticker aaye woh screen par; gift icon dabane par neeche 4-4 ka sheet
         StickerOverlay(PartyStore.stickerQueue)
+        GiftVideoOverlay()
         GiftBannerOverlay(PartyStore.bannerQueue)
         if (showGifts) {
             StickerSheet(
@@ -1799,7 +1866,7 @@ fun PartyRoomScreen(navController: NavController) {
         AlertDialog(
             onDismissRequest = { seatMenu = false },
             title = { Text("Mic ${mySeat + 1}", fontWeight = FontWeight.Black) },
-            text = { Text(if (userMicOn) "Aapka mic chalu hai." else "Aapka mic band hai.") },
+            text = { Text(if (userMicOn) "Your mic is on." else "Your mic is off.") },
             confirmButton = {
                 TextButton(onClick = { userMicOn = !userMicOn; seatMenu = false }) {
                     Text(if (userMicOn) "Mute" else "Unmute")
@@ -1858,6 +1925,45 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
     }
 }
 
+// on_mic.svga (assets/img) ka size — DP (54dp) ke around ring ki chaurai; chhota/bada karna ho to yahan badlein
+private val MIC_WAVE_SIZE = 90.dp
+private const val MIC_WAVE_KEY = "asset://on_mic.svga"
+
+@Composable
+private fun MicSpeakingWave(modifier: Modifier = Modifier) {
+    val holder = remember { arrayOfNulls<com.opensource.svgaplayer.SVGAImageView>(1) }
+    DisposableEffect(Unit) {
+        onDispose { holder[0]?.stopAnimation(true); holder[0] = null }
+    }
+    androidx.compose.ui.viewinterop.AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            com.opensource.svgaplayer.SVGAImageView(ctx).apply {
+                holder[0] = this
+                loops = 0 // jab tak bol raha hai chalti rahe
+                clearsAfterStop = true
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                isClickable = false
+                isFocusable = false
+                val self = this
+                val cached = com.voiceludo.app.net.ConfigAssetCache.svgaEntity(MIC_WAVE_KEY)
+                if (cached != null) {
+                    self.setVideoItem(cached); self.startAnimation()
+                } else runCatching {
+                    com.opensource.svgaplayer.SVGAParser(ctx).decodeFromAssets("img/on_mic.svga",
+                        object : com.opensource.svgaplayer.SVGAParser.ParseCompletion {
+                            override fun onComplete(videoItem: com.opensource.svgaplayer.SVGAVideoEntity) {
+                                com.voiceludo.app.net.ConfigAssetCache.putSvga(MIC_WAVE_KEY, videoItem)
+                                self.setVideoItem(videoItem); self.startAnimation()
+                            }
+                            override fun onError() {}
+                        })
+                }
+            }
+        }
+    )
+}
+
 @Composable
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
@@ -1866,22 +1972,22 @@ private fun MicSeat(
 ) {
     // Mic seat par koi profile frame nahi dikhta (sirf DP)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(56.dp)) {
-        Box(contentAlignment = Alignment.Center) {
+        // Fixed 54dp ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
+        Box(modifier = Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+        // Jiski awaaz aa rahi ho uski DP ke around sirf on_mic.svga chalti hai; mic off / chup ho to band
+        if (taken && speaking && !muted) MicSpeakingWave(Modifier.requiredSize(MIC_WAVE_SIZE))
         Box(
             Modifier.size(54.dp).clip(CircleShape)
-                .background(if (taken) Color(0x33FFFFFF) else Color(0x55B8B8D8))
-                .border(
-                    BorderStroke(if (speaking) 3.dp else 1.dp, if (speaking) SpeakingGreen else Color(0x44FFFFFF)),
-                    CircleShape
-                )
+                // Baithe hue user ki DP par koi gola/ring/frame nahi — sirf DP. Khali seat par pehle jaisa.
+                .then(if (taken) Modifier else Modifier.background(Color(0x55B8B8D8)).border(BorderStroke(1.dp, Color(0x44FFFFFF)), CircleShape))
                 .clickable { SoundManager.playClick(); onClick() },
             contentAlignment = Alignment.Center
         ) {
-            AppConfigStore.element("rmSeat").image.takeIf { it.isNotBlank() }?.let {
+            if (!taken) AppConfigStore.element("rmSeat").image.takeIf { it.isNotBlank() }?.let {
                 RemoteArt(it, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Crop)
             }
             if (taken) {
-                AvatarImage(avatar, 46.dp)
+                AvatarImage(avatar, 54.dp)
                 if (muted) {
                     // Mic band: peela "mic off" icon (admin se apni image bhi lag sakti hai)
                     val seatOffImg = AppConfigStore.element("rmSeatMicOff").image
@@ -2165,4 +2271,19 @@ fun KeptRoomBubble(navController: NavController, modifier: Modifier = Modifier) 
             }.padding(4.dp)
         )
     }
+}
+
+// Room chat ki ek line ka text (naam: message). Normal aur VIP/Royal dono lines mein yahi use hota hai.
+@Composable
+private fun PartyChatLineText(line: PartyChatLine, modifier: Modifier = Modifier) {
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontWeight = FontWeight.Black))
+            append(line.name + ": ")
+            pop()
+            append(line.text)
+        },
+        color = Color.White, fontSize = 13.sp,
+        modifier = modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66101030)).padding(horizontal = 10.dp, vertical = 6.dp)
+    )
 }

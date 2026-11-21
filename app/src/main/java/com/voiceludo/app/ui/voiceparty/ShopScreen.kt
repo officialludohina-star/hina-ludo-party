@@ -245,7 +245,7 @@ fun ShopScreen(navController: NavController) {
                 Text(shopLabel(ci), color = EvGold, fontSize = 18.sp, fontWeight = FontWeight.Black)
                 Text(shopPriceText(cur, ci.price), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
-                Text("Payment kaise karni hai:", color = Color(0xFFD6F5EA), fontSize = 12.sp)
+                Text("How to make a payment:", color = Color(0xFFD6F5EA), fontSize = 12.sp)
                 Text(
                     if (s.payInfo.isBlank()) "Order ke baad owner aap se rabta karega." else s.payInfo,
                     color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 4.dp)
@@ -287,8 +287,8 @@ fun ShopScreen(navController: NavController) {
                     if (s == null || s.payInfo.isBlank()) "Owner ke bataye hue tareeqe se." else s.payInfo,
                     color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 3.dp)
                 )
-                Text("2. Payment ka screenshot aur apni Game ID owner ko bhejo.", color = Color(0xFFD6F5EA), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                Text("3. Approve hote hi aap ko item mil jayega.", color = Color(0xFFD6F5EA), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                Text("2. Send the payment screenshot and your Game ID to the owner.", color = Color(0xFFD6F5EA), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                Text("3. You will get the item as soon as it is approved.", color = Color(0xFFD6F5EA), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     val wa = s?.whatsapp?.filter { it.isDigit() } ?: ""
@@ -298,7 +298,7 @@ fun ShopScreen(navController: NavController) {
                             try {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + wa + "?text=" + Uri.encode(text))))
                             } catch (e: Exception) {
-                                Toast.makeText(context, "WhatsApp nahi khul saka", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Could not open WhatsApp", Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -314,7 +314,7 @@ fun ShopScreen(navController: NavController) {
                 if (list == null) {
                     Text("Loading...", color = Color(0xFFD6F5EA), fontSize = 14.sp)
                 } else if (list.isEmpty()) {
-                    Text("Abhi koi order nahi.", color = Color(0xFFD6F5EA), fontSize = 14.sp)
+                    Text("No orders yet.", color = Color(0xFFD6F5EA), fontSize = 14.sp)
                 } else {
                     for (o in list) {
                         val col = when (o.status) {
