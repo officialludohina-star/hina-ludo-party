@@ -314,6 +314,8 @@ object VoiceEngine {
     }
 
     private fun captureLoop() {
+        // Awaaz ka thread sab se unchi priority par — video / UI ki wajah se phone busy ho to bhi mic ke frame na chhutein
+        try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) } catch (_: Exception) { }
         var rec: AudioRecord? = null
         var aec: AcousticEchoCanceler? = null
         var ns: NoiseSuppressor? = null
@@ -490,6 +492,7 @@ object VoiceEngine {
             try { t.underrunCount } catch (_: Exception) { 0 }
 
         private fun loop() {
+            try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) } catch (_: Exception) { }
             val t = track ?: return
             var started = false
             var lastUnder = 0

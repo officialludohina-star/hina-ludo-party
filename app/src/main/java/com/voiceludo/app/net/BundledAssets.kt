@@ -62,9 +62,21 @@ object BundledAssets {
     fun assetUri(name: String): String = "file:///android_asset/admin/$name"
 
     // Kisi bhi backend / postimg link ka APK wala "file:///android_asset/..." (na ho to null)
+    // Bot DP: bot_N.webp = assets/avatars/defaultPhoto_(N+1).webp (bilkul wohi tasveer). Server ka host / domain kuch bhi ho,
+    // ya sirf "/botdp/bot_3.webp" jaisa relative path aaye — hamesha APK wali copy, server se kabhi download nahi.
+    private val BOT_DP_RE = Regex("bot_(\\d+)\\.webp")
+    private fun botDpUri(q: String): String? {
+        val i = q.indexOf("/botdp/")
+        if (i < 0) return null
+        val m = BOT_DP_RE.matchEntire(q.substring(i + 7)) ?: return null
+        val n = m.groupValues[1].toInt() + 1
+        return if (n in 2..11) "file:///android_asset/avatars/defaultPhoto_$n.webp" else null
+    }
+
     fun localUriOf(url: String): String? {
         nameOf(url)?.let { return assetUri(it) }
         val q = url.substringBefore('?')
+        botDpUri(q)?.let { return it }
         if (q.startsWith(HTTP_BASE)) {
             val path = q.removePrefix(HTTP_BASE)
             when {
