@@ -63,7 +63,10 @@ object GiftVideoQueue {
     var current by mutableStateOf<Item?>(null)
         private set
     private var appCtx: Context? = null
-    private var active = false
+    @Volatile private var active = false // room screen khuli hai (voice chal sakti hai)
+    // Room mein hon to BULK (pehle se) download itni raftaar se (bytes/sec) — warna video phone ka poora net kha leti hai aur awaaz katti hai.
+    // Gift aane par jo ek video ABHI chahiye wo poori raftaar se aati hai; room ke bahar (home etc.) bulk download bhi poori raftaar se.
+    private const val ROOM_BULK_BPS = 150L * 1024
     private val downloading = HashSet<String>()
     private val pending = HashSet<String>()
     private val prefetchQ = LinkedBlockingQueue<String>()
@@ -139,7 +142,7 @@ object GiftVideoQueue {
                     val c = appCtx ?: continue
                     if (!unmetered(c) && !allowMobile()) continue    // panel ne mobile data band kiya ho to sirf Wi-Fi par
                     if (c.filesDir.usableSpace < MIN_FREE_BYTES) continue
-                    downloadBlocking(p, File(dir(c), nameOf(p)))
+                    downloadBlocking(p, File(dir(c), nameOf(p)), paceInRoom = true)
                     // Do videos ke beech 3 second ruko — server par ek saath bojh na pade
                     try { Thread.sleep(3000) } catch (e: InterruptedException) { return@Thread }
                 } finally {
@@ -209,7 +212,7 @@ object GiftVideoQueue {
         Thread { downloadBlocking(path, dest) }.also { it.isDaemon = true }.start()
     }
 
-    private fun downloadBlocking(path: String, dest: File) {
+    private fun downloadBlocking(path: String, dest: File, paceInRoom: Boolean = false) {
         val mine = synchronized(downloading) { downloading.add(dest.name) }
         if (!mine) return
         try {
@@ -222,7 +225,18 @@ object GiftVideoQueue {
             }
             val total = conn.contentLengthLong
             val tmp = File(dest.parentFile, dest.name + ".part")
-            conn.inputStream.use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
+            conn.inputStream.use { input ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        // Room mein ho to dheere (awaaz ke liye net bachao), warna poori raftaar
+                        if (paceInRoom && active) Thread.sleep(n * 1000L / ROOM_BULK_BPS)
+                    }
+                }
+            }
             conn.disconnect()
             if (total > 0 && tmp.length() != total) {
                 tmp.delete()
