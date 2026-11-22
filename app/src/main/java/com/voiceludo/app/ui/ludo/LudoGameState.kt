@@ -115,6 +115,14 @@ class LudoGameState(
     val rankBadge = mutableStateMapOf<LudoColor, Int>() // color -> rank (1,2,3)
 
     val currentColor: LudoColor get() = players[currentIdx.value]
+
+    // Team mode (2v2): teams = color -> "A"/"B". moveColor = is roll ke number jis color ke token chalayenge
+    // (roll karne wale ke saare token ghar pohanch gaye ho to teammate ka); null = roll karne wale ke apne.
+    val teams = mutableStateMapOf<LudoColor, String>()
+    val moveColor = mutableStateOf<LudoColor?>(null)
+    val tokenOwner: LudoColor get() = moveColor.value ?: currentColor
+    private fun isMyTeam(c: LudoColor?): Boolean =
+        c != null && (c == myColor || (teams.isNotEmpty() && teams[c] != null && teams[c] == teams[myColor]))
     val dice: Int get() = diceByColor.getValue(currentColor)
 
     val magicDiceCells = mutableStateListOf<Int>()
@@ -292,6 +300,7 @@ class LudoGameState(
                     SoundManager.playThreeSix()
                 }
                 "awaitMove" -> {
+                    moveColor.value = e.onColor?.let { runCatching { LudoColor.valueOf(it) }.getOrNull() }
                     movable.clear()
                     movable.addAll(e.movable)
                 }
@@ -315,6 +324,7 @@ class LudoGameState(
                         rollRequested.value = false
                         holdPass.value = false
                         currentIdx.value = players.indexOf(c).coerceAtLeast(0)
+                        moveColor.value = null
                         movable.clear()
                         rollChoice.value = null
                         // my_turn.mp3 / opp_turn.mp3 — private, sirf apne
@@ -330,7 +340,7 @@ class LudoGameState(
                     winnerText.value = if (winnerC != null) "$winnerC WINS! \uD83C\uDFC6" else "Game over"
                     // cheer.mp3 sirf jeetne wale ki taraf, ludo_fail.mp3 baaqi sab
                     // (jo jeete nahi) ki taraf — har device apna hi sunta hai.
-                    if (winnerC == myColor) SoundManager.playWin() else SoundManager.playLose()
+                    if (isMyTeam(winnerC)) SoundManager.playWin() else SoundManager.playLose()
                 }
             }
         }
@@ -514,6 +524,14 @@ class LudoGameState(
         )
         if (newIdx >= 0) currentIdx.value = newIdx
 
+        // Team mode
+        if (snap.team) {
+            snap.teams.forEach { (k, v) -> runCatching { LudoColor.valueOf(k) }.getOrNull()?.let { teams[it] = v } }
+            moveColor.value = snap.moveColor
+                ?.let { runCatching { LudoColor.valueOf(it) }.getOrNull() }
+                ?.takeIf { it != currentColor }
+        }
+
         savedRolls.clear()
         savedRolls.addAll(snap.savedRolls)
         movable.clear()
@@ -573,7 +591,7 @@ class LudoGameState(
     fun tapToken(tokenIdx: Int) {
         if (currentColor != myColor || tokenIdx !in movable || isMoving.value) return
         rollChoice.value = null // pichle token ka adha-khula number popup band
-        val legalIdxs = legalRollsForToken(currentColor, tokenIdx)
+        val legalIdxs = legalRollsForToken(tokenOwner, tokenIdx)
         if (legalIdxs.isEmpty()) return
         val distinctValues = legalIdxs.map { savedRolls[it] }.distinct()
         if (distinctValues.size == 1) {

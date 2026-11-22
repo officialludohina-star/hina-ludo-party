@@ -108,31 +108,38 @@ data class GiftRecipient(val gameId: Long, val name: String, val avatar: String)
 // Server ki asli gift list + prices. Khali ho to neeche ki local list dikhti hai; katta HAMESHA server ke price par hai.
 val giftPrices = mutableStateMapOf<String, ServerMessage.PartyGiftInfo>()
 
+// Gift sheet ke 3 tab ki hadd (server / admin panel Settings se): Small <= giftTabSmallMax, Big >= giftTabBigMin, baaki Popular
+var giftTabSmallMax by mutableStateOf(999)
+var giftTabBigMin by mutableStateOf(6000)
+
 fun stickerId(n: Int): String = "s" + n.toString().padStart(3, '0')
 fun stickerUrl(id: String): String = "file:///android_asset/stickers/$id.webp"
 
 // price: diamond mein (coin = true ho to coin mein). Naam wahi jo gift-list mein dikhta hai.
 private data class Gift(val name: String, val price: Int, val coin: Boolean = false)
 
+// Hataye gaye gifts (list mein nahi dikhte)
+private val REMOVED_GIFTS = setOf("s077", "s079", "s104", "s107", "s116", "s140", "s142")
+
 private val GIFTS = listOf(
-    Gift("Balloon", 1000, true), Gift("Speed Enco..", 5999), Gift("Snuggling S..", 1299), Gift("Evening Con..", 2999), Gift("Avocado", 9), Gift("Sweet Honey", 19), Gift("Manor After..", 5999), Gift("Naughty Chi..", 29),
-    Gift("Watermelon..", 3), Gift("Moonlight D..", 5999), Gift("Romantic Fl..", 5999), Gift("A Bottle of..", 9), Gift("Leisurely Va..", 3999), Gift("Splattered T..", 1099), Gift("Surfing", 3999), Gift("Gold Glove", 199),
-    Gift("Butterfly Fir..", 1299), Gift("Love at Sun..", 2999), Gift("Awesome Y..", 1099), Gift("Erupting Vol..", 5999), Gift("Beach Iced..", 9), Gift("Heart Gem", 29), Gift("Overflowing..", 29), Gift("Gold Medal", 399),
-    Gift("Ferris Wheel", 169999), Gift("Taco", 47500, true), Gift("Aerobatic T..", 169999), Gift("Merry-Go-R..", 34999), Gift("Throne", 54999), Gift("Hand Heart", 1999), Gift("Wolf & Moon", 43999), Gift("Island", 169999),
-    Gift("Forever Love", 2999), Gift("Yacht", 6999), Gift("Meteor Sho..", 199999), Gift("Donkey", 399), Gift("Castle", 199999), Gift("Hi", 9), Gift("Motorcycle", 7999), Gift("Helicopter", 6999),
-    Gift("Attention Fo..", 13999), Gift("Blue Rose", 199), Gift("Oh no!", 9), Gift("Love for You", 9), Gift("Roaring Lion", 43999), Gift("Cupid's Arro..", 1999), Gift("Race Car", 13999), Gift("Sweets for..", 1099),
-    Gift("Love Blessi..", 1299), Gift("Kiss", 399), Gift("Pink Sports..", 13999), Gift("Crow", 9), Gift("Purple Butte..", 19), Gift("Yellow Spor..", 6999), Gift("Golden Limo", 8999), Gift("Love Airdrop", 3999),
-    Gift("Heart Bubbl..", 4999), Gift("Fantasy Hor..", 6999), Gift("Crystal Dia..", 1999), Gift("Through the..", 5999), Gift("Rushing Co..", 169999), Gift("Love Diamo..", 15999), Gift("Love Conne..", 9999), Gift("Reborn Tiger", 6999),
-    Gift("Polar Bear", 5999), Gift("Feathers Bl..", 2999), Gift("Confession..", 5999), Gift("Custom Cro..", 2999), Gift("Luxury Yacht", 7999), Gift("Black Panth..", 8999), Gift("Moonlight L..", 5999), Gift("Red Sports..", 5999),
-    Gift("Puzzle of Lo..", 5999), Gift("AAAA", 2999), Gift("Galloping wi..", 6999), Gift("Black Luxur..", 5999), Gift("Reborn Lion", 6999), Gift("Happy Ferri..", 5999), Gift("Glory Road", 5999), Gift("Sweet Choc..", 1299),
-    Gift("Love Motto", 399), Gift("Romantic Pr..", 8999), Gift("Red Rose", 19), Gift("Love of Dia..", 5999), Gift("Jumping Do..", 5999), Gift("Flying Flower", 3999), Gift("Above the..", 5999), Gift("Race Car's..", 5999),
-    Gift("Legacy of R..", 8999), Gift("Best Biker", 6999), Gift("Eagle King", 8999), Gift("Luxury Car..", 5999), Gift("Romantic D..", 6999), Gift("King and Dr..", 7999), Gift("Private Jet", 6999), Gift("Waving Bear", 399),
-    Gift("Jet Ski Ride", 6999), Gift("Golden Mel..", 5999), Gift("Thunder Me..", 6999), Gift("I LOVE YOU!", 5999), Gift("Love Birds", 399), Gift("True Love R..", 5999), Gift("Diamond S..", 99), Gift("Galaxy Rose", 5999),
-    Gift("Congrats!", 999), Gift("Fireworks", 4999), Gift("Flying Carp..", 5999), Gift("Sapphire Ne..", 199), Gift("Ain Dubai", 5999), Gift("Skyline Flig..", 5999), Gift("Mini Carous..", 99), Gift("Romantic Tr..", 6999),
-    Gift("Apology Let..", 999), Gift("Congratulati..", 999), Gift("Leopard King", 8999), Gift("Dragon of Bl..", 5999), Gift("Cute Snow..", 99), Gift("Urban Night..", 5999), Gift("Drink Tea", 399), Gift("Surprise Gift", 399),
-    Gift("Heart of Oc..", 13999), Gift("Sweet Milk..", 699), Gift("Coastal Rush", 5999), Gift("Fire Extingu..", 699), Gift("Flamingos i..", 2999), Gift("Antelope", 399), Gift("Confession..", 999), Gift("Thank-You..", 999),
-    Gift("Desert Ante..", 4999), Gift("Desert Raci..", 5999), Gift("Mystery Gift..", 299), Gift("Desert Cam..", 1299), Gift("Ocean Rom..", 4999), Gift("Gold Lion", 699), Gift("Magic Castle", 5999), Gift("Beautiful M..", 999),
-    Gift("Shooting St..", 799), Gift("Messenger..", 69), Gift("The Gala Ar..", 5999), Gift("Palm Tree", 3999), Gift("Burning Win..", 5999), Gift("Sky Fleet", 5999), Gift("Romantic J..", 8999), Gift("Heartbeat..", 29)
+    Gift("Balloons", 1000, true), Gift("Racing Hearts", 5999), Gift("Sleepy Lamb", 1299), Gift("Evening Date", 2999), Gift("Avocado", 9), Gift("Honey Jar", 19), Gift("Candle Dinner", 5999), Gift("Cheeky Rooster", 29),
+    Gift("Watermelon", 3), Gift("Moon Dolphin", 5999), Gift("Crystal Goblet", 5999), Gift("Cola Bottle", 9), Gift("Beach Walk", 3999), Gift("Tomato Splat", 1099), Gift("Surfing", 3999), Gift("Golden Glove", 199),
+    Gift("Winged Trophy", 1299), Gift("Sunset Love", 2999), Gift("Dancing Bear", 1099), Gift("Blazing Car", 5999), Gift("Cold Drinks", 9), Gift("Heart Gem", 29), Gift("Teddy Car", 29), Gift("Gold Medal", 399),
+    Gift("Ferris Wheel", 169999), Gift("Taco", 47500, true), Gift("Jet Squad", 169999), Gift("Carousel", 34999), Gift("Royal Throne", 54999), Gift("Hand Heart", 1999), Gift("Wolf & Moon", 43999), Gift("Beach Island", 169999),
+    Gift("Forever Love", 2999), Gift("Night Yacht", 6999), Gift("Neon Love", 199999), Gift("Donkey", 399), Gift("Dream Castle", 199999), Gift("Hi", 9), Gift("Fire Bike", 7999), Gift("Helicopter", 6999),
+    Gift("Hologram Hand", 13999), Gift("Blue Rose", 199), Gift("Cute Croc", 9), Gift("Finger Heart", 9), Gift("Fire Lion", 43999), Gift("Cupid's Arrow", 1999), Gift("Neon Racer", 13999), Gift("Candy Bowl", 1099),
+    Gift("Love Gift", 1299), Gift("Kiss", 399), Gift("Pink Supercar", 13999), Gift("Crow", 9), Gift("Butterfly", 19), Gift("Yellow Racer", 6999), Gift("Golden Limo", 8999), Gift("Heart Teddy", 3999),
+    Gift("Bubble Gun", 4999), Gift("Pegasus", 6999), Gift("Crystal Heart", 1999), Gift("Golden Racer", 5999), Gift("Night Racer", 169999), Gift("Heart Ring", 15999), Gift("Castle Love", 9999), Gift("White Tiger", 6999),
+    Gift("Polar Bear", 5999), Gift("Peacock", 2999), Gift("Heart for You", 5999), Gift("Golden Crown", 2999), Gift("Gold Yacht", 7999), Gift("Black Panther", 8999), Gift("Couple Hug", 5999), Gift("Red Supercar", 5999),
+    Gift("Moon Dance", 5999), Gift("Winner Cards", 2999), Gift("Football Star", 6999), Gift("Black Sedan", 5999), Gift("Phoenix", 6999), Gift("Ferris Date", 5999), Gift("Treasure Chest", 5999), Gift("Chocolate Heart", 1299),
+    Gift("Rose Letter", 399), Gift("Wedding Couple", 8999), Gift("Red Rose", 19), Gift("Blue Moon Love", 5999), Gift("Sunset Yacht", 5999), Gift("Rose Bouquet", 3999), Gift("Blue SUV", 5999), Gift("Muscle Car", 5999),
+    Gift("Lion King", 8999), Gift("Red Superbike", 6999), Gift("Golden Eagle", 8999), Gift("Rose Embrace", 5999), Gift("Royal Crown", 6999), Gift("Fire Dragon", 7999), Gift("Private Jet", 6999), Gift("Love Bear", 399),
+    Gift("Jet Ski", 6999), Gift("Gold Bars", 5999), Gift("Thunder Mech", 6999), Gift("I LOVE YOU!", 5999), Gift("Love Birds", 399), Gift("Love Rings", 5999), Gift("Diamond Swan", 99), Gift("Galaxy Rose", 5999),
+    Gift("Golden Trophy", 999), Gift("Fireworks", 4999), Gift("Flying Carpet", 5999), Gift("Blue Necklace", 199), Gift("Dubai Wheel", 5999), Gift("Skyline Show", 5999), Gift("Mini Carousel", 99), Gift("Flower Tram", 6999),
+    Gift("Sorry Letter", 999), Gift("Heart Shake", 999), Gift("Leopard King", 8999), Gift("Flame Dragon", 5999), Gift("Cute Snowman", 99), Gift("Night Chopper", 5999), Gift("Tea Time", 399), Gift("Surprise Gift", 399),
+    Gift("Winged Heart", 13999), Gift("Choco Shake", 699), Gift("Speed Racer", 5999), Gift("Extinguisher", 699), Gift("Double Hearts", 2999), Gift("Green Deer", 399), Gift("Love Envelope", 999), Gift("Thank You Note", 999),
+    Gift("Golden Deer", 4999), Gift("Gold Supercar", 5999), Gift("Mystery Box", 299), Gift("Desert Camels", 1299), Gift("Love Cruise", 4999), Gift("Golden Lion", 699), Gift("Magic Castle", 5999), Gift("Disco Ball", 999),
+    Gift("Blue Star", 799), Gift("Baby Dragon", 69), Gift("Gala Couple", 5999), Gift("Palm Tree", 3999), Gift("Fire Phoenix", 5999), Gift("Sky Fleet", 5999), Gift("Love Jeep", 8999), Gift("Heartbeat", 29)
 )
 
 private val GIFT_COUNTS = listOf(1, 5, 10, 20, 50, 99)
@@ -141,6 +148,16 @@ private fun giftAt(idx: Int): Gift {
     val g0 = GIFTS[idx]
     val sg = giftPrices[stickerId(idx + 1)] ?: return g0
     return Gift(sg.name.ifBlank { g0.name }, sg.price.toInt(), sg.coins)
+}
+// 0 = Small, 1 = Popular, 2 = Big (coins wale gifts hamesha Small mein)
+private fun giftTier(idx: Int): Int {
+    val g = giftAt(idx)
+    return when {
+        g.coin -> 0
+        g.price <= giftTabSmallMax -> 0
+        g.price >= giftTabBigMin -> 2
+        else -> 1
+    }
 }
 private val GEM_TEXT = Color(0xFF3FC3FF)
 private val COIN_TEXT = Color(0xFFFFD700)
@@ -283,6 +300,7 @@ fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) ->
     BackHandler { onDismiss() }
     LaunchedEffect(Unit) { BackendClient.partyGifts() } // server se asli prices
     var sel by remember { mutableStateOf(-1) }
+    var tab by remember { mutableStateOf(0) } // 0 Small, 1 Popular, 2 Big
     var toId by remember { mutableStateOf(initialTo) }
     val to = if (recipients.any { it.gameId == toId }) toId else (recipients.firstOrNull()?.gameId ?: 0L)
     var countIdx by remember { mutableStateOf(0) }
@@ -318,6 +336,23 @@ fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) ->
                     contentAlignment = Alignment.Center
                 ) { Text("\u2715", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
             }
+            // 3 tab: Small / Popular / Big (gift ki list teen hisson mein)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("Small", "Popular", "Big").forEachIndexed { t, label ->
+                    Box(
+                        Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(17.dp))
+                            .background(if (tab == t) Color(0xFFFFC21A) else Color(0x33FFFFFF))
+                            .clickable { SoundManager.playClick(); tab = t },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, color = if (tab == t) Color(0xFF3A2500) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+            key(tab) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -326,7 +361,7 @@ fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) ->
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
                 // Server ne jo gift band kar diye wo na dikhein (list aane ke baad)
-                val visible = (0 until GIFTS.size).filter { giftPrices.isEmpty() || giftPrices.containsKey(stickerId(it + 1)) }
+                val visible = (0 until GIFTS.size).filter { stickerId(it + 1) !in REMOVED_GIFTS && (giftPrices.isEmpty() || giftPrices.containsKey(stickerId(it + 1))) && giftTier(it) == tab }
                 items(visible.size) { k ->
                     val i = visible[k]
                     GiftCell(i, selected = sel == i) {
@@ -334,6 +369,7 @@ fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) ->
                         sel = if (sel == i) -1 else i
                     }
                 }
+            }
             }
             // ---- Kisko bhejna hai: room ke log (apne aap ko bhi — "Me" naam se) ----
             Row(
@@ -565,6 +601,16 @@ fun GiftChatLine(line: PartyGiftLine, senderName: String, mine: Boolean, showRet
         Column(Modifier.weight(1f, fill = false)) {
             // 1) dene wale ka naam (+ return icon, sirf jise gift mila)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Naam ke aage VIP tag aur Royal crown (jo bhi lage hon) — jaise normal chat message mein
+                val vipLower = line.vip.lowercase()
+                if (vipLower == "knight" || vipLower == "baron") {
+                    VipTag(vipLower, 24.dp)
+                    Spacer(Modifier.width(2.dp))
+                }
+                if (line.royal in 1..5) {
+                    RoyalCrown(line.royal, 24.dp)
+                    Spacer(Modifier.width(2.dp))
+                }
                 Text(
                     senderName, color = if (mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF),
                     fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -474,8 +474,10 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
             // agar kisi wajah se abhi tak na aaya ho (naya opponent, race condition)
             // to fallback "Aap"/"Player N" dikhata hai jaisa pehle tha.
             val serverProfile = state.profiles[color]
-            val name = serverProfile?.name?.takeIf { it.isNotBlank() }
+            val baseName = serverProfile?.name?.takeIf { it.isNotBlank() }
                 ?: if (isSelf) "You" else "Player ${i + 1}"
+            // Team mode: naam ke sath team ka harf (A / B)
+            val name = state.teams[color]?.let { "[$it] $baseName" } ?: baseName
             val avatarUrl = serverProfile?.avatar?.takeIf { it.isNotBlank() }
 
             // Bubble 4.5 second baad khud gayab
@@ -741,7 +743,11 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
             ConfigScreenElements("result", navController)
             val winnerC = state.winnerColor.value
             val winnerName = winnerC?.let { state.profiles[it]?.name?.takeIf(String::isNotBlank) ?: it.name } ?: "?"
-            val loserNames = state.players.filter { it != winnerC }
+            val winTeam = winnerC?.let { state.teams[it] }
+            val teamWin = winTeam != null
+            val winNames = state.players.filter { teamWin && state.teams[it] == winTeam }
+                .map { state.profiles[it]?.name?.takeIf(String::isNotBlank) ?: it.name }
+            val loserNames = state.players.filter { if (teamWin) state.teams[it] != winTeam else it != winnerC }
                 .map { state.profiles[it]?.name?.takeIf(String::isNotBlank) ?: it.name }
             Column(
                 modifier = Modifier
@@ -752,16 +758,20 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    "\uD83C\uDFC6 $winnerName WINS!",
+                    if (teamWin) "\uD83C\uDFC6 Team $winTeam WINS!" else "\uD83C\uDFC6 $winnerName WINS!",
                     color = Color(0xFFFFD400),
                     fontWeight = FontWeight.Black,
                     fontSize = 20.sp,
                     textAlign = TextAlign.Center
                 )
+                if (teamWin) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(winNames.joinToString(" & "), color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
+                }
                 if (winnerC != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "+${matched.poolText.ifBlank { formatCoins(totalPool) }} coins won",
+                        if (teamWin) "+${formatCoins(totalPool / 2)} coins each" else "+${matched.poolText.ifBlank { formatCoins(totalPool) }} coins won",
                         color = Color(0xFF6EE86E),
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
@@ -1140,7 +1150,9 @@ private fun PlayerProfileBox(
             modifier = Modifier
                 .then(if (nameKey.isNotEmpty()) Modifier.cfgElement(nameKey) else Modifier)
                 .padding(top = 5.dp)
-                .width(66.dp),
+                .width(66.dp)
+                // Naam ki patti par tap karne se bhi player card khule (pehle sirf chhoti 44dp DP par khulta tha)
+                .then(if (onAvatarClick != null) Modifier.clickable { onAvatarClick() } else Modifier),
             contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart
         ) {
             // Naam ki patti chhoti aur sada: text jitni hi chaudi (min nahi), zyada se zyada nameMaxDp (panel se),

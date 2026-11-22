@@ -22,6 +22,9 @@ import kotlinx.coroutines.delay
 // connection" wala toast 3 second ke liye aata hai (jab tak masla rahe, har 8 second baad dobara).
 // Net wapis aate hi band. Yeh sirf dikhta hai, touch nahi rokta; purana laal banner / kali screen nahi.
 // ============================================================================
+// Background se wapsi ke baad itni der (ms) toast nahi aata
+private const val RESUME_GRACE_MS = 8000L
+
 @Composable
 fun ConnectionStatusOverlay(modifier: Modifier = Modifier) {
     val hasInternet by NetworkMonitor.hasInternet.collectAsState()
@@ -37,6 +40,14 @@ fun ConnectionStatusOverlay(modifier: Modifier = Modifier) {
         // Chhota wakfa (background se wapsi, network badalna) ho to toast na chamke
         delay(if (!hasInternet) 800L else 3500L)
         while (true) {
+            // App abhi background se wapas aayi hai to reconnect ko RESUME_GRACE_MS tak chup chap waqt do —
+            // is dauran net/server wapas aa gaya to toast kabhi dikhega hi nahi (problem false hote hi yeh effect band).
+            val wait = RESUME_GRACE_MS - (System.currentTimeMillis() - BackendClient.lastForegroundAt)
+            if (wait > 0L) {
+                show = false
+                delay(wait)
+                continue
+            }
             show = true
             delay(3000)
             show = false

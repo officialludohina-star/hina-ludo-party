@@ -45,7 +45,9 @@ fun LudoMatchingScreen(
     mode: String,
     players: Int,
     magic: Boolean,
-    betIndex: Int
+    betIndex: Int,
+    // Team mode: queue mein server pehle hi dal chuka hai (team.go) — yahan "join" nahi bhejte
+    team: Boolean = false
 ) {
     val betList = betOptions(players)
     val bet = betList.getOrElse(betIndex) { betList.first() }
@@ -97,7 +99,7 @@ fun LudoMatchingScreen(
         val m = matchedMsg ?: return@LaunchedEffect
         kotlinx.coroutines.delay(2000)
         navController.safeNavigate("ludo_game/$mode/$players/$magic/$betIndex") {
-            popUpTo("ludo_matching/$mode/$players/$magic/$betIndex") { inclusive = true }
+            popUpTo(if (team) "team_matching/$mode/$magic/$betIndex" else "ludo_matching/$mode/$players/$magic/$betIndex") { inclusive = true }
         }
     }
 
@@ -115,6 +117,17 @@ fun LudoMatchingScreen(
                 is ServerMessage.Err -> {
                     errorText = msg.message
                 }
+                // Team mode: partner ne team chhodi / search band hui — wapis lobby (ya band to wapis)
+                is ServerMessage.TeamState -> {
+                    if (team && !msg.queued && !msg.single) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            navController.safeNavigate("team_lobby") {
+                                popUpTo("team_matching/$mode/$magic/$betIndex") { inclusive = true }
+                            }
+                        }
+                    }
+                }
+                is ServerMessage.TeamClosed -> { if (team) android.os.Handler(android.os.Looper.getMainLooper()).post { navController.safePop() } }
                 is ServerMessage.ConnectionClosed -> {
                     connectionLost = true
                 }
@@ -122,14 +135,14 @@ fun LudoMatchingScreen(
                     if (connectionLost) {
                         // net wapis aa gaya — matchmaking queue mein dobara shamil ho jate hain
                         connectionLost = false
-                        BackendClient.join(mode, bet, players, magic)
+                        if (team) android.os.Handler(android.os.Looper.getMainLooper()).post { navController.safePop() } else BackendClient.join(mode, bet, players, magic)
                     }
                 }
                 else -> {}
             }
         }
         BackendClient.addListener(listener)
-        BackendClient.join(mode, bet, players, magic)
+        if (!team) BackendClient.join(mode, bet, players, magic)
         onDispose { BackendClient.removeListener(listener) }
     }
 
@@ -276,8 +289,15 @@ fun LudoMatchingScreen(
                     .size(width = 72.dp, height = 64.dp)
                     .clickable {
                         SoundManager.playClick()
-                        BackendClient.leaveRoom()
-                        navController.safePop()
+                        if (team) {
+                            // Premade team ho to lobby wapis aa jati hai (server state bhejta hai), Single ho to seedha bahar
+                            val single = TeamStore.lobby?.single != false
+                            BackendClient.teamUnqueue()
+                            if (single) { TeamStore.reset(); navController.safePop() }
+                        } else {
+                            BackendClient.leaveRoom()
+                            navController.safePop()
+                        }
                     },
                 contentAlignment = Alignment.Center
             ) {
