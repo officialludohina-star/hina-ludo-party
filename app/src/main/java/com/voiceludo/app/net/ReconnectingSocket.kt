@@ -86,9 +86,13 @@ class ReconnectingSocket(
         if (wanted && !connected) kick()
     }
 
-    fun send(data: ByteArray): Boolean {
+    // maxBacklogBytes: socket ki bhejne wali line mein itna se zyada jama ho to NAYA frame phenk do (true lautta hai = "handle ho gaya").
+    // Awaaz ke liye purani baat late pahunchane se behtar hai ke wo gayab ho jaye — warna net atakne ke baad saari purani
+    // awaaz ek saath aati hai aur delay badhta jata hai. Default = koi had nahi (baaki istemal pehle jaise).
+    fun send(data: ByteArray, maxBacklogBytes: Long = Long.MAX_VALUE): Boolean {
         val s = ws
         if (!connected || s == null) return false
+        if (s.queueSize() > maxBacklogBytes) return true
         return s.send(data.toByteString())
     }
 

@@ -434,8 +434,15 @@ object VoiceEngine {
         p.offer(pcm)
     }
 
+    // Jitter buffer (20 ms ke frames mein). Net achha ho to kam delay; awaaz atakne lage to khud badhta hai, phir shaant hone par ghatta hai.
+    private const val JITTER_MIN = 3     // 60 ms
+    private const val JITTER_START = 4   // 80 ms (pehle sirf 40 ms tha — mobile net par bahut kam)
+    private const val JITTER_MAX = 10    // 200 ms
+
     private class Player {
-        private val queue = ArrayBlockingQueue<ShortArray>(16)
+        private val queue = ArrayBlockingQueue<ShortArray>(32)
+        // Play shuru karne se pehle itne frame jama hon (atakne par badhta hai)
+        @Volatile private var target = JITTER_START
         @Volatile private var alive = true
         private var track: AudioTrack? = null
         private val thread: Thread
@@ -471,14 +478,22 @@ object VoiceEngine {
         }
 
         fun offer(pcm: ShortArray) {
-            // Latency badhne se bachao: peeche bahut frame jama hon to purane phenk do.
-            if (queue.size >= 10) queue.clear()
-            queue.offer(pcm)
+            // Delay na badhe: bahut peeche aa jayein to sirf sabse PURANE kuch frame hatao.
+            // (Pehle 10 se zyada hote hi poori queue saaf ho jati thi = ~200 ms awaaz ek saath gayab, isi se "awaaz kat-kat" lagti thi.)
+            if (queue.size >= target + 5) {
+                queue.poll(); queue.poll(); queue.poll()
+            }
+            if (!queue.offer(pcm)) { queue.poll(); queue.offer(pcm) }
         }
+
+        private fun underruns(t: AudioTrack): Int =
+            try { t.underrunCount } catch (_: Exception) { 0 }
 
         private fun loop() {
             val t = track ?: return
             var started = false
+            var lastUnder = 0
+            var calmSince = System.currentTimeMillis()
             try {
                 while (alive) {
                     val f = queue.poll(200, TimeUnit.MILLISECONDS)
@@ -492,13 +507,31 @@ object VoiceEngine {
                     }
                     t.write(f, 0, f.size)
                     if (!started) {
-                        // 2 frame (~40 ms) jama hone ka thora sa intezaar, phir play
-                        val deadline = System.currentTimeMillis() + 80
-                        while (alive && queue.size < 2 && System.currentTimeMillis() < deadline) {
+                        // target frame jama hone ka intezaar (zyada se zyada target*20 ms + 60 ms), phir play
+                        val need = target - 1
+                        val deadline = System.currentTimeMillis() + target * 20L + 60L
+                        while (alive && queue.size < need && System.currentTimeMillis() < deadline) {
                             Thread.sleep(5)
                         }
                         t.play()
                         started = true
+                        lastUnder = underruns(t)
+                        calmSince = System.currentTimeMillis()
+                    } else {
+                        val now = System.currentTimeMillis()
+                        val u = underruns(t)
+                        if (u > lastUnder) {
+                            // Frame late aaye (net atka) — buffer bada karo aur kuch frame jama kar ke dobara chalo
+                            lastUnder = u
+                            target = (target + 2).coerceAtMost(JITTER_MAX)
+                            calmSince = now
+                            try { t.pause() } catch (_: Exception) {}
+                            started = false
+                        } else if (now - calmSince > 20_000L && target > JITTER_MIN) {
+                            // 20 second se koi atkan nahi — delay thora kam karo
+                            target--
+                            calmSince = now
+                        }
                     }
                 }
             } catch (_: InterruptedException) {

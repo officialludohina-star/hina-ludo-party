@@ -65,5 +65,6 @@ object VoiceSockets {
     }
 
     // true = frame SPEAK socket se chala gaya (purane /ws wale raste par bhejne ki zaroorat nahi).
-    fun sendFrame(data: ByteArray): Boolean = speak.send(data)
+    // ~16 frame (~320 ms) se zyada peeche ho jayein to naye frame chhod do (ADPCM frame khud-mukammal hai, drop se awaaz nahi bigadti)
+    fun sendFrame(data: ByteArray): Boolean = speak.send(data, maxBacklogBytes = 16 * 170L)
 }

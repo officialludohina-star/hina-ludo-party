@@ -814,7 +814,10 @@ object BackendClient {
         if (VoiceSockets.sendFrame(data)) return
         // Game room mein ya party room ki mic seat par baithe hon to hi awaz jati hai.
         if (!authed || !(inGame || (inParty && partySeated))) return
-        socket?.send(data.toByteString())
+        val sk = socket ?: return
+        // Net atka ho to purani awaaz jama na karo (baad mein ek saath late pahunchti hai) — ~320 ms se zyada peeche ho to frame chhod do
+        if (sk.queueSize() > 16 * 170L) return
+        sk.send(data.toByteString())
     }
 
     // In-game chat: text server ko jata hai, wahan se foran room ke doosre players ko.
