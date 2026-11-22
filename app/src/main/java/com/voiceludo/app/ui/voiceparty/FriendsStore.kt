@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerMessage
+import org.json.JSONArray
+import org.json.JSONObject
 
 // ============================================================================
 // FriendsStore — dost (Game Friends), aayi hui friend requests aur DM chat ki state.
@@ -38,10 +40,66 @@ object FriendsStore {
 
     fun ensure(context: Context) {
         appCtx = context.applicationContext
+        if (owner == 0L && BackendClient.gameId != 0L) switchUser(context, BackendClient.gameId)
         if (registered) return
         registered = true
         BackendClient.addListener { msg -> main.post { handle(msg) } }
         BackendClient.requestFriendList()
+    }
+
+    // Kis ID ki chat abhi memory mein hai (0 = koi login nahi). Chat phone mein har ID ke naam se alag file mein rehti hai.
+    var owner = 0L
+        private set
+
+    // Logout par: sirf memory saaf (phone ki file wahi rehti hai — wapas login par us ID ki chat phir aa jati hai).
+    fun reset() {
+        friends = emptyList()
+        requests = emptyList()
+        loaded = false
+        threads.clear()
+        unread.clear()
+        peers.clear()
+        openChatId = 0L
+        owner = 0L
+    }
+
+    // Login par: pichle ID ki chat memory se hatao, is ID ki apni chat phone ki file se lao.
+    fun switchUser(context: Context, gameId: Long) {
+        appCtx = context.applicationContext
+        if (owner == gameId) return
+        reset()
+        owner = gameId
+        if (gameId != 0L) loadThreads()
+    }
+
+    private fun dmPrefs() = appCtx?.getSharedPreferences("voiceludo_dm_$owner", Context.MODE_PRIVATE)
+
+    private fun saveThreads() {
+        if (owner == 0L) return
+        val p = dmPrefs() ?: return
+        val root = JSONObject()
+        threads.forEach { (gid, lines) ->
+            if (lines.isEmpty()) return@forEach
+            val arr = JSONArray()
+            lines.forEach { l -> arr.put(JSONObject().put("m", l.fromMe).put("t", l.text).put("a", l.at)) }
+            root.put(gid.toString(), arr)
+        }
+        p.edit().putString("threads", root.toString()).apply()
+    }
+
+    private fun loadThreads() {
+        val raw = dmPrefs()?.getString("threads", null) ?: return
+        runCatching {
+            val root = JSONObject(raw)
+            root.keys().forEach { k ->
+                val gid = k.toLongOrNull() ?: return@forEach
+                val arr = root.getJSONArray(k)
+                threads[gid] = (0 until arr.length()).map { i ->
+                    val o = arr.getJSONObject(i)
+                    ServerMessage.DmLine(o.optBoolean("m"), o.optString("t"), o.optLong("a"))
+                }
+            }
+        }
     }
 
     // ---- padhne wale helpers (Compose state, isliye UI khud update hoti hai) ----
@@ -64,7 +122,7 @@ object FriendsStore {
         return extra + fromThreads
     }
 
-    fun lastText(gameId: Long): String = thread(gameId).lastOrNull()?.text ?: ""
+    fun lastText(gameId: Long): String = RoomCard.preview(thread(gameId).lastOrNull()?.text ?: "")
 
     // ---- DM chat screen ----
     fun openChat(gameId: Long) {
@@ -82,6 +140,7 @@ object FriendsStore {
         if (t.isEmpty()) return
         // Foran apni screen par dikhao (optimistic); server alag se save + samne wale ko push karta hai.
         threads[gameId] = (thread(gameId) + ServerMessage.DmLine(true, t, System.currentTimeMillis())).takeLast(MAX_LINES)
+        saveThreads()
         BackendClient.sendDm(gameId, t)
     }
 
@@ -140,15 +199,22 @@ object FriendsStore {
             is ServerMessage.DmIn -> {
                 peers[msg.gameId] = ServerMessage.FriendItem(msg.gameId, msg.name, msg.avatar, true, msg.at)
                 threads[msg.gameId] = (thread(msg.gameId) + ServerMessage.DmLine(false, msg.text, msg.at)).takeLast(MAX_LINES)
+                saveThreads()
                 if (openChatId != msg.gameId) {
                     unread[msg.gameId] = unreadOf(msg.gameId) + 1
-                    toast("${msg.name}: ${msg.text}")
+                    toast("${msg.name}: ${RoomCard.preview(msg.text)}")
                 } else {
                     // Chat khuli hai: server ne +1 kiya tha, wapis 0 karwao
                     BackendClient.dmRead(msg.gameId)
                 }
             }
-            is ServerMessage.DmHistory -> threads[msg.gameId] = msg.messages
+            is ServerMessage.DmHistory -> {
+                // Server sirf aakhri 60 deta hai; phone mein is se zyada purani chat ho to wahi rakho
+                if (msg.messages.size >= thread(msg.gameId).size) {
+                    threads[msg.gameId] = msg.messages
+                    saveThreads()
+                }
+            }
             is ServerMessage.DmResult -> toast(msg.message)
             is ServerMessage.Auth -> BackendClient.requestFriendList()
             else -> {}

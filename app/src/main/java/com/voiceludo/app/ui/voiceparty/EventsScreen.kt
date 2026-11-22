@@ -526,7 +526,7 @@ private fun EvRewardText(c: Long, d: Long, small: Boolean = false) {
 private fun EvDailySheet(s: EvState, busy: Boolean, onClaim: () -> Unit) {
     val next = if (s.dailyClaimedToday) -1 else s.dailyDone + 1
     Text(
-        "Roz app khol kar reward lo. Ek din chhoota to din 1 se dobara shuru hoga.",
+        "Open the app every day to get your reward. If you miss a day, it starts again from Day 1.",
         color = Color(0xFFD6F5EA), fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp)
     )
     val rows = listOf(s.dailyDays.take(4), s.dailyDays.drop(4))
@@ -569,7 +569,7 @@ private fun EvDailySheet(s: EvState, busy: Boolean, onClaim: () -> Unit) {
 
 @Composable
 private fun EvTasksSheet(s: EvState, busy: Boolean, onClaim: (String) -> Unit) {
-    Text("Tasks roz naye ho jate hain.", color = Color(0xFFD6F5EA), fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+    Text("Tasks refresh every day.", color = Color(0xFFD6F5EA), fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
     for (t in s.tasks) {
         val ready = !t.claimed && t.prog >= t.target
         Row(
@@ -608,7 +608,7 @@ private fun EvLevelSheet(s: EvState, busy: Boolean, onClaim: () -> Unit) {
         }
     }
     Text(
-        "Game jeeto (50 XP), haaro (20 XP), daily reward aur tasks se XP milta hai. Level up par reward milta hai.",
+        "Win a game (50 XP), lose (20 XP), daily reward and tasks give XP. You get a reward when you level up.",
         color = Color(0xFFD6F5EA), fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp)
     )
     for (r in s.lvRows) {
