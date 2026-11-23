@@ -22,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import com.voiceludo.app.net.BackendClient
+import okio.ByteString
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -30,7 +32,8 @@ import java.util.TreeMap
 import kotlin.math.abs
 
 // ============================================================================
-// Live voice chat — Opus + alag LISTEN / SPEAK sockets (VoiceTransport.kt, game wale /ws se bilkul alag).
+// Live voice chat — Opus. Bhejna: BackendClient.sendVoiceFrame (party room: SPEAK socket /ws/room/<id>/speak?token=..,
+// game: main /ws). Sunna: VoiceSockets (LISTEN socket) / main /ws -> onIncoming(). VoiceTransport.kt ab istemal nahi hota.
 //
 //  App -> Server (SPEAK)  : BINARY, har 20 ms (DTX mein khamoshi par kuch nahi): [2 byte seq][opus]
 //  Server -> App (LISTEN) : BINARY: [1 byte bolne wale ka slot][2 byte seq][opus]
@@ -107,8 +110,8 @@ object VoiceEngine {
             routeAudio(app)
             main.post(sweeper)
         }
-        // LISTEN / SPEAK sockets (/ws se alag). SPEAK sirf tab jab mic permission ho.
-        VoiceTransport.start(app, hasPermission) { frame -> onListenFrame(frame) }
+        // Sockets yahan nahi kholte: party room ke LISTEN/SPEAK sockets (room id + token ke sath) VoiceSockets /
+        // BackendClient khud chalate hain (party_state aate hi), game ki awaz main /ws par hai.
         if (hasPermission) startCapture()
         // Foreground service: app background/screen off hone par bhi mic aur awaz chalti rahe.
         VoiceService.ensureRunning(app)
@@ -120,7 +123,6 @@ object VoiceEngine {
         if (granted && running) {
             micOn = true
             muted = false
-            VoiceTransport.setSpeakEnabled(true)
             startCapture()
             // Permission ab mili hai: service ko microphone type ke sath dobara declare karo.
             VoiceService.ensureRunning(context.applicationContext)
@@ -133,7 +135,6 @@ object VoiceEngine {
         capturing = false
         synchronized(this) { captureGen++ }
         main.removeCallbacks(sweeper)
-        VoiceTransport.stop()
         val t = captureThread
         captureThread = null
         try { t?.join(300) } catch (_: InterruptedException) {}
@@ -363,7 +364,7 @@ object VoiceEngine {
                     if (musicOn) {
                         // Mic band hai par music chal raha hai: sirf music frames (music ki apni ghadi se).
                         val m = try { musicQueue.poll(40, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { break }
-                        if (m != null) enc.encode(m)?.let { VoiceTransport.sendSpeak(it) }
+                        if (m != null) enc.encode(m)?.let { sendOut(it) }
                         continue
                     }
                     try { Thread.sleep(60) } catch (_: InterruptedException) { break }
@@ -407,7 +408,7 @@ object VoiceEngine {
                         }
                     }
                 }
-                enc.encode(pcm)?.let { VoiceTransport.sendSpeak(it) }   // DTX (khamoshi) par null — kuch nahi bhejna
+                enc.encode(pcm)?.let { sendOut(it) }   // DTX (khamoshi) par null — kuch nahi bhejna
             }
         } catch (e: Throwable) {   // Throwable: Opus library na mile (NoClassDefFoundError) to bhi app crash na ho
             Log.w(TAG, "capture error: ${e.message}")
@@ -423,9 +424,16 @@ object VoiceEngine {
     // ------------------------------------------------------------------
     // Playback (LISTEN socket -> speaker)
     // ------------------------------------------------------------------
-    // Purana /ws wala rasta ab istemal nahi hota. BackendClient abhi bhi yeh call kare to bina nuqsan ignore hota hai
-    // (warna ADPCM-zamane ka frame Opus decoder mein jata). Compile na tootne ke liye function rakha hai.
-    fun onIncoming(data: ByteArray) { /* ignore: voice ab LISTEN socket se aati hai */ }
+    // Mic ka ek Opus frame server ko: party room mein SPEAK socket (seat par ho to), warna main /ws.
+    private fun sendOut(frame: ByteString) {
+        try { BackendClient.sendVoiceFrame(frame.toByteArray()) } catch (e: Throwable) {
+            Log.w(TAG, "send failed: ${e.message}")
+        }
+    }
+
+    // Server se aane wala voice frame [1 byte slot][2 byte seq][opus] — party LISTEN socket (VoiceSockets) aur
+    // game ka main /ws (BackendClient) dono yahin dete hain.
+    fun onIncoming(data: ByteArray) = onListenFrame(data)
 
     // LISTEN socket ka frame: [1 byte slot][2 byte seq][opus].
     private fun onListenFrame(data: ByteArray) {
