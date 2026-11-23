@@ -3,12 +3,12 @@ package com.voiceludo.app.ui.voiceparty.youtube
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import com.voiceludo.app.net.HTTP_BASE
 import org.json.JSONObject
 
 // ============================================================================
@@ -19,9 +19,10 @@ import org.json.JSONObject
 //  - Kotlin -> JS: ytLoad(id,pos,auto) / ytApply(pos,play) / ytStop() / ytGetTime()
 // ============================================================================
 
-// Page ka origin apne app ka https domain hai (backend ka host). YouTube IFrame player ko
-// valid embedding origin chahiye. Pakka fix Logcat se confirm karein (error 153 / 152).
-internal val YT_BASE_URL = "$HTTP_BASE/"
+// YouTube IFrame player ko valid https embedding origin + Referer chahiye, warna player
+// kaala rehta hai (error 152/153). Isliye base URL https://www.youtube.com rakha hai
+// (android-youtube-player library bhi yahi karti hai). Backend wala host pehle use ho raha tha.
+internal const val YT_BASE_URL = "https://www.youtube.com"
 
 private const val YT_PAGE_HTML = """
 <!DOCTYPE html>
@@ -91,7 +92,11 @@ private class YtBridge(private val onMsg: (JSONObject) -> Unit) {
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-internal fun createYouTubeWebView(context: Context, onMsg: (JSONObject) -> Unit): WebView =
+internal fun createYouTubeWebView(
+    context: Context,
+    onMsg: (JSONObject) -> Unit,
+    onPageReady: () -> Unit = {}
+): WebView =
     WebView(context).apply {
         setBackgroundColor(Color.BLACK)
         settings.javaScriptEnabled = true
@@ -101,10 +106,20 @@ internal fun createYouTubeWebView(context: Context, onMsg: (JSONObject) -> Unit)
         settings.allowContentAccess = false
         settings.setSupportMultipleWindows(false)
         settings.javaScriptCanOpenWindowsAutomatically = false
+        // YouTube iframe (consent / cookies) ke liye third-party cookies allow
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         webChromeClient = WebChromeClient()
         webViewClient = object : WebViewClient() {
-            // Top-level navigation sab band: user is WebView se kahin aur nahi ja sakta
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+            // Sirf TOP-level navigation band (user is WebView se kahin aur nahi ja sakta).
+            // Iframe ke andar ke redirects band karne se player kaala reh jata tha, isliye wo allow.
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
+                request?.isForMainFrame != false
+
+            // Page ke JS functions (ytLoad / ytApply ...) ab define ho chuke hain.
+            // Isse pehle aayi commands controller queue karta hai (remote user ke liye zaroori).
+            override fun onPageFinished(view: WebView?, url: String?) {
+                onPageReady()
+            }
         }
         addJavascriptInterface(YtBridge(onMsg), "Android")
         loadDataWithBaseURL(YT_BASE_URL, YT_PAGE_HTML, "text/html", "utf-8", null)

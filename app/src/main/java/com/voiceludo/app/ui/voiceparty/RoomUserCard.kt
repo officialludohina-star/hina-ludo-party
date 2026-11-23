@@ -122,7 +122,8 @@ internal fun RoomUserCardSheet(
     onDismiss: () -> Unit,
     onMessage: (Long) -> Unit = {},
     onSendGift: (Long) -> Unit = {},
-    onOpenProfile: (ServerMessage.PartyUser) -> Unit = {}
+    onOpenProfile: (ServerMessage.PartyUser) -> Unit = {},
+    onMention: (ServerMessage.PartyUser) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -328,6 +329,15 @@ internal fun RoomUserCardSheet(
                 )
             }
             if (user.banned) BanBadge(28.dp, Modifier.align(Alignment.TopEnd))
+        }
+        // @ mention: profile (DP) ki left side par chhota symbol; tap karo to is user ka naam chat box mein @naam ban kar aa jata hai
+        if (!isSelf && user.gameId != 0L) {
+            Box(
+                Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = (-18).dp).size(40.dp).clip(CircleShape)
+                    .background(Color(0xCC2A2A45))
+                    .clickable { SoundManager.playClick(); onDismiss(); onMention(user) },
+                contentAlignment = Alignment.Center
+            ) { Text("@", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black) }
         }
         }
     }

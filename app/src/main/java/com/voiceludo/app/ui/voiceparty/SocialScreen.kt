@@ -141,10 +141,16 @@ private fun SoSearchIcon(size: Dp, color: Color) {
     }
 }
 
+// Room ke Messages icon se aaye to Social seedha Messages (chat) tab par khule.
+object SocialLaunch {
+    var messagesFirst = false
+    fun consumeMessagesFirst(): Boolean { val v = messagesFirst; messagesFirst = false; return v }
+}
+
 @Composable
 fun SocialScreen(navController: NavController) {
     val context = LocalContext.current
-    var tab by remember { mutableStateOf("Game Friends") }
+    var tab by remember { mutableStateOf(if (SocialLaunch.consumeMessagesFirst()) "Messages" else "Game Friends") }
     var showRequests by remember { mutableStateOf(false) }
 
     // Screen khulte hi dost + requests taza karo (naye push FriendsStore khud pakadta hai).

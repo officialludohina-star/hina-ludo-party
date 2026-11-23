@@ -84,6 +84,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -127,7 +129,9 @@ import com.voiceludo.app.ui.common.ConfigScreenElements
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.audio.VoiceEngine
 import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.ui.voiceparty.youtube.YouTubeInlinePlayer
 import com.voiceludo.app.ui.voiceparty.youtube.YouTubeRoomPanel
+import com.voiceludo.app.ui.voiceparty.youtube.rememberYouTubeRoomHost
 import com.voiceludo.app.ui.common.CfgSlot
 import com.voiceludo.app.ui.common.cfgElement
 import com.voiceludo.app.ui.common.cfgTap
@@ -1151,6 +1155,12 @@ fun PartyRoomScreen(navController: NavController) {
     var pendingSeat by remember { mutableStateOf(-1) }
     var leaving by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
+    var showUsers by remember { mutableStateOf(false) }             // user-count icon par tap -> users ki poori list
+    val chatFocus = remember { FocusRequester() }                    // @mention ke baad chat box mein keyboard
+    var mentionTick by remember { mutableStateOf(0) }
+    LaunchedEffect(mentionTick) {
+        if (mentionTick > 0) { delay(200); try { chatFocus.requestFocus() } catch (_: Throwable) { } }
+    }
     var showUpgrade by remember { mutableStateOf(false) }   // Crown icon / "..." menu -> Upgrade Room
     var showPanel by remember { mutableStateOf(false) }     // DP tap -> Profile / Members / Moments
     var showSettings by remember { mutableStateOf(false) }  // panel ya Members ke gear se -> Settings
@@ -1161,6 +1171,8 @@ fun PartyRoomScreen(navController: NavController) {
     var stripOn by remember { mutableStateOf(false) }
     var showMusic by remember { mutableStateOf(false) }     // Music icon -> Local Music page (songs from the phone)
     var showYt by remember { mutableStateOf(false) }        // YouTube icon -> co-watch panel (room sync)
+    // YouTube player room ke saath jeeta hai (panel band hone par bhi chalta rehta hai); video 10 mic ke neeche dikhti hai
+    val ytHost = rememberYouTubeRoomHost(st?.roomId)
     // Room mein aate hi "Loading..." popup (admin: Screens > Room: Loading popup). Kam az kam ~1 sec, room ka data aate hi band.
     var roomLoading by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
@@ -1400,7 +1412,7 @@ fun PartyRoomScreen(navController: NavController) {
                 }
                 Spacer(Modifier.weight(1f))
                 // Room mein jo log hain unki DP (3-4 tak); kisi par tap -> neeche card
-                val shownUsers = (st?.users ?: emptyList()).take(4)
+                val shownUsers = roomTopUsers(st?.users ?: emptyList()) // sirf asal log, meri ID sab se pehle; bots kabhi nahi
                 if (shownUsers.isEmpty()) {
                     AvatarImage(
                         BackendClient.myAvatar
@@ -1426,7 +1438,8 @@ fun PartyRoomScreen(navController: NavController) {
                 }
                 Spacer(Modifier.width(10.dp))
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)).cfgElement("rmMembers"),
+                    Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)).cfgElement("rmMembers")
+                        .clickable { SoundManager.playClick(); showUsers = true },
                     contentAlignment = Alignment.Center
                 ) {
                     AppConfigStore.element("rmMembers").image.takeIf { it.isNotBlank() }?.let {
@@ -1483,6 +1496,9 @@ fun PartyRoomScreen(navController: NavController) {
                     }
                 }
             }
+
+            // ---- YouTube video screen: 10 mic ke neeche (video chalne par hi dikhti hai) ----
+            YouTubeInlinePlayer(ytHost)
 
             // ---- Welcome + chat ----
             Spacer(Modifier.height(14.dp))
@@ -1642,18 +1658,28 @@ fun PartyRoomScreen(navController: NavController) {
                             keyboardActions = KeyboardActions(onSend = {
                                 BackendClient.partyChat(draft); draft = ""
                             }),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().focusRequester(chatFocus)
                         )
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                CfgSlot("rmGame", 44.dp, 44.dp, navController, onTap = { toast(context, "Games coming soon") }) {
+                // Message likhte hi: game icon ki jagah photo-send icon, gift icon ki jagah message-send icon
+                val typing = draft.isNotBlank()
+                CfgSlot("rmGame", 44.dp, 44.dp, navController,
+                    onTap = { if (typing) toast(context, "Sending photos in room chat is not available yet") else toast(context, "Games coming soon") }) {
                     Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)), contentAlignment = Alignment.Center) {
-                        Text("\uD83C\uDFAE", fontSize = 21.sp)
+                        Text(if (typing) "\uD83D\uDDBC\uFE0F" else "\uD83C\uDFAE", fontSize = 21.sp)
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                CfgSlot("rmGift", 46.dp, 46.dp, navController, onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
+                CfgSlot("rmGift", 46.dp, 46.dp, navController,
+                    onTap = { if (typing) { BackendClient.partyChat(draft); draft = "" } else showGifts = true },
+                    onOpenGifts = { showGifts = true }) {
+                    if (typing) {
+                        Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF2E8BFF)), contentAlignment = Alignment.Center) {
+                            Text("\u27A4", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                        }
+                    } else {
                     Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
                     Text("\uD83C\uDF81", fontSize = 29.sp)
                     Text(
@@ -1661,6 +1687,7 @@ fun PartyRoomScreen(navController: NavController) {
                         modifier = Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(6.dp))
                             .background(Color(0xFFFF8A00)).padding(horizontal = 4.dp)
                     )
+                    }
                     }
                 }
             }
@@ -1673,7 +1700,12 @@ fun PartyRoomScreen(navController: NavController) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages", badge = FriendsStore.totalUnread()) { toast(context, "Messages coming soon") }
+            SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages", badge = FriendsStore.totalUnread()) {
+                // Social ka Messages (chat) box kholo. Room chhodna nahi: "Keep" jaisa — room aur awaz chalte rehte hain, back par wapas room
+                if (PartyStore.state != null) PartyStore.kept = true
+                SocialLaunch.messagesFirst = true
+                navController.safeNavigate("vp_social") { launchSingleTop = true }
+            }
             SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music") {
                 when {
                     mySeat < 0 -> toast(context, "Take a mic seat first to play music.")
@@ -1682,7 +1714,7 @@ fun PartyRoomScreen(navController: NavController) {
                     else -> showMusic = true
                 }
             }
-            SideShortcut("rmShort3", navController, "\u25B6\uFE0F", "YouTube") { showYt = true }
+            SideShortcut("rmShort3", navController, "\u25B6\uFE0F", "YouTube", iconRes = R.drawable.yt_logo) { ytHost.ensure(); showYt = true }
         }
 
         // ---- Music page: Local Music list, Local Upload (folder scan) and the player ----
@@ -1694,9 +1726,10 @@ fun PartyRoomScreen(navController: NavController) {
             )
         }
 
-        if (showYt && st != null) {
+        val ytController = ytHost.controller
+        if (showYt && st != null && ytController != null) {
             YouTubeRoomPanel(
-                roomId = st.roomId,
+                controller = ytController,
                 canControl = st.isOwner || st.isAdmin || st.mySeat >= 0,
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(roomInsets),
                 onClose = { showYt = false }
@@ -1762,7 +1795,22 @@ fun PartyRoomScreen(navController: NavController) {
                 user = u, st = st, onDismiss = { cardUser = null },
                 onMessage = { gid -> dmWith = gid },
                 onSendGift = { gid -> giftTo = gid; showGifts = true },
-                onOpenProfile = { pu -> navController.openUserProfile(pu.gameId, pu.name, pu.avatar, pu.royal, pu.vip) }
+                onOpenProfile = { pu -> navController.openUserProfile(pu.gameId, pu.name, pu.avatar, pu.royal, pu.vip) },
+                onMention = { mu ->
+                    // @naam chat box mein: jis ka naam mention karna ho (draft 120 se lamba na ho)
+                    val tag = "@${mu.name} "
+                    val next = if (draft.isBlank()) tag else draft.trimEnd() + " " + tag
+                    draft = if (next.length <= 120) next else next.take(120)
+                    mentionTick++
+                }
+            )
+        }
+        if (showUsers) {
+            RoomUsersSheet(
+                users = st?.users ?: emptyList(),
+                totalCount = st?.members ?: 1,
+                onPick = { u -> showUsers = false; cardUser = u },
+                onDismiss = { showUsers = false }
             )
         }
         if (showSettings) {
@@ -2080,11 +2128,16 @@ private fun MicSeat(
 }
 
 @Composable
-private fun SideShortcut(key: String, navController: NavController, emoji: String, label: String, tag: String? = null, badge: Int = 0, onClick: () -> Unit) {
+private fun SideShortcut(key: String, navController: NavController, emoji: String, label: String, tag: String? = null, badge: Int = 0, iconRes: Int? = null, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgTap(key, navController, onTap = onClick)) {
         Box(contentAlignment = Alignment.Center) {
             val shortcutImg = AppConfigStore.element(key).image
-            if (shortcutImg.isNotBlank()) RemoteArt(shortcutImg, Modifier.size(58.dp), ContentScale.Fit) else Text(emoji, fontSize = 32.sp)
+            if (iconRes != null) {
+                // Apna fixed logo (YouTube): safed gol-kone patti par, neeche koi likha hua label nahi
+                Box(Modifier.width(58.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).padding(horizontal = 5.dp, vertical = 6.dp)) {
+                    Image(painterResource(iconRes), "YouTube", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+                }
+            } else if (shortcutImg.isNotBlank()) RemoteArt(shortcutImg, Modifier.size(58.dp), ContentScale.Fit) else Text(emoji, fontSize = 32.sp)
             if (tag != null) {
                 Text(
                     tag, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
@@ -2102,7 +2155,7 @@ private fun SideShortcut(key: String, navController: NavController, emoji: Strin
                 ) { Text(if (badge > 99) "99+" else "$badge", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black) }
             }
         }
-        Text(AppConfigStore.element(key).label.ifBlank { label }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (iconRes == null) Text(AppConfigStore.element(key).label.ifBlank { label }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

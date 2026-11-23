@@ -255,7 +255,7 @@ fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifi
     if (!hasVip && !hasRoyal) return
     if (roomMode) {
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            if (hasRoyal) RoyalCrown(royal, royalSize + 2.dp, Modifier.offset(x = 12.dp, y = (-3).dp))
+            if (hasRoyal) RoyalCrown(royal, royalSize + 3.dp, Modifier.offset(x = 12.dp, y = (-3).dp))
             else VipTag(t, vipSize)
         }
         return

@@ -53,8 +53,24 @@ class YouTubeSyncController(context: Context) {
     private var known: Known? = null      // room ka aakhri state (accepted remote + apni action)
     private var rollback: Known? = null   // apni aakhri action se PEHLE wala state (reject hone par yahan wapas)
 
+    // Page load hone se pehle JS commands (ytLoad...) yahan jama hoti hain, page ready hote hi chalti hain.
+    // Bina iske remote user ke liye pehla yt_load gum ho jata tha (WebView naya bana, ytLoad abhi define nahi).
+    private var pageReady = false
+    private val pendingJs = ArrayList<String>()
+
     // Player WebView. JS callbacks background thread se aate hain, isliye main par post karte hain.
-    val webView: WebView = createYouTubeWebView(context) { json -> main.post { onPlayerMessage(json) } }
+    val webView: WebView = createYouTubeWebView(
+        context,
+        onMsg = { json -> main.post { onPlayerMessage(json) } },
+        onPageReady = { main.post { onPageReady() } }
+    )
+
+    private fun onPageReady() {
+        pageReady = true
+        val list = pendingJs.toList()
+        pendingJs.clear()
+        list.forEach { webView.evaluateJavascript(it, null) }
+    }
 
     // ------------------------------------------------------------------
     // Room lifecycle
@@ -74,6 +90,7 @@ class YouTubeSyncController(context: Context) {
     }
 
     fun destroy() {
+        pendingJs.clear()
         releaseRemoteLock()
         webView.stopLoading()
         webView.destroy()
@@ -219,12 +236,14 @@ class YouTubeSyncController(context: Context) {
     }
 
     private fun getTime(cb: (Double) -> Unit) {
+        if (!pageReady) { cb(currentTime); return }
         webView.evaluateJavascript("ytGetTime()") { raw ->
             cb(raw?.trim('"')?.toDoubleOrNull() ?: currentTime)
         }
     }
 
     private fun runJs(js: String) {
+        if (!pageReady) { pendingJs.add(js); return }
         webView.evaluateJavascript(js, null)
     }
 

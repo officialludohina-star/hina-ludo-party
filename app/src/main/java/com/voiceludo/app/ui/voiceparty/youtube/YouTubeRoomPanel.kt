@@ -1,14 +1,14 @@
 package com.voiceludo.app.ui.voiceparty.youtube
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,7 +18,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -26,64 +25,45 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.voiceludo.app.net.BackendClient
-import com.voiceludo.app.net.ServerListener
-import com.voiceludo.app.net.ServerMessage
 
 // ============================================================================
-// Room ka YouTube panel. Upar sync player, neeche YouTube browse (search + tap).
-//  - Tap kiya video room mein load hota hai (sirf canControl wale ke liye).
+// Room ka YouTube panel. Upar "Back" button + controls (time, -10s, play/pause, +10s),
+// neeche YouTube browse (search + tap).
+//  - Video yahan panel mein NAHI dikhti (pehle upar ki jagah kaali rehti thi). Video room ki
+//    screen par 10 mic ke neeche sab users ko dikhti hai (YouTubeInlinePlayer).
+//  - Video chunne ke baad panel khula rehta hai (control karne ke liye). "Back" dabao ya phone ka
+//    back dabao -> panel band, video 10 mic ke neeche chalti dikhegi.
 //  - canControl = owner || admin || mic seat par baitha user.
-//
-// Integration (PartyScreens.kt):
-//   YouTubeRoomPanel(roomId = st.roomId,
-//                    canControl = st.isOwner || st.isAdmin || st.mySeat >= 0,
-//                    modifier = Modifier.fillMaxSize().windowInsetsPadding(roomInsets),
-//                    onClose = { showYt = false })
 // ============================================================================
 @Composable
 fun YouTubeRoomPanel(
-    roomId: String,
+    controller: YouTubeSyncController,
     canControl: Boolean,
     modifier: Modifier = Modifier,
     onClose: () -> Unit
 ) {
     val ctx = LocalContext.current
-    val controller = remember { YouTubeSyncController(ctx) }
     val canCtl by rememberUpdatedState(canControl)
+    val onCloseNow by rememberUpdatedState(onClose)
 
-    // Browse mein video tap hua: control walon ke liye room mein load, baaki ko sirf message
+    // Phone ka back button bhi seedha room par le jata hai (video 10 mic ke neeche)
+    BackHandler { onCloseNow() }
+
+    // Browse mein video tap hua: control walon ke liye room mein load (panel khula rehta hai,
+    // user Back dabakar video dekhta hai), baaki ko sirf message
     val browser = remember {
         createYouTubeBrowseWebView(ctx) { id ->
-            if (canCtl) controller.localLoad(id)
-            else controller.note("Video sirf owner, admin ya mic seat wale change kar sakte hain")
-        }
-    }
-
-    // Room se jodna + server ke yt_* events sunna. Panel band hone par listener hata do.
-    DisposableEffect(roomId) {
-        controller.setRoom(roomId)
-        controller.send = { type, vid, pos, autoplay ->
-            BackendClient.sendYt(type, roomId, vid, pos, autoplay)
-        }
-        val listener: ServerListener = { msg ->
-            when (msg) {
-                is ServerMessage.YouTube -> controller.onRemote(msg.ev, BackendClient.playerId)
-                is ServerMessage.Err -> controller.onServerError(msg.message)
-                else -> Unit
+            if (canCtl) {
+                controller.localLoad(id)
+            } else {
+                controller.note("Video sirf owner, admin ya mic seat wale change kar sakte hain")
             }
         }
-        BackendClient.addListener(listener)
-        onDispose {
-            BackendClient.removeListener(listener)
-            controller.setRoom(null)
-        }
     }
 
-    // WebView lifecycle: composition chhodte waqt dono WebView band
+    // Panel band hone par sirf browse WebView band. Player controller room ke paas hai, wo chalta rehta hai.
     DisposableEffect(Unit) {
         onDispose {
-            controller.destroy()
             browser.stopLoading()
             browser.destroy()
         }
@@ -98,27 +78,32 @@ fun YouTubeRoomPanel(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Header
+        // Header: Back button (video load ho gayi to hara)
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = onClose,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (hasVideo) Color(0xFF2E7D32) else Color(0xFF424242),
+                    contentColor = Color.White
+                )
+            ) { Text("\u2190 Back", fontWeight = FontWeight.Bold) }
             Text(
                 text = "YouTube",
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onClose) { Text("Band karein", color = Color.White) }
         }
 
-        // Sync player (controls=0, navigation band)
-        AndroidView(
-            factory = { controller.webView },
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.Black)
-        )
+        if (hasVideo) {
+            Text(
+                text = "Video load ho gayi. Back dabao: video 10 mic ke neeche sab ko dikhegi.",
+                color = Color(0xFF81C784),
+                fontSize = 13.sp
+            )
+        }
 
         Text(
             text = "${fmt(controller.currentTime)} / ${fmt(controller.duration)}",
