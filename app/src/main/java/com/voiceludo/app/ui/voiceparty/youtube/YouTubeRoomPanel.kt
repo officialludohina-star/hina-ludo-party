@@ -145,7 +145,7 @@ fun YouTubeRoomPanel(
         }
 
         Text(
-            text = "Neeche YouTube par video dhoondhein aur tap karein. Wo room mein sync ho jayega.",
+            text = "Search for a video on YouTube below and tap it. It will play in sync for everyone in the room.",
             color = Color.White.copy(alpha = 0.7f),
             fontSize = 13.sp
         )

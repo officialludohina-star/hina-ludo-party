@@ -19,10 +19,10 @@ import org.json.JSONObject
 //  - Kotlin -> JS: ytLoad(id,pos,auto) / ytApply(pos,play) / ytStop() / ytGetTime()
 // ============================================================================
 
-// YouTube IFrame player ko valid https embedding origin + Referer chahiye, warna player
-// kaala rehta hai (error 152/153). Isliye base URL https://www.youtube.com rakha hai
-// (android-youtube-player library bhi yahi karti hai). Backend wala host pehle use ho raha tha.
-internal const val YT_BASE_URL = "https://www.youtube.com"
+// YouTube ab embedded player par app ki pehchaan (API client identity) maangta hai: mobile app ke liye Referer/origin
+// "https://<app ka package name>" hona chahiye, warna player kaala rehta hai (error 152/153). Isliye base URL
+// app ka package id hai (com.voiceludo.app). Pehle https://www.youtube.com tha, us par 152 aa raha tha.
+internal const val YT_BASE_URL = "https://com.voiceludo.app"
 
 private const val YT_PAGE_HTML = """
 <!DOCTYPE html>

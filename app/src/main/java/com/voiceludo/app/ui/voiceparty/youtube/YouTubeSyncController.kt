@@ -134,7 +134,7 @@ class YouTubeSyncController(context: Context) {
     fun onServerError(message: String): Boolean {
         if (System.currentTimeMillis() - lastLocalSentAt > REJECT_WINDOW_MS) return false
         lastLocalSentAt = 0L
-        statusText = message.ifBlank { "Ye control aapke paas nahi hai" }
+        statusText = message.ifBlank { "You do not have permission to control the video" }
         rollback?.let { r -> applyRemote(r.videoId, r.position, r.playing, r.videoId != videoId) }
         rollback = null
         return true
@@ -144,7 +144,7 @@ class YouTubeSyncController(context: Context) {
     // Local user actions (sirf yahin se broadcast hota hai)
     // ------------------------------------------------------------------
     fun localLoad(id: String, autoplay: Boolean = true) {
-        if (!YouTubeLink.isValidId(id)) { statusText = "Ye valid YouTube link nahi hai"; return }
+        if (!YouTubeLink.isValidId(id)) { statusText = "This is not a valid YouTube link"; return }
         videoId = id
         runJs("ytLoad('$id', 0, $autoplay)")
         emit("yt_load", id, 0.0, autoplay)
@@ -204,12 +204,12 @@ class YouTubeSyncController(context: Context) {
         }
     }
 
-    // YouTube IFrame error codes (100 / 101 / 150 / 153 documented; baaki ke liye raw code)
+    // YouTube IFrame error codes (100 / 101 / 150 / 152 / 153)
     private fun errorText(code: Int): String = when (code) {
-        100 -> "Video nahi mila ya private/removed hai"
-        101, 150 -> "Is video ka owner embed allow nahi karta. Dusra video chunein"
-        153 -> "Player setup error (153): app ka base domain check karein"
-        else -> "Video chal nahi paya (code $code)"
+        100 -> "Video not found, or it is private or removed"
+        101, 150 -> "The owner of this video does not allow it to be played in other apps. Please choose another video"
+        152, 153 -> "This video cannot be played here (player setup error $code). Please try another video"
+        else -> "Could not play this video (code $code)"
     }
 
     // YT state: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
@@ -218,7 +218,7 @@ class YouTubeSyncController(context: Context) {
         duration = dur
         playing = state == 1
         if (isApplyingRemoteSync && (state == 1 || state == 2 || state == 5)) releaseRemoteLock()
-        if (state == 0) statusText = "Video khatam"
+        if (state == 0) statusText = "Video ended"
     }
 
     private fun beginRemoteLock() {
