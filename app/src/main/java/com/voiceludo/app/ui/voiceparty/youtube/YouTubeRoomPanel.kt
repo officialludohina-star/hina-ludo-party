@@ -4,22 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,17 +29,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerListener
 import com.voiceludo.app.net.ServerMessage
-import com.voiceludo.app.net.YouTubeLink
 
 // ============================================================================
-// Room ke andar YouTube co-watch panel.
-//  canControl = owner || admin || mic seat par baitha user.
-//  Jo user control nahi kar sakta wo bhi video dekh sakta hai (room ke sath sync), bas buttons disabled.
+// Room ka YouTube panel. Upar sync player, neeche YouTube browse (search + tap).
+//  - Tap kiya video room mein load hota hai (sirf canControl wale ke liye).
+//  - canControl = owner || admin || mic seat par baitha user.
 //
-// Integration: PartyScreens.kt mein
+// Integration (PartyScreens.kt):
 //   YouTubeRoomPanel(roomId = st.roomId,
 //                    canControl = st.isOwner || st.isAdmin || st.mySeat >= 0,
-//                    modifier = ..., onClose = { showYt = false })
+//                    modifier = Modifier.fillMaxSize().windowInsetsPadding(roomInsets),
+//                    onClose = { showYt = false })
 // ============================================================================
 @Composable
 fun YouTubeRoomPanel(
@@ -54,7 +50,15 @@ fun YouTubeRoomPanel(
 ) {
     val ctx = LocalContext.current
     val controller = remember { YouTubeSyncController(ctx) }
-    var input by remember { mutableStateOf("") }
+    val canCtl by rememberUpdatedState(canControl)
+
+    // Browse mein video tap hua: control walon ke liye room mein load, baaki ko sirf message
+    val browser = remember {
+        createYouTubeBrowseWebView(ctx) { id ->
+            if (canCtl) controller.localLoad(id)
+            else controller.note("Video sirf owner, admin ya mic seat wale change kar sakte hain")
+        }
+    }
 
     // Room se jodna + server ke yt_* events sunna. Panel band hone par listener hata do.
     DisposableEffect(roomId) {
@@ -76,9 +80,13 @@ fun YouTubeRoomPanel(
         }
     }
 
-    // WebView ka lifecycle: composition chhodte waqt destroy
+    // WebView lifecycle: composition chhodte waqt dono WebView band
     DisposableEffect(Unit) {
-        onDispose { controller.destroy() }
+        onDispose {
+            controller.destroy()
+            browser.stopLoading()
+            browser.destroy()
+        }
     }
 
     val hasVideo = controller.videoId != null
@@ -88,12 +96,12 @@ fun YouTubeRoomPanel(
             .fillMaxWidth()
             .background(Color(0xFF121212))
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Header
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "YouTube Sync",
+                text = "YouTube",
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,
@@ -102,32 +110,7 @@ fun YouTubeRoomPanel(
             TextButton(onClick = onClose) { Text("Band karein", color = Color.White) }
         }
 
-        // Link / ID input (local). Load dabane par hi room mein broadcast hota hai.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                enabled = canControl,
-                singleLine = true,
-                placeholder = { Text("YouTube link ya video ID") },
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(
-                enabled = canControl && input.isNotBlank(),
-                onClick = {
-                    val id = YouTubeLink.extractVideoId(input)
-                    if (id == null) {
-                        controller.note("Ye valid YouTube link nahi hai")
-                    } else {
-                        controller.localLoad(id)
-                        input = ""
-                    }
-                }
-            ) { Text("Load") }
-        }
-
-        // Player (controls=0 — YouTube ka apna UI nahi, navigation band)
+        // Sync player (controls=0, navigation band)
         AndroidView(
             factory = { controller.webView },
             modifier = Modifier
@@ -144,7 +127,6 @@ fun YouTubeRoomPanel(
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Controls: sirf control walon ke liye enabled
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -176,6 +158,20 @@ fun YouTubeRoomPanel(
         if (controller.statusText.isNotEmpty()) {
             Text(controller.statusText, color = Color(0xFFFFD54F), fontSize = 13.sp)
         }
+
+        Text(
+            text = "Neeche YouTube par video dhoondhein aur tap karein. Wo room mein sync ho jayega.",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 13.sp
+        )
+
+        // YouTube browse: search, channel, sab kuch. Bacha hua height ye le leta hai.
+        AndroidView(
+            factory = { browser },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        )
     }
 }
 

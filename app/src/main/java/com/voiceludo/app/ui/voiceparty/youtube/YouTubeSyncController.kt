@@ -183,8 +183,16 @@ class YouTubeSyncController(context: Context) {
                 time = o.optDouble("time", currentTime),
                 dur = o.optDouble("duration", duration)
             )
-            "error" -> statusText = "Video chal nahi paya (code ${o.optInt("code")})"
+            "error" -> statusText = errorText(o.optInt("code"))
         }
+    }
+
+    // YouTube IFrame error codes (100 / 101 / 150 / 153 documented; baaki ke liye raw code)
+    private fun errorText(code: Int): String = when (code) {
+        100 -> "Video nahi mila ya private/removed hai"
+        101, 150 -> "Is video ka owner embed allow nahi karta. Dusra video chunein"
+        153 -> "Player setup error (153): app ka base domain check karein"
+        else -> "Video chal nahi paya (code $code)"
     }
 
     // YT state: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued

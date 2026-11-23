@@ -8,20 +8,20 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.voiceludo.app.net.HTTP_BASE
 import org.json.JSONObject
 
 // ============================================================================
 // YouTube IFrame Player API ek chhoti HTML page ke andar WebView mein chalti hai.
 //  - controls=0 : YouTube ka apna UI nahi; play/pause/seek hamare Compose buttons se.
-//                 (user andar se related video / search / title tap karke room ko na bhatkaye)
 //  - navigation band: koi link, redirect ya naya tab nahi khulega.
 //  - JS -> Kotlin: Android.onYtEvent(json)   ev = ready | state | tick | error
 //  - Kotlin -> JS: ytLoad(id,pos,auto) / ytApply(pos,play) / ytStop() / ytGetTime()
 // ============================================================================
 
-// Page ka origin. Agar kisi video par "Video player configuration error (153)" aaye to
-// yahan apne app ka koi https domain daal dena.
-internal const val YT_BASE_URL = "https://www.youtube.com/"
+// Page ka origin apne app ka https domain hai (backend ka host). YouTube IFrame player ko
+// valid embedding origin chahiye. Pakka fix Logcat se confirm karein (error 153 / 152).
+internal val YT_BASE_URL = "$HTTP_BASE/"
 
 private const val YT_PAGE_HTML = """
 <!DOCTYPE html>
@@ -45,7 +45,7 @@ private const val YT_PAGE_HTML = """
     player = new YT.Player('player', {
       width: '100%', height: '100%',
       playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1,
-                    iv_load_policy: 3, playsinline: 1 },
+                    iv_load_policy: 3, playsinline: 1, origin: location.origin },
       events: {
         onReady: function () { ready = true; send({ ev: 'ready' }); flush(); },
         onStateChange: function (e) {
@@ -83,7 +83,7 @@ private const val YT_PAGE_HTML = """
 """
 
 private class YtBridge(private val onMsg: (JSONObject) -> Unit) {
-    // Yeh callback OkHttp/WebView ke background thread par aata hai; caller main thread par post karta hai.
+    // Yeh callback WebView ke background thread par aata hai; caller main thread par post karta hai.
     @JavascriptInterface
     fun onYtEvent(json: String) {
         runCatching { onMsg(JSONObject(json)) }

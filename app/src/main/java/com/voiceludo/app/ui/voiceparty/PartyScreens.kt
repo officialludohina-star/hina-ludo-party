@@ -1698,7 +1698,7 @@ fun PartyRoomScreen(navController: NavController) {
             YouTubeRoomPanel(
                 roomId = st.roomId,
                 canControl = st.isOwner || st.isAdmin || st.mySeat >= 0,
-                modifier = Modifier.windowInsetsPadding(roomInsets),
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(roomInsets),
                 onClose = { showYt = false }
             )
         }
