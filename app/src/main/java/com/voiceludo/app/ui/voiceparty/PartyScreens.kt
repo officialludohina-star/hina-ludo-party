@@ -107,6 +107,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -126,6 +127,7 @@ import com.voiceludo.app.ui.common.ConfigScreenElements
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.audio.VoiceEngine
 import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.ui.voiceparty.youtube.YouTubeRoomPanel
 import com.voiceludo.app.ui.common.CfgSlot
 import com.voiceludo.app.ui.common.cfgElement
 import com.voiceludo.app.ui.common.cfgTap
@@ -1158,6 +1160,7 @@ fun PartyRoomScreen(navController: NavController) {
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
     var showMusic by remember { mutableStateOf(false) }     // Music icon -> Local Music page (songs from the phone)
+    var showYt by remember { mutableStateOf(false) }        // YouTube icon -> co-watch panel (room sync)
     // Room mein aate hi "Loading..." popup (admin: Screens > Room: Loading popup). Kam az kam ~1 sec, room ka data aate hi band.
     var roomLoading by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
@@ -1313,6 +1316,8 @@ fun PartyRoomScreen(navController: NavController) {
     BackHandler(enabled = dmWith != 0L) { dmWith = 0L }
 
     val speaking = VoiceEngine.speaking
+    // DM aate hi Messages par laal ginti foran aaye: friends/DM listener room mein bhi register rahe
+    androidx.compose.runtime.LaunchedEffect(Unit) { FriendsStore.ensure(context) }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(RoomTop, RoomMid, RoomBottom)))) {
         // Admin panel ki "Voice Party room" screen: wallpaper + peeche wale items (agar set hon)
@@ -1668,7 +1673,7 @@ fun PartyRoomScreen(navController: NavController) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages") { toast(context, "Messages coming soon") }
+            SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages", badge = FriendsStore.totalUnread()) { toast(context, "Messages coming soon") }
             SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music") {
                 when {
                     mySeat < 0 -> toast(context, "Take a mic seat first to play music.")
@@ -1677,6 +1682,7 @@ fun PartyRoomScreen(navController: NavController) {
                     else -> showMusic = true
                 }
             }
+            SideShortcut("rmShort3", navController, "\u25B6\uFE0F", "YouTube") { showYt = true }
         }
 
         // ---- Music page: Local Music list, Local Upload (folder scan) and the player ----
@@ -1685,6 +1691,15 @@ fun PartyRoomScreen(navController: NavController) {
                 navController = navController,
                 modifier = Modifier.windowInsetsPadding(roomInsets),
                 onClose = { showMusic = false }
+            )
+        }
+
+        if (showYt && st != null) {
+            YouTubeRoomPanel(
+                roomId = st.roomId,
+                canControl = st.isOwner || st.isAdmin || st.mySeat >= 0,
+                modifier = Modifier.windowInsetsPadding(roomInsets),
+                onClose = { showYt = false }
             )
         }
 
@@ -1931,6 +1946,37 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
 private val MIC_WAVE_SIZE = 90.dp
 private const val MIC_WAVE_KEY = "asset://on_mic.svga"
 
+// Bolte waqt DP ke around safed ripple (design: 3 bhare gole, radius DP ke 1.04x se 1.42x tak phailte hain,
+// opacity .7 -> .65 -> .5 -> 0, 1.44s ka cycle, har gola 0.48s ke fark se). DP ke andar ka hissa khali rehta hai.
+@Composable
+private fun MicSpeakingRipple(avatarSize: Dp, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "micRipple")
+    val p by t.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1440, easing = LinearEasing)),
+        label = "micRippleP"
+    )
+    Canvas(modifier) {
+        val c = center
+        val hole = avatarSize.toPx() / 2f
+        val unit = hole / 34f // design mein DP ka radius 34 unit
+        val holePath = androidx.compose.ui.graphics.Path().apply {
+            addOval(androidx.compose.ui.geometry.Rect(c, hole))
+        }
+        clipPath(holePath, androidx.compose.ui.graphics.ClipOp.Difference) {
+            for (k in 0..2) {
+                val f = (p + k / 3f) % 1f
+                val a = when {
+                    f < 0.4f -> 0.7f + (0.65f - 0.7f) * (f / 0.4f)
+                    f < 0.7f -> 0.65f + (0.5f - 0.65f) * ((f - 0.4f) / 0.3f)
+                    else -> 0.5f * (1f - (f - 0.7f) / 0.3f)
+                }
+                drawCircle(Color.White.copy(alpha = a), radius = (35.4f + (48.2f - 35.4f) * f) * unit, center = c)
+            }
+        }
+    }
+}
+
 @Composable
 private fun MicSpeakingWave(modifier: Modifier = Modifier) {
     val holder = remember { arrayOfNulls<com.opensource.svgaplayer.SVGAImageView>(1) }
@@ -1977,7 +2023,7 @@ private fun MicSeat(
         // Fixed 54dp ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
         Box(modifier = Modifier.size(54.dp), contentAlignment = Alignment.Center) {
         // Jiski awaaz aa rahi ho uski DP ke around sirf on_mic.svga chalti hai; mic off / chup ho to band
-        if (taken && speaking && !muted) MicSpeakingWave(Modifier.requiredSize(MIC_WAVE_SIZE))
+        if (taken && speaking && !muted) MicSpeakingRipple(54.dp, Modifier.requiredSize(80.dp))
         Box(
             Modifier.size(54.dp).clip(CircleShape)
                 // Baithe hue user ki DP par koi gola/ring/frame nahi — sirf DP. Khali seat par pehle jaisa.
@@ -2034,7 +2080,7 @@ private fun MicSeat(
 }
 
 @Composable
-private fun SideShortcut(key: String, navController: NavController, emoji: String, label: String, tag: String? = null, onClick: () -> Unit) {
+private fun SideShortcut(key: String, navController: NavController, emoji: String, label: String, tag: String? = null, badge: Int = 0, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgTap(key, navController, onTap = onClick)) {
         Box(contentAlignment = Alignment.Center) {
             val shortcutImg = AppConfigStore.element(key).image
@@ -2045,6 +2091,15 @@ private fun SideShortcut(key: String, navController: NavController, emoji: Strin
                     modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp).clip(RoundedCornerShape(6.dp))
                         .background(Color(0xFFFF8A00)).padding(horizontal = 4.dp)
                 )
+            }
+            // Naye (padhe nahi gaye) DM ka laal badge: 1 aaya to 1, 2 aaye to 2 (NavIconBox jaisa)
+            if (badge > 0) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 4.dp).zIndex(2f)
+                        .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp).clip(CircleShape).background(Color(0xFFE53935))
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(if (badge > 99) "99+" else "$badge", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black) }
             }
         }
         Text(AppConfigStore.element(key).label.ifBlank { label }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -321,6 +321,8 @@ sealed class ServerMessage {
     // Yeh account kisi doosre phone/device par login/signup hua — bekend ne is
     // (purane) connection ko turant band kar diya hai, 1 ID = 1 device rule ke tehat.
     data class ForceLogout(val message: String) : ServerMessage()
+    // YouTube co-watch sync (yt_load / yt_play / yt_pause / yt_seek / yt_sync) — net/YtEvent.kt
+    data class YouTube(val ev: YtEvent) : ServerMessage()
     // ---- Party voice room (5 mic seats) — backend party.go ----
     data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long, val locked: Boolean = false, val muted: Boolean = false, val music: Boolean = false, val ownerLocked: Boolean = false, val royal: Int = 0, val vip: String = "")
     // Room mein maujood banda (upar ki DP list + DP tap card). role: owner | admin | member | guest
@@ -821,6 +823,26 @@ object BackendClient {
     }
 
     // In-game chat: text server ko jata hai, wahan se foran room ke doosre players ko.
+    // YouTube co-watch: seq aur serverTs server khud set karta hai; permission server par check hoti hai.
+    fun sendYt(
+        type: String,
+        roomId: String,
+        videoId: String,
+        position: Double,
+        autoplay: Boolean,
+        title: String = ""
+    ) {
+        val o = JSONObject()
+            .put("type", type)
+            .put("roomId", roomId)
+            .put("senderId", playerId ?: "")
+            .put("position", position)
+            .put("autoplay", autoplay)
+        if (videoId.isNotEmpty()) o.put("video_id", videoId)
+        if (title.isNotEmpty()) o.put("title", title)
+        send(o)
+    }
+
     fun sendChat(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
@@ -1657,6 +1679,7 @@ object BackendClient {
                     }
                     ServerMessage.PartyTrophy(obj.optString("mode", "24h"), obj.optLong("total"), list)
                 }
+                "yt_load", "yt_play", "yt_pause", "yt_seek", "yt_sync" -> ServerMessage.YouTube(parseYtEvent(obj))
                 "party_sticker" -> ServerMessage.PartySticker(obj.optString("name"), obj.optLong("game_id"), obj.optString("sticker"), obj.optInt("count", 1))
                 "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false), obj.optString("avatar"), obj.optInt("royal", 0), obj.optString("vip"))
                 "party_rooms" -> {

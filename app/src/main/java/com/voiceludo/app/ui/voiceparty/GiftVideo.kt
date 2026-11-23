@@ -26,7 +26,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -371,6 +377,25 @@ private fun makeGiftTextureView(c: Context, item: GiftVideoQueue.Item, played: I
     return tv
 }
 
+// Gift video sirf dikhane ke liye hai — video chalte waqt uske neeche ke buttons / mic / chat bar par tap chalte rehne chahiye.
+// Poori screen ka AndroidView Compose mein neeche wali siblings ko touch nahi deta tha; yeh modifier touch ko siblings ke saath share karta hai.
+@OptIn(ExperimentalComposeUiApi::class)
+private class GiftTouchPassThroughNode : Modifier.Node(), PointerInputModifierNode {
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {}
+    override fun onCancelPointerInput() {}
+    override fun sharePointerInputWithSiblings(): Boolean = true
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private object GiftTouchPassThroughElement : ModifierNodeElement<GiftTouchPassThroughNode>() {
+    override fun create() = GiftTouchPassThroughNode()
+    override fun update(node: GiftTouchPassThroughNode) {}
+    override fun hashCode() = 17
+    override fun equals(other: Any?) = other === this
+}
+
+private fun Modifier.giftTouchPassThrough(): Modifier = this.then(GiftTouchPassThroughElement)
+
 // Room screen ke upar gift ki video. Ek video kharab / atak jaye to 2 minute baad apne aap agli par.
 // Panel Settings (Gift animation video):
 //  * gift_anim_opacity = video kitni saaf dikhe (100 = poori, kam karo to halki aur peeche game nazar aata hai)
@@ -398,7 +423,7 @@ fun GiftVideoOverlay() {
         key(item) {
             if (hideTop == 0 && hideBottom == 0 && shift == 0 && opacity >= 100) {
                 AndroidView(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().giftTouchPassThrough(),
                     factory = { c -> makeGiftVideoView(c, item, played) }
                 )
             } else {
@@ -415,7 +440,8 @@ fun GiftVideoOverlay() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(bandDp)
-                            .offset { IntOffset(0, topPx + shiftPx) },
+                            .offset { IntOffset(0, topPx + shiftPx) }
+                            .giftTouchPassThrough(),
                         factory = { c ->
                             FrameLayout(c).apply {
                                 clipChildren = true
