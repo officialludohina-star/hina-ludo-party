@@ -3,6 +3,7 @@ package com.voiceludo.app.ui.voiceparty.youtube
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.webkit.WebView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,19 +15,23 @@ import org.json.JSONObject
 // ============================================================================
 // YouTube co-watch sync controller (main thread par hi use karein).
 //
+// Ek room = ek hi YouTube video. Video chunna aur play/pause/seek SIRF room ke owner aur admins kar sakte hain
+// (server bhi yahi check karta hai). Baaki sab members dekhte hain aur sync hote hain.
+//
 // Rules:
-//  1. Echo guard : senderId apna ho to event ignore (server sender ko echo nahi karta, phir bhi check).
-//  2. Seq guard  : seq <= lastAppliedSeq ho to purana/duplicate, drop. yt_sync hamesha accept
-//                  (wo poora snapshot hai) aur lastAppliedSeq ko aage le jata hai.
+//  1. Echo guard : server loader ko bhi yt_load bhejta hai (title/duration ke liye); by_game_id apna ho to us event ko
+//                  dobara apply nahi karte (warna video restart hoti). Seq phir bhi aage badhta hai.
+//  2. Seq guard  : seq <= lastAppliedSeq ho to purana/duplicate, drop. Snapshot (sync=true: room mein aate hi / reconnect)
+//                  hamesha accept hota hai aur wahi video chal rahi ho to reload nahi hota, sirf position/state theek hoti hai.
 //  3. Remote lock: remote command apply karte waqt isApplyingRemoteSync = true.
 //                  Player ke callbacks (state/tick) KABHI WebSocket par broadcast nahi karte.
-//                  Broadcast sirf user ki apni action (localLoad / localPlayPause / localSeek)
-//                  se hota hai. Lock ensure karta hai ki remote command ka player-reaction
-//                  "user ne kiya" na samjha jaye (echo / duplicate loop se bachav).
+//                  Broadcast sirf user ki apni action (localLoad / localPlayPause / localSeek) se hota hai.
 //                  Lock 2.5 sec mein safety se khul jata hai agar player expected state na de.
-//  4. Permission : control sirf owner/admin/mic seat walon ke paas (screen canControl check karti hai).
+//  4. Permission : control sirf owner/admin (screen canControl check karti hai).
 //                  Server reject kare to onServerError() local state ko pehle wale state par rollback karta hai.
 //  5. Privacy    : search/browsing local hai. Room mein sirf load/play/pause/seek jaata hai.
+//  6. Player init: YT.Player tabhi banta hai jab WebView ki size >= 200px ho (onWebViewSized -> ytInit).
+//                  12 sec mein player ready na ho to page ek baar reload; phir bhi na ho to screen par wajah likhi aati hai.
 // ============================================================================
 class YouTubeSyncController(context: Context) {
 
@@ -52,24 +57,84 @@ class YouTubeSyncController(context: Context) {
     private var lastLocalSentAt = 0L
     private var known: Known? = null      // room ka aakhri state (accepted remote + apni action)
     private var rollback: Known? = null   // apni aakhri action se PEHLE wala state (reject hone par yahan wapas)
+    private var destroyed = false
 
     // Page load hone se pehle JS commands (ytLoad...) yahan jama hoti hain, page ready hote hi chalti hain.
-    // Bina iske remote user ke liye pehla yt_load gum ho jata tha (WebView naya bana, ytLoad abhi define nahi).
     private var pageReady = false
     private val pendingJs = ArrayList<String>()
+
+    // Player ka lifecycle: page ready + size theek -> ytInit -> (api) -> ready
+    private var sizeOk = false
+    private var initSent = false
+    private var playerReady = false
+    private var retried = false
+    private val watchdog = Runnable { onWatchdog() }
 
     // Player WebView. JS callbacks background thread se aate hain, isliye main par post karte hain.
     val webView: WebView = createYouTubeWebView(
         context,
         onMsg = { json -> main.post { onPlayerMessage(json) } },
-        onPageReady = { main.post { onPageReady() } }
+        onPageReady = { main.post { onPageReady() } },
+        onSized = { w, h -> main.post { onWebViewSized(w, h) } },
+        onDiag = { msg, fatal -> main.post { onDiag(msg, fatal) } }
     )
 
+    // ------------------------------------------------------------------
+    // Page / player lifecycle
+    // ------------------------------------------------------------------
     private fun onPageReady() {
+        if (destroyed) return
         pageReady = true
         val list = pendingJs.toList()
         pendingJs.clear()
         list.forEach { webView.evaluateJavascript(it, null) }
+        requestInit()
+    }
+
+    private fun onWebViewSized(w: Int, h: Int) {
+        if (destroyed) return
+        sizeOk = w >= YT_MIN_PLAYER_PX && h >= YT_MIN_PLAYER_PX
+        if (!sizeOk) return
+        requestInit()
+        if (initSent) runJs("ytResize()")   // size badli: player ko dobara layout karao
+    }
+
+    private fun requestInit() {
+        if (!pageReady || !sizeOk || initSent) return
+        initSent = true
+        webView.evaluateJavascript("ytInit()", null)
+        main.removeCallbacks(watchdog)
+        main.postDelayed(watchdog, INIT_TIMEOUT_MS)
+    }
+
+    private fun onWatchdog() {
+        if (destroyed || playerReady) return
+        if (!retried) {
+            retried = true
+            Log.w(TAG, "player not ready in ${INIT_TIMEOUT_MS}ms - reloading page once")
+            reloadPage()
+            return
+        }
+        statusText = "YouTube player could not start. Check your internet and update \"Android System WebView\", then reopen the room."
+    }
+
+    // WebView page dobara (video ka state yaad rakh kar)
+    private fun reloadPage() {
+        pageReady = false
+        initSent = false
+        playerReady = false
+        main.removeCallbacks(watchdog)
+        val k = known
+        pendingJs.clear()
+        if (k != null && YouTubeLink.isValidId(k.videoId)) {
+            pendingJs.add("ytLoad('${k.videoId}', ${num(currentTime)}, ${k.playing})")
+        }
+        loadYouTubePage(webView)
+    }
+
+    private fun onDiag(msg: String, fatal: Boolean) {
+        Log.w(TAG, msg)
+        if (fatal && !playerReady && !destroyed) statusText = msg
     }
 
     // ------------------------------------------------------------------
@@ -90,7 +155,9 @@ class YouTubeSyncController(context: Context) {
     }
 
     fun destroy() {
+        destroyed = true
         pendingJs.clear()
+        main.removeCallbacks(watchdog)
         releaseRemoteLock()
         webView.stopLoading()
         webView.destroy()
@@ -99,21 +166,20 @@ class YouTubeSyncController(context: Context) {
     // ------------------------------------------------------------------
     // Server se aaya event (BackendClient listener se; main thread par)
     // ------------------------------------------------------------------
-    fun onRemote(ev: YtEvent, myId: String?) {
-        if (roomId == null || ev.roomId != roomId) return
-        if (ev.senderId.isNotEmpty() && ev.senderId == myId) return                 // 1. echo guard
-        if (ev.type != "yt_sync" && ev.seq > 0 && ev.seq <= lastAppliedSeq) return  // 2. seq guard
+    fun onRemote(ev: YtEvent, myGameId: Long) {
+        if (destroyed || roomId == null || ev.roomId != roomId) return
+        if (!ev.sync && ev.seq > 0 && ev.seq <= lastAppliedSeq) return              // 2. seq guard
         if (ev.seq > 0) lastAppliedSeq = maxOf(lastAppliedSeq, ev.seq)
+        if (!ev.sync && myGameId > 0L && ev.senderId == myGameId.toString()) return  // 1. echo guard
 
         val vid = ev.videoId.ifEmpty { videoId.orEmpty() }
         if (!YouTubeLink.isValidId(vid)) return
 
         val willPlay = when (ev.type) {
-            "yt_load"  -> ev.autoplay
+            "yt_load", "yt_sync" -> ev.autoplay  // server ka "playing"
             "yt_play"  -> true
             "yt_pause" -> false
-            "yt_seek"  -> playing          // seek ke baad state wahi rahe
-            "yt_sync"  -> ev.autoplay      // late joiner: server ka current state
+            "yt_seek"  -> ev.autoplay            // seek ke baad state wahi jo server ne bheji
             else       -> return
         }
 
@@ -125,26 +191,27 @@ class YouTubeSyncController(context: Context) {
             if (lagMs in 0..MAX_LAG_MS) pos += lagMs / 1000.0
         }
 
-        val needLoad = ev.type == "yt_load" || vid != videoId
+        // Snapshot (sync) aur wahi video pehle se chal rahi ho to reload nahi, sirf seek/state theek karo.
+        val needLoad = vid != videoId || (ev.type == "yt_load" && !ev.sync)
         applyRemote(vid, pos, willPlay, needLoad)
     }
 
     // Server ka error. Agar hamari hi action ke turant baad aaya ho to true (state rollback ho chuka).
-    // Server ka permission-denied wala text ya yt_error jo bhi ho, yeh window mein handle hota hai.
     fun onServerError(message: String): Boolean {
         if (System.currentTimeMillis() - lastLocalSentAt > REJECT_WINDOW_MS) return false
         lastLocalSentAt = 0L
-        statusText = message.ifBlank { "You do not have permission to control the video" }
+        statusText = message.ifBlank { "Only the room owner and admins can control the video" }
         rollback?.let { r -> applyRemote(r.videoId, r.position, r.playing, r.videoId != videoId) }
         rollback = null
         return true
     }
 
     // ------------------------------------------------------------------
-    // Local user actions (sirf yahin se broadcast hota hai)
+    // Local user actions (sirf owner/admin; sirf yahin se broadcast hota hai)
     // ------------------------------------------------------------------
     fun localLoad(id: String, autoplay: Boolean = true) {
         if (!YouTubeLink.isValidId(id)) { statusText = "This is not a valid YouTube link"; return }
+        statusText = ""
         videoId = id
         runJs("ytLoad('$id', 0, $autoplay)")
         emit("yt_load", id, 0.0, autoplay)
@@ -152,14 +219,14 @@ class YouTubeSyncController(context: Context) {
 
     fun localPlayPause(play: Boolean) {
         getTime { t ->
-            runJs("ytApply($t, $play)")
+            runJs("ytApply(${num(t)}, $play)")
             emit(if (play) "yt_play" else "yt_pause", videoId, t, play)
         }
     }
 
     fun localSeek(toSec: Double) {
         val t = toSec.coerceAtLeast(0.0)
-        runJs("ytApply($t, $playing)")
+        runJs("ytApply(${num(t)}, $playing)")
         emit("yt_seek", videoId, t, playing)
     }
 
@@ -172,9 +239,9 @@ class YouTubeSyncController(context: Context) {
         beginRemoteLock()
         if (load) {
             videoId = vid
-            runJs("ytLoad('$vid', $pos, $play)")
+            runJs("ytLoad('$vid', ${num(pos)}, $play)")
         } else {
-            runJs("ytApply($pos, $play)")
+            runJs("ytApply(${num(pos)}, $play)")
         }
         known = Known(vid, pos, play)
     }
@@ -190,7 +257,14 @@ class YouTubeSyncController(context: Context) {
 
     // Player callbacks: sirf UI state update. Broadcast kabhi nahi.
     private fun onPlayerMessage(o: JSONObject) {
+        if (destroyed) return
         when (o.optString("ev")) {
+            "api" -> Log.d(TAG, "YouTube API loaded")
+            "ready" -> {
+                playerReady = true
+                main.removeCallbacks(watchdog)
+                Log.d(TAG, "player ready")
+            }
             "tick" -> {
                 currentTime = o.optDouble("t", currentTime)
                 duration = o.optDouble("d", duration)
@@ -201,10 +275,13 @@ class YouTubeSyncController(context: Context) {
                 dur = o.optDouble("duration", duration)
             )
             "error" -> statusText = errorText(o.optInt("code"))
+            "blocked" -> statusText = "Autoplay was blocked. Tap Play."
+            "apifail" -> if (!playerReady) statusText = "Cannot reach YouTube. Check your internet connection."
+            "jserror" -> Log.w(TAG, "js error: ${o.optString("msg")}")
         }
     }
 
-    // YouTube IFrame error codes (100 / 101 / 150 / 152 / 153)
+    // YouTube IFrame error codes (2 / 5 / 100 / 101 / 150 / 152 / 153)
     private fun errorText(code: Int): String = when (code) {
         100 -> "Video not found, or it is private or removed"
         101, 150 -> "The owner of this video does not allow it to be played in other apps. Please choose another video"
@@ -217,6 +294,7 @@ class YouTubeSyncController(context: Context) {
         currentTime = time
         duration = dur
         playing = state == 1
+        if (state == 1) statusText = ""
         if (isApplyingRemoteSync && (state == 1 || state == 2 || state == 5)) releaseRemoteLock()
         if (state == 0) statusText = "Video ended"
     }
@@ -236,21 +314,26 @@ class YouTubeSyncController(context: Context) {
     }
 
     private fun getTime(cb: (Double) -> Unit) {
-        if (!pageReady) { cb(currentTime); return }
+        if (!pageReady || !playerReady) { cb(currentTime); return }
         webView.evaluateJavascript("ytGetTime()") { raw ->
             cb(raw?.trim('"')?.toDoubleOrNull() ?: currentTime)
         }
     }
 
     private fun runJs(js: String) {
+        if (destroyed) return
         if (!pageReady) { pendingJs.add(js); return }
         webView.evaluateJavascript(js, null)
     }
 
-    // Compose ke DisposableEffect se controller band hone par WebView bhi band
+    // JS mein number dalne se pehle: NaN/Infinity kabhi nahi
+    private fun num(d: Double): String = if (d.isNaN() || d.isInfinite()) "0" else d.toString()
+
     companion object {
+        private const val TAG = "YouTubeSync"
         private const val MAX_LAG_MS = 10_000L
         private const val REJECT_WINDOW_MS = 3_000L
         private const val REMOTE_LOCK_MAX_MS = 2_500L
+        private const val INIT_TIMEOUT_MS = 12_000L
     }
 }

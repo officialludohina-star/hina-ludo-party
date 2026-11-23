@@ -834,8 +834,7 @@ object BackendClient {
     ) {
         val o = JSONObject()
             .put("type", type)
-            .put("roomId", roomId)
-            .put("senderId", playerId ?: "")
+            .put("room_id", roomId)
             .put("position", position)
             .put("autoplay", autoplay)
         if (videoId.isNotEmpty()) o.put("video_id", videoId)

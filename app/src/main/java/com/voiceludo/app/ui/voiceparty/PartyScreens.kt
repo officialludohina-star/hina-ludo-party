@@ -1737,7 +1737,7 @@ fun PartyRoomScreen(navController: NavController) {
         if (showYt && st != null && ytController != null) {
             YouTubeRoomPanel(
                 controller = ytController,
-                canControl = st.isOwner || st.isAdmin || st.mySeat >= 0,
+                canControl = st.isOwner || st.isAdmin,   // ek room = ek YouTube: sirf owner/admin chunte aur chalate hain
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(roomInsets),
                 onClose = { showYt = false }
             )

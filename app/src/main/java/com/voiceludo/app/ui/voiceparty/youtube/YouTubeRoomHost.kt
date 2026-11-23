@@ -76,7 +76,7 @@ fun rememberYouTubeRoomHost(roomId: String?): YouTubeRoomHost {
             when (msg) {
                 is ServerMessage.YouTube -> {
                     if (roomId != null && msg.ev.roomId == roomId) {
-                        host.ensure().onRemote(msg.ev, BackendClient.playerId)
+                        host.ensure().onRemote(msg.ev, BackendClient.gameId)
                     }
                 }
                 is ServerMessage.Err -> {

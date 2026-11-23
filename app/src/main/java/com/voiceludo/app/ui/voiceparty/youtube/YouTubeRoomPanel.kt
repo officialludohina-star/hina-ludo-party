@@ -33,7 +33,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 //    screen par 10 mic ke neeche sab users ko dikhti hai (YouTubeInlinePlayer).
 //  - Video chunne ke baad panel khula rehta hai (control karne ke liye). "Back" dabao ya phone ka
 //    back dabao -> panel band, video 10 mic ke neeche chalti dikhegi.
-//  - canControl = owner || admin || mic seat par baitha user.
+//  - canControl = owner || admin (ek room = ek YouTube; baaki sab sirf dekhte hain). Baaki ke liye browse/controls nahi dikhte.
 // ============================================================================
 @Composable
 fun YouTubeRoomPanel(
@@ -51,21 +51,22 @@ fun YouTubeRoomPanel(
 
     // Browse mein video tap hua: control walon ke liye room mein load (panel khula rehta hai,
     // user Back dabakar video dekhta hai), baaki ko sirf message
-    val browser = remember {
-        createYouTubeBrowseWebView(ctx) { id ->
+    // Browse (YouTube search) sirf owner/admin ke liye; baaki ke liye WebView banta hi nahi.
+    val browser = remember(canControl) {
+        if (!canControl) null else createYouTubeBrowseWebView(ctx) { id ->
             if (canCtl) {
                 controller.localLoad(id)
             } else {
-                controller.note("Video sirf owner, admin ya mic seat wale change kar sakte hain")
+                controller.note("Only the room owner and admins can choose the video")
             }
         }
     }
 
     // Panel band hone par sirf browse WebView band. Player controller room ke paas hai, wo chalta rehta hai.
-    DisposableEffect(Unit) {
+    DisposableEffect(browser) {
         onDispose {
-            browser.stopLoading()
-            browser.destroy()
+            browser?.stopLoading()
+            browser?.destroy()
         }
     }
 
@@ -135,7 +136,7 @@ fun YouTubeRoomPanel(
 
         if (!canControl) {
             Text(
-                text = "Video aur playback sirf room ke owner, admin ya mic seat wale control kar sakte hain. Aap room ke sath sync ho rahe hain.",
+                text = "Only the room owner and admins can choose and control the video. You are watching in sync with the room.",
                 color = Color.White.copy(alpha = 0.7f),
                 fontSize = 13.sp
             )
@@ -144,19 +145,21 @@ fun YouTubeRoomPanel(
             Text(controller.statusText, color = Color(0xFFFFD54F), fontSize = 13.sp)
         }
 
-        Text(
-            text = "Search for a video on YouTube below and tap it. It will play in sync for everyone in the room.",
-            color = Color.White.copy(alpha = 0.7f),
-            fontSize = 13.sp
-        )
+        if (browser != null) {
+            Text(
+                text = "Search for a video on YouTube below and tap it. It will play in sync for everyone in the room.",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 13.sp
+            )
 
-        // YouTube browse: search, channel, sab kuch. Bacha hua height ye le leta hai.
-        AndroidView(
-            factory = { browser },
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        )
+            // YouTube browse: search, channel, sab kuch. Bacha hua height ye le leta hai.
+            AndroidView(
+                factory = { browser },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        }
     }
 }
 
