@@ -3,10 +3,10 @@ package com.voiceludo.app.audio
 import android.util.Log
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
-import org.concentus.OpusApplication
-import org.concentus.OpusDecoder
-import org.concentus.OpusEncoder
-import org.concentus.OpusSignal
+import io.github.jaredmdobson.concentus.OpusApplication
+import io.github.jaredmdobson.concentus.OpusDecoder
+import io.github.jaredmdobson.concentus.OpusEncoder
+import io.github.jaredmdobson.concentus.OpusSignal
 
 // ============================================================================
 // Opus wrappers (Concentus — pure Java/Kotlin, koi NDK / native library nahi).

@@ -81,7 +81,7 @@ dependencies {
     // Admin panel se aane wali .svga animation files chalane ke liye
     implementation("com.github.yyued:SVGAPlayer-Android:2.6.1")
 
-    // Opus codec (OpusCodec.kt) — Concentus, pure Java (koi NDK nahi). Package: org.concentus. Maven Central se aata hai.
+    // Opus codec (OpusCodec.kt) — Concentus, pure Java (koi NDK nahi). Package: io.github.jaredmdobson.concentus. Maven Central se aata hai.
     implementation("io.github.jaredmdobson:concentus:1.0.2")
 
     // ---- Google login (Firebase Authentication + Credential Manager) ----
