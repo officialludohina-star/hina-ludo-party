@@ -1664,30 +1664,37 @@ fun PartyRoomScreen(navController: NavController) {
                 }
                 Spacer(Modifier.width(10.dp))
                 // Message likhte hi: game icon ki jagah photo-send icon, gift icon ki jagah message-send icon
+                // Message likhte hi: game icon ki jagah photo icon, gift ki jagah send button. Admin ki image / "tap par kaam"
+                // is halat mein nahi lagti (warna admin ka gift icon dikhta rehta aur tap par gifts khulte) — sirf jagah (position) wahi rehti hai.
                 val typing = draft.isNotBlank()
-                CfgSlot("rmGame", 44.dp, 44.dp, navController,
-                    onTap = { if (typing) toast(context, "Sending photos in room chat is not available yet") else toast(context, "Games coming soon") }) {
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)), contentAlignment = Alignment.Center) {
-                        Text(if (typing) "\uD83D\uDDBC\uFE0F" else "\uD83C\uDFAE", fontSize = 21.sp)
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                CfgSlot("rmGift", 46.dp, 46.dp, navController,
-                    onTap = { if (typing) { BackendClient.partyChat(draft); draft = "" } else showGifts = true },
-                    onOpenGifts = { showGifts = true }) {
-                    if (typing) {
-                        Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF2E8BFF)), contentAlignment = Alignment.Center) {
-                            Text("\u27A4", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                if (typing) {
+                    Box(
+                        Modifier.size(44.dp).cfgElement("rmGame").clip(CircleShape).background(Color(0xCC2A2A45))
+                            .clickable { SoundManager.playClick(); toast(context, "Sending photos in room chat is not available yet") },
+                        contentAlignment = Alignment.Center
+                    ) { Text("\uD83D\uDDBC\uFE0F", fontSize = 21.sp) }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.size(46.dp).cfgElement("rmGift").clip(CircleShape).background(Color(0xFF2E8BFF))
+                            .clickable { SoundManager.playClick(); BackendClient.partyChat(draft); draft = "" },
+                        contentAlignment = Alignment.Center
+                    ) { Text("\u27A4", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
+                } else {
+                    CfgSlot("rmGame", 44.dp, 44.dp, navController, onTap = { toast(context, "Games coming soon") }) {
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)), contentAlignment = Alignment.Center) {
+                            Text("\uD83C\uDFAE", fontSize = 21.sp)
                         }
-                    } else {
-                    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                    Text("\uD83C\uDF81", fontSize = 29.sp)
-                    Text(
-                        "NEW", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
-                        modifier = Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFFFF8A00)).padding(horizontal = 4.dp)
-                    )
                     }
+                    Spacer(Modifier.width(8.dp))
+                    CfgSlot("rmGift", 46.dp, 46.dp, navController, onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
+                        Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                            Text("\uD83C\uDF81", fontSize = 29.sp)
+                            Text(
+                                "NEW", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
+                                modifier = Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFFF8A00)).padding(horizontal = 4.dp)
+                            )
+                        }
                     }
                 }
             }
