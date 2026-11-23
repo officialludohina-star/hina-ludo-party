@@ -16,6 +16,7 @@ import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -45,6 +46,7 @@ class VoiceService : Service() {
     private var musicThread: Thread? = null
     @Volatile private var musicRunning = false
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private val main = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -141,21 +143,44 @@ class VoiceService : Service() {
         try { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
     }
 
+    // Har 3 ghante mein lock dobara liya jata hai (acquire dobara karne se 4 ghante ka timeout naye sire se shuru hota hai).
+    private val refreshLocks = object : Runnable {
+        override fun run() {
+            acquireWakeLock()
+        }
+    }
+
+    @Suppress("DEPRECATION")
     private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             // Screen band hone par CPU soye nahi, warna awaz atakti hai. 4 ghante ki hadd (safety).
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "voiceludo:voice").also {
+            val wl = wakeLock ?: pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "voiceludo:voice").also {
                 it.setReferenceCounted(false)
-                it.acquire(4 * 60 * 60 * 1000L)
+                wakeLock = it
             }
+            wl.acquire(4 * 60 * 60 * 1000L)
         } catch (_: Exception) {}
+        // Screen off hone par WiFi power-save mein jaye to packet late aate hain (awaz atakti hai) — WiFi ko jagaye rakho.
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            val wl = wifiLock ?: wm.createWifiLock(mode, "voiceludo:voice-wifi").also {
+                it.setReferenceCounted(false)
+                wifiLock = it
+            }
+            if (!wl.isHeld) wl.acquire()
+        } catch (_: Exception) {}
+        main.removeCallbacks(refreshLocks)
+        main.postDelayed(refreshLocks, 3 * 60 * 60 * 1000L)
     }
 
     private fun releaseWakeLock() {
+        main.removeCallbacks(refreshLocks)
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
         wakeLock = null
+        try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Exception) {}
+        wifiLock = null
     }
 
     // ---------------- phone music capture ----------------
@@ -252,11 +277,15 @@ class VoiceService : Service() {
     override fun onDestroy() {
         stopMusicInternal()
         releaseWakeLock()
+        // Service mar jaye to engine / sockets bhi band: warna mic thread, players aur audio mode atke rehte hain.
+        // (VoiceEngine.stop() dobara bulane par khud ignore kar deta hai — koi loop nahi.)
+        VoiceEngine.stop()
         super.onDestroy()
     }
 
     // App recents se swipe ho jaye to bhi room/voice band karo (warna notification atak jati hai).
     override fun onTaskRemoved(rootIntent: Intent?) {
+        VoiceEngine.stop()
         stopMusicInternal()
         releaseWakeLock()
         stopForegroundCompat()

@@ -16,34 +16,36 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import com.voiceludo.app.net.BackendClient
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import java.util.TreeMap
 import kotlin.math.abs
 
 // ============================================================================
-// Live voice chat (mic relay) — backend ke VOICE_PROTOCOL.md ke mutabiq.
+// Live voice chat — Opus + alag LISTEN / SPEAK sockets (VoiceTransport.kt, game wale /ws se bilkul alag).
 //
-//  App -> Server : BINARY frame (har 20 ms): [2 byte seq][2 byte predictor][1 byte index][160 byte ADPCM]
-//  Server -> App : BINARY frame: [1 byte: bolne wale ka slot][wohi payload]
-//                  slot: 0=RED 1=GREEN 2=YELLOW 3=BLUE
+//  App -> Server (SPEAK)  : BINARY, har 20 ms (DTX mein khamoshi par kuch nahi): [2 byte seq][opus]
+//  Server -> App (LISTEN) : BINARY: [1 byte bolne wale ka slot][2 byte seq][opus]
+//                           slot: 0=RED 1=GREEN 2=YELLOW 3=BLUE (game) / 0..9 (party seats)
 //
-// Codec: IMA-ADPCM (4 bit/sample), 16 kHz mono — ~66 kbps, koi native library nahi chahiye.
-// Har frame apna predictor/index khud le kar chalta hai, isliye koi frame drop ho jaye
-// to agla frame foran theek ho jata hai (awaz toot-phoot nahi bigadti).
+// Codec: Opus 16 kHz mono, 20 ms frame, ~22 kbps, in-band FEC + DTX (OpusCodec.kt) — ADPCM (~66 kbps) se ~3 guna halka.
+// Receive: har seat ka apna decoder + jitter buffer (60–100 ms, max 200 ms) + AudioTrack.
 // ============================================================================
 object VoiceEngine {
     private const val TAG = "VoiceEngine"
     const val SAMPLE_RATE = 16000
     private const val FRAME_SAMPLES = 320                       // 20 ms
-    private const val HEADER = 5                                // seq(2) + predictor(2) + index(1)
-    private const val PAYLOAD_SIZE = HEADER + FRAME_SAMPLES / 2 // 165 bytes
+    private const val FRAME_MS = 20L
+    private const val LISTEN_HEADER = 3                         // slot(1) + seq(2)
+    private const val MAX_RX_OPUS = 400                         // is se bada packet kharab maan kar chhor do
     const val SELF_SLOT = -1
 
     private val main = Handler(Looper.getMainLooper())
@@ -68,6 +70,7 @@ object VoiceEngine {
     @Volatile private var muted = false
     @Volatile private var capturing = false
     private var captureThread: Thread? = null
+    @Volatile private var captureGen = 0
 
     private val lastHeard = ConcurrentHashMap<Int, Long>()
     @Volatile private var selfLevelUntil = 0L
@@ -104,6 +107,8 @@ object VoiceEngine {
             routeAudio(app)
             main.post(sweeper)
         }
+        // LISTEN / SPEAK sockets (/ws se alag). SPEAK sirf tab jab mic permission ho.
+        VoiceTransport.start(app, hasPermission) { frame -> onListenFrame(frame) }
         if (hasPermission) startCapture()
         // Foreground service: app background/screen off hone par bhi mic aur awaz chalti rahe.
         VoiceService.ensureRunning(app)
@@ -115,6 +120,7 @@ object VoiceEngine {
         if (granted && running) {
             micOn = true
             muted = false
+            VoiceTransport.setSpeakEnabled(true)
             startCapture()
             // Permission ab mili hai: service ko microphone type ke sath dobara declare karo.
             VoiceService.ensureRunning(context.applicationContext)
@@ -125,16 +131,13 @@ object VoiceEngine {
         if (!running) return
         running = false
         capturing = false
+        synchronized(this) { captureGen++ }
         main.removeCallbacks(sweeper)
+        VoiceTransport.stop()
         val t = captureThread
         captureThread = null
-        try { t?.join(600) } catch (_: InterruptedException) {}
-        synchronized(players) {
-            for (i in players.indices) {
-                players[i]?.release()
-                players[i] = null
-            }
-        }
+        try { t?.join(300) } catch (_: InterruptedException) {}
+        releaseAllPlayers()
         lastHeard.clear()
         stopMusic()
         restoreAudio()
@@ -308,12 +311,13 @@ object VoiceEngine {
     private fun startCapture() {
         if (capturing || !running) return
         capturing = true
-        val t = Thread({ captureLoop() }, "voice-capture")
+        val gen = ++captureGen
+        val t = Thread({ captureLoop(gen) }, "voice-capture")
         captureThread = t
         t.start()
     }
 
-    private fun captureLoop() {
+    private fun captureLoop(gen: Int) {
         // Awaaz ka thread sab se unchi priority par — video / UI ki wajah se phone busy ho to bhi mic ke frame na chhutein
         try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) } catch (_: Exception) { }
         var rec: AudioRecord? = null
@@ -346,11 +350,11 @@ object VoiceEngine {
             } catch (_: Exception) {}
 
             val pcm = ShortArray(FRAME_SAMPLES)
-            val enc = AdpcmEncoder()
-            var seq = 0
+            val enc = OpusFrameEncoder()
             var recording = false
+            val alive = { running && gen == captureGen }
 
-            while (running) {
+            while (alive()) {
                 if (muted) {
                     if (recording) {
                         try { rec.stop() } catch (_: Exception) {}
@@ -359,10 +363,7 @@ object VoiceEngine {
                     if (musicOn) {
                         // Mic band hai par music chal raha hai: sirf music frames (music ki apni ghadi se).
                         val m = try { musicQueue.poll(40, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { break }
-                        if (m != null) {
-                            BackendClient.sendVoiceFrame(enc.encode(m, seq))
-                            seq = (seq + 1) and 0xFFFF
-                        }
+                        if (m != null) enc.encode(m)?.let { VoiceTransport.sendSpeak(it) }
                         continue
                     }
                     try { Thread.sleep(60) } catch (_: InterruptedException) { break }
@@ -381,7 +382,7 @@ object VoiceEngine {
                     }
                 }
                 var got = 0
-                while (got < FRAME_SAMPLES && running && !muted) {
+                while (got < FRAME_SAMPLES && alive() && !muted) {
                     val n = rec.read(pcm, got, FRAME_SAMPLES - got)
                     if (n <= 0) break
                     got += n
@@ -406,43 +407,106 @@ object VoiceEngine {
                         }
                     }
                 }
-                BackendClient.sendVoiceFrame(enc.encode(pcm, seq))
-                seq = (seq + 1) and 0xFFFF
+                enc.encode(pcm)?.let { VoiceTransport.sendSpeak(it) }   // DTX (khamoshi) par null — kuch nahi bhejna
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {   // Throwable: Opus library na mile (NoClassDefFoundError) to bhi app crash na ho
             Log.w(TAG, "capture error: ${e.message}")
         } finally {
             try { rec?.stop() } catch (_: Exception) {}
             try { aec?.release() } catch (_: Exception) {}
             try { ns?.release() } catch (_: Exception) {}
             try { rec?.release() } catch (_: Exception) {}
-            capturing = false
+            if (gen == captureGen) capturing = false
         }
     }
 
     // ------------------------------------------------------------------
-    // Playback (server -> speaker)
+    // Playback (LISTEN socket -> speaker)
     // ------------------------------------------------------------------
-    // BackendClient ke binary callback se: [slot][payload].
-    fun onIncoming(data: ByteArray) {
-        if (!running || roomMuted || data.size != 1 + PAYLOAD_SIZE) return
-        val slot = data[0].toInt()
-        if (slot !in 0..9) return
-        val pcm = AdpcmDecoder.decode(data, 1) ?: return
-        lastHeard[slot] = System.currentTimeMillis()
-        val p = synchronized(players) {
-            players[slot] ?: Player().also { players[slot] = it }
+    // Purana /ws wala rasta ab istemal nahi hota. BackendClient abhi bhi yeh call kare to bina nuqsan ignore hota hai
+    // (warna ADPCM-zamane ka frame Opus decoder mein jata). Compile na tootne ke liye function rakha hai.
+    fun onIncoming(data: ByteArray) { /* ignore: voice ab LISTEN socket se aati hai */ }
+
+    // LISTEN socket ka frame: [1 byte slot][2 byte seq][opus].
+    private fun onListenFrame(data: ByteArray) {
+        try {
+            if (!running || roomMuted) return
+            if (data.size < LISTEN_HEADER + 1 || data.size > LISTEN_HEADER + MAX_RX_OPUS) return
+            val slot = data[0].toInt() and 0xFF
+            if (slot > 9) return
+            val seq = ((data[1].toInt() and 0xFF) shl 8) or (data[2].toInt() and 0xFF)
+            val pkt = data.copyOfRange(LISTEN_HEADER, data.size)
+            lastHeard[slot] = System.currentTimeMillis()
+            val p = synchronized(players) {
+                players[slot] ?: Player().also { players[slot] = it }
+            }
+            p.offer(seq, pkt)
+        } catch (e: Throwable) {
+            // OkHttp ke thread par exception se app crash na ho
+            Log.w(TAG, "listen frame error: ${e.message}")
         }
-        p.offer(pcm)
+    }
+
+    private fun releaseAllPlayers() {
+        val victims = ArrayList<Player>()
+        synchronized(players) {
+            for (i in players.indices) {
+                players[i]?.let { victims.add(it) }
+                players[i] = null
+            }
+        }
+        if (victims.isEmpty()) return
+        // join() main thread par na ho (ANR se bachao)
+        Thread({ victims.forEach { it.release() } }, "voice-release").start()
+    }
+
+    // Jo seat 30 second se chup hai, uska AudioTrack + thread chhod do (10 seats = 10 thread hamesha zinda na rahein).
+    private fun reapIdlePlayers(now: Long) {
+        val victims = ArrayList<Player>()
+        synchronized(players) {
+            for (i in players.indices) {
+                val p = players[i] ?: continue
+                if (now - (lastHeard[i] ?: 0L) > IDLE_RELEASE_MS) {
+                    players[i] = null
+                    victims.add(p)
+                }
+            }
+        }
+        if (victims.isEmpty()) return
+        Thread({ victims.forEach { it.release() } }, "voice-reap").start()
     }
 
     // Jitter buffer (20 ms ke frames mein). Net achha ho to kam delay; awaaz atakne lage to khud badhta hai, phir shaant hone par ghatta hai.
-    private const val JITTER_MIN = 3     // 60 ms
-    private const val JITTER_START = 4   // 80 ms (pehle sirf 40 ms tha — mobile net par bahut kam)
-    private const val JITTER_MAX = 10    // 200 ms
+    private const val JITTER_MIN = 3        // 60 ms
+    private const val JITTER_START = 4      // 80 ms
+    private const val JITTER_MAX = 10       // 200 ms — isse zyada kabhi jama nahi hota (purane frame hata diye jate hain)
+    private const val MAX_PLC = 3           // itne frame tak gum ho to PLC/FEC; isse bade gap par seedha aage barh jao
+    private const val PLC_FILL_MS = 40L     // packet late ho to itni der PLC se bharo, phir chup (track khud khali hota hai)
+    private const val IDLE_PAUSE_MS = 250L  // itni der packet na aaye to track pause (naye bolne par dobara prebuffer)
+    private const val RESYNC_MS = 600L      // itni khamoshi ke baad seq naye sire se (DTX / sender restart)
+    private const val LATE_RESET = 50L      // itna peeche ka seq = sender restart, late packet nahi
+    private const val IDLE_RELEASE_MS = 30_000L
 
+    private const val K_NORMAL = 0
+    private const val K_FEC = 1
+    private const val K_PLC = 2
+    private const val K_EMPTY = 3
+    private const val K_RESTART = 4
+
+    // Ek seat: apna Opus decoder + jitter buffer + AudioTrack + play thread.
+    // Network thread sirf offer() karta hai (lock ke andar chhota kaam). Decoder sirf play thread chhoota hai.
     private class Player {
-        private val queue = ArrayBlockingQueue<ShortArray>(32)
+        private val lock = ReentrantLock()
+        private val cond = lock.newCondition()
+        private val buf = TreeMap<Long, ByteArray>()     // unwrapped seq -> opus packet (sorted)
+        private var hasHighest = false
+        private var highest = 0L
+        private var expected = 0L                        // agla seq jo bajna hai
+        private var hasPlayed = false
+        private var restart = false
+        private var lastArrival = 0L
+        private var outPkt: ByteArray? = null            // sirf play thread padhta/likhta hai
+
         // Play shuru karne se pehle itne frame jama hon (atakne par badhta hai)
         @Volatile private var target = JITTER_START
         @Volatile private var alive = true
@@ -479,49 +543,155 @@ object VoiceEngine {
             try { track?.setPreferredDevice(dev) } catch (_: Exception) {}
         }
 
-        fun offer(pcm: ShortArray) {
-            // Delay na badhe: bahut peeche aa jayein to sirf sabse PURANE kuch frame hatao.
-            // (Pehle 10 se zyada hote hi poori queue saaf ho jati thi = ~200 ms awaaz ek saath gayab, isi se "awaaz kat-kat" lagti thi.)
-            if (queue.size >= target + 5) {
-                queue.poll(); queue.poll(); queue.poll()
+        // 16-bit seq ko lamba (wrap-free) number banao.
+        private fun unwrapLocked(seq: Int): Long {
+            if (!hasHighest) { hasHighest = true; highest = seq.toLong(); return highest }
+            val delta = ((seq - (highest and 0xFFFFL).toInt() + 0x8000) and 0xFFFF) - 0x8000
+            val u = highest + delta
+            if (u > highest) highest = u
+            return u
+        }
+
+        private fun resetLocked() {
+            buf.clear()
+            hasHighest = false
+            hasPlayed = false
+            restart = true
+        }
+
+        fun offer(seq: Int, pkt: ByteArray) {
+            if (!alive) return
+            val now = SystemClock.elapsedRealtime()
+            lock.lock()
+            try {
+                // lambi khamoshi (DTX) ke baad ya sender restart par naya sire se shuru
+                if (hasHighest && now - lastArrival > RESYNC_MS) resetLocked()
+                lastArrival = now
+                var u = unwrapLocked(seq)
+                if (hasPlayed && u < expected) {
+                    if (expected - u <= LATE_RESET) return          // late packet — jis ka waqt guzar gaya
+                    resetLocked(); u = unwrapLocked(seq)            // bohat peeche = sender ne seq dobara 0 se shuru kiya
+                }
+                if (buf.containsKey(u)) return                      // duplicate
+                buf[u] = pkt
+                // Delay 200 ms se na badhe: bahut jama ho jaye to sab se PURANE frame hatao, aur wahin se aage barho
+                var dropped = false
+                while (buf.size > JITTER_MAX) { buf.pollFirstEntry(); dropped = true }
+                if (dropped && hasPlayed) expected = buf.firstKey()
+                cond.signal()
+            } finally {
+                lock.unlock()
             }
-            if (!queue.offer(pcm)) { queue.poll(); queue.offer(pcm) }
+        }
+
+        // Naya bolna: pehla packet aane tak ruko, phir target frame jama hone tak (zyada se zyada target*20 ms + 60 ms).
+        private fun waitForStart(): Boolean {
+            lock.lock()
+            try {
+                while (alive && buf.isEmpty()) cond.await(200, TimeUnit.MILLISECONDS)
+                if (!alive) return false
+                var left = TimeUnit.MILLISECONDS.toNanos(target * FRAME_MS + 60L)
+                while (alive && buf.size < target && left > 0L) left = cond.awaitNanos(left)
+                if (!alive || buf.isEmpty()) return false
+                expected = buf.firstKey()
+                hasPlayed = true
+                restart = false
+                return true
+            } finally {
+                lock.unlock()
+            }
+        }
+
+        // Agla frame kaise bajana hai: normal / FEC (agla packet pichla gum frame bachata hai) / PLC / kuch nahi.
+        private fun takeNext(): Int {
+            lock.lock()
+            try {
+                var waited = false
+                while (alive) {
+                    if (restart) return K_RESTART
+                    val first = buf.firstEntry()
+                    if (first == null) {
+                        if (waited) return K_EMPTY
+                        waited = true
+                        cond.await(FRAME_MS, TimeUnit.MILLISECONDS)   // ek frame tak packet ka intezaar
+                        continue
+                    }
+                    val key = first.key
+                    if (key < expected) { buf.pollFirstEntry(); continue }
+                    if (key == expected) {
+                        buf.pollFirstEntry(); expected++
+                        outPkt = first.value
+                        return K_NORMAL
+                    }
+                    val gap = key - expected
+                    if (gap > MAX_PLC) { expected = key; continue }   // bada gap: PLC se shor banane ke bajaye seedha aage
+                    if (gap == 1L) {
+                        expected++
+                        outPkt = first.value                          // packet buf mein rehta hai, agle round mein normal bajega
+                        return K_FEC
+                    }
+                    expected++
+                    return K_PLC
+                }
+                return K_EMPTY
+            } finally {
+                lock.unlock()
+            }
         }
 
         private fun underruns(t: AudioTrack): Int =
-            try { t.underrunCount } catch (_: Exception) { 0 }
+            if (Build.VERSION.SDK_INT < 24) 0 else try { t.underrunCount } catch (_: Exception) { 0 }
+
+        private fun idle(t: AudioTrack) {
+            try { t.pause(); t.flush() } catch (_: Exception) {}
+        }
 
         private fun loop() {
             try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) } catch (_: Exception) { }
             val t = track ?: return
+            val dec = try {
+                OpusFrameDecoder()
+            } catch (e: Throwable) {
+                Log.w(TAG, "opus decoder init failed: ${e.message}")
+                return
+            }
+            val pcm = ShortArray(FRAME_SAMPLES)
             var started = false
             var lastUnder = 0
-            var calmSince = System.currentTimeMillis()
+            var calmSince = SystemClock.elapsedRealtime()
+            var emptyMs = 0L
             try {
                 while (alive) {
-                    val f = queue.poll(200, TimeUnit.MILLISECONDS)
-                    if (f == null) {
-                        // khamoshi — agli dafa naye sire se (kam delay ke saath) shuru karo
-                        if (started) {
-                            try { t.pause(); t.flush() } catch (_: Exception) {}
-                            started = false
+                    if (!started && !waitForStart()) continue
+                    var kind = takeNext()
+                    if (kind == K_RESTART) { idle(t); started = false; emptyMs = 0L; continue }
+                    if (kind == K_EMPTY) {
+                        if (!started) continue
+                        emptyMs += FRAME_MS
+                        if (emptyMs <= PLC_FILL_MS) {
+                            kind = K_PLC                              // chhota atkaav: PLC se bharo (expected aage nahi barhta)
+                        } else {
+                            if (emptyMs >= IDLE_PAUSE_MS) { idle(t); started = false; emptyMs = 0L }
+                            continue                                  // track khud khamoshi bajata hai
                         }
-                        continue
+                    } else {
+                        emptyMs = 0L
                     }
-                    t.write(f, 0, f.size)
+                    val p = outPkt
+                    val ok = when (kind) {
+                        K_NORMAL -> p != null && dec.decode(p, pcm)
+                        K_FEC -> p != null && dec.decodeFec(p, pcm)
+                        else -> dec.conceal(pcm)
+                    }
+                    if (!ok) continue
+                    t.write(pcm, 0, FRAME_SAMPLES)
+                    val now = SystemClock.elapsedRealtime()
                     if (!started) {
-                        // target frame jama hone ka intezaar (zyada se zyada target*20 ms + 60 ms), phir play
-                        val need = target - 1
-                        val deadline = System.currentTimeMillis() + target * 20L + 60L
-                        while (alive && queue.size < need && System.currentTimeMillis() < deadline) {
-                            Thread.sleep(5)
-                        }
                         t.play()
                         started = true
                         lastUnder = underruns(t)
-                        calmSince = System.currentTimeMillis()
+                        calmSince = now
                     } else {
-                        val now = System.currentTimeMillis()
                         val u = underruns(t)
                         if (u > lastUnder) {
                             // Frame late aaye (net atka) — buffer bada karo aur kuch frame jama kar ke dobara chalo
@@ -564,96 +734,8 @@ object VoiceEngine {
             for ((slot, t) in lastHeard) if (now - t < 450) s.add(slot)
             if (now < selfLevelUntil && !muted) s.add(SELF_SLOT)
             if (s != speaking) speaking = s
+            reapIdlePlayers(now)
             main.postDelayed(this, 150)
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // IMA-ADPCM
-    // ------------------------------------------------------------------
-    private val STEP = intArrayOf(
-        7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
-        50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230,
-        253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963,
-        1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327,
-        3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487,
-        12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767
-    )
-    private val INDEX_ADJ = intArrayOf(-1, -1, -1, -1, 2, 4, 6, 8)
-
-    private class AdpcmEncoder {
-        private var pred = 0
-        private var idx = 0
-
-        fun encode(pcm: ShortArray, seq: Int): ByteArray {
-            val out = ByteArray(PAYLOAD_SIZE)
-            out[0] = (seq shr 8).toByte()
-            out[1] = seq.toByte()
-            out[2] = (pred shr 8).toByte()
-            out[3] = pred.toByte()
-            out[4] = idx.toByte()
-            var o = HEADER
-            var i = 0
-            while (i < FRAME_SAMPLES) {
-                val a = sample(pcm[i].toInt())
-                val b = sample(pcm[i + 1].toInt())
-                out[o++] = (a or (b shl 4)).toByte()
-                i += 2
-            }
-            return out
-        }
-
-        private fun sample(s: Int): Int {
-            val step = STEP[idx]
-            var diff = s - pred
-            var code = 0
-            if (diff < 0) { code = 8; diff = -diff }
-            var temp = step
-            var vp = step shr 3
-            if (diff >= temp) { code = code or 4; diff -= temp; vp += step }
-            temp = temp shr 1
-            if (diff >= temp) { code = code or 2; diff -= temp; vp += step shr 1 }
-            temp = temp shr 1
-            if (diff >= temp) { code = code or 1; vp += step shr 2 }
-            pred += if ((code and 8) != 0) -vp else vp
-            if (pred > 32767) pred = 32767
-            if (pred < -32768) pred = -32768
-            idx += INDEX_ADJ[code and 7]
-            if (idx < 0) idx = 0
-            if (idx > 88) idx = 88
-            return code
-        }
-    }
-
-    private object AdpcmDecoder {
-        // data[offset..] = [seq2][pred2][idx1][160 byte nibbles]
-        fun decode(data: ByteArray, offset: Int): ShortArray? {
-            if (data.size < offset + PAYLOAD_SIZE) return null
-            var pred = ((data[offset + 2].toInt() shl 8) or (data[offset + 3].toInt() and 0xFF)).toShort().toInt()
-            var idx = data[offset + 4].toInt() and 0xFF
-            if (idx > 88) idx = 88
-            val out = ShortArray(FRAME_SAMPLES)
-            var o = 0
-            var p = offset + HEADER
-            for (n in 0 until FRAME_SAMPLES / 2) {
-                val b = data[p++].toInt() and 0xFF
-                for (k in 0..1) {
-                    val code = if (k == 0) (b and 0x0F) else (b shr 4)
-                    val step = STEP[idx]
-                    var vp = step shr 3
-                    if ((code and 4) != 0) vp += step
-                    if ((code and 2) != 0) vp += step shr 1
-                    if ((code and 1) != 0) vp += step shr 2
-                    pred += if ((code and 8) != 0) -vp else vp
-                    if (pred > 32767) pred = 32767
-                    if (pred < -32768) pred = -32768
-                    idx += INDEX_ADJ[code and 7]
-                    if (idx < 0) idx = 0
-                    if (idx > 88) idx = 88
-                    out[o++] = pred.toShort()
-                }
-            }
-            return out
         }
     }
 }
