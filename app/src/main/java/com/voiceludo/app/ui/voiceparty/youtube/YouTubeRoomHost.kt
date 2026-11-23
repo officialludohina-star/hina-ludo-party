@@ -1,6 +1,8 @@
 package com.voiceludo.app.ui.voiceparty.youtube
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -101,6 +103,8 @@ fun rememberYouTubeRoomHost(roomId: String?): YouTubeRoomHost {
 fun YouTubeInlinePlayer(host: YouTubeRoomHost, modifier: Modifier = Modifier) {
     val c = host.controller ?: return
     val hasVideo = c.videoId != null
+    val ctx = LocalContext.current
+    val isDebug = (ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     Box(
         modifier = modifier
@@ -113,12 +117,30 @@ fun YouTubeInlinePlayer(host: YouTubeRoomHost, modifier: Modifier = Modifier) {
         // hardware video ko kaala kar sakta hai.
         AndroidView(
             factory = { c.webView },
+            // Dikhne wali video ke waqt WebView ko pakka "visible + resumed" rakho (detached/paused WebView mein tasveer nahi banti)
+            update = { v ->
+                if (hasVideo) {
+                    v.visibility = View.VISIBLE
+                    v.onResume()
+                }
+            },
             modifier = if (hasVideo) {
                 Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)
             } else {
                 Modifier.size(1.dp)
             }
         )
+        if (hasVideo && isDebug && c.debugText.isNotEmpty()) {
+            Text(
+                text = c.debugText,
+                color = Color(0xFF80DEEA),
+                fontSize = 10.sp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .background(Color(0x88000000))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            )
+        }
         if (hasVideo && c.statusText.isNotEmpty()) {
             Text(
                 text = c.statusText,

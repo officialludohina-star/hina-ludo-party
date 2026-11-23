@@ -78,6 +78,8 @@ dependencies {
     // bhejne ke liye — dono hi plain HTTP/WS calls hain, isliye halki si OkHttp
     // library kaafi hai (koi bhaari Retrofit/Ktor waghera nahi chahiye).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // YouTube player WebView: iframe ke andar H.264 ko tarjeeh dene wali script (document-start) ke liye
+    implementation("androidx.webkit:webkit:1.11.0")
     // Admin panel se aane wali .svga animation files chalane ke liye
     implementation("com.github.yyued:SVGAPlayer-Android:2.6.1")
 

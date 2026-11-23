@@ -3,6 +3,7 @@ package com.voiceludo.app.ui.voiceparty.youtube
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import android.util.Log
@@ -17,6 +18,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.RequiresApi
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 
 // ============================================================================
@@ -33,6 +36,15 @@ import org.json.JSONObject
 //  2) Har stage ki khabar Kotlin ko jati hai (api/ready/error/network/renderer crash) aur screen par saaf likha aata hai;
 //     controller 12 sec mein player ready na ho to page ek baar khud reload karta hai.
 //  3) Debug build mein chrome://inspect se WebView dekh sakte hain; Logcat tag "YTWeb".
+//
+// "AWAZ AATI HAI PAR VIDEO KAALI" ka ilaaj (player chal raha hai, sirf tasveer nahi banti):
+//  4) Kai phones par VP9/AV1 ka hardware decoder kharab hota hai: YouTube wahi codec chunta hai, awaz theek chalti hai
+//     (audio alag codec) par video frame kabhi nahi banta. YouTube ka player cross-origin iframe mein hai, isliye
+//     page ki JS wahan nahi pahunchti. Is liye WebViewCompat.addDocumentStartJavaScript se youtube.com ke har frame mein
+//     (document shuru hone se pehle) VP9/AV1 ko "supported nahi" bata dete hain -> YouTube H.264 (avc1) bhejta hai,
+//     jo har phone par chalta hai. (Sirf is chhote player par asar; 4K/60fps VP9 ki zaroorat nahi.)
+//  5) Page mein iframe ka size CSS se 100% rehta hai; resize par / video chalte hi agar iframe chhota (<100px) mile to
+//     wapis 100% kar dete hain. Video shuru hote hi WebView ko ek dafa dobara layout + invalidate (repaint) bhi karate hain.
 // ============================================================================
 
 private const val TAG = "YTWeb"
@@ -42,6 +54,38 @@ internal const val YT_MIN_PLAYER_PX = 200
 
 // YouTube embedded player app ki pehchaan (Referer/origin) maangta hai: mobile app ke liye "https://<package name>".
 internal fun ytBaseUrl(context: Context): String = "https://" + context.packageName
+
+// youtube.com ke har frame mein, document shuru hone se pehle chalti hai. VP9/VP8/AV1 ko "supported nahi" batati hai.
+private const val H264_ONLY_JS = """
+(function () {
+  try {
+    var bad = /vp0?9|vp0?8|av01|av1/i;
+    var ms = window.MediaSource || window.WebKitMediaSource;
+    if (ms && ms.isTypeSupported) {
+      var orig = ms.isTypeSupported.bind(ms);
+      ms.isTypeSupported = function (t) { return bad.test(String(t)) ? false : orig(t); };
+    }
+    var proto = window.HTMLMediaElement && HTMLMediaElement.prototype;
+    if (proto && proto.canPlayType) {
+      var oc = proto.canPlayType;
+      proto.canPlayType = function (t) { return bad.test(String(t)) ? '' : oc.call(this, t); };
+    }
+  } catch (e) {}
+})();
+"""
+private val H264_ORIGINS = setOf("https://www.youtube.com", "https://www.youtube-nocookie.com")
+
+private fun installH264Preference(wv: WebView) {
+    try {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(wv, H264_ONLY_JS, H264_ORIGINS)
+        } else {
+            Log.w(TAG, "WebView is purana hai: H.264 preference nahi lag saki (Android System WebView update karein)")
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "H.264 preference error: ${e.message}")
+    }
+}
 
 private const val YT_PAGE_HTML = """
 <!DOCTYPE html>
@@ -69,7 +113,10 @@ private const val YT_PAGE_HTML = """
       events: {
         onReady: function () { ready = true; send({ ev: 'ready' }); flush(); },
         onStateChange: function (e) {
-          send({ ev: 'state', state: e.data, time: player.getCurrentTime(), duration: player.getDuration() });
+          if (e.data === 1) healIframe();
+          var r = iframeRect();
+          send({ ev: 'state', state: e.data, time: player.getCurrentTime(), duration: player.getDuration(),
+                 w: r.w, h: r.h, q: quality() });
         },
         onError: function (e) { send({ ev: 'error', code: e.data }); },
         onAutoplayBlocked: function () { send({ ev: 'blocked' }); }
@@ -82,9 +129,24 @@ private const val YT_PAGE_HTML = """
 
   function onYouTubeIframeAPIReady() { apiReady = true; send({ ev: 'api' }); tryCreate(); }
   function ytInit() { wantInit = true; tryCreate(); }
-  function ytResize() {
-    try { if (player && player.setSize) player.setSize(window.innerWidth, window.innerHeight); } catch (e) {}
+
+  // Iframe ka size sirf CSS (#player 100%) se chale. Chhota mile to wapis theek.
+  function iframeRect() {
+    try { var r = player.getIframe().getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; }
+    catch (e) { return { w: -1, h: -1 }; }
   }
+  function healIframe() {
+    try {
+      var f = player.getIframe(), r = f.getBoundingClientRect();
+      if (r.width < 100 || r.height < 100) {
+        f.removeAttribute('width'); f.removeAttribute('height');
+        f.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;border:0;';
+      }
+    } catch (e) {}
+  }
+  function ytResize() { healIframe(); }
+  window.addEventListener('resize', function () { if (player) healIframe(); });
+  function quality() { try { return player.getPlaybackQuality(); } catch (e) { return ''; } }
 
   // Player ready hone se pehle aayi commands queue mein rehti hain, phir kramwar chalti hain
   function run(c) {
@@ -166,6 +228,9 @@ internal fun createYouTubeWebView(
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
         webChromeClient = object : WebChromeClient() {
+            // Kuch WebView versions video poster na milne par video ka surface nahi banate
+            override fun getDefaultVideoPoster(): Bitmap? = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+
             override fun onConsoleMessage(m: ConsoleMessage?): Boolean {
                 if (m != null) Log.d(TAG, "console: ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
                 return true
@@ -208,6 +273,7 @@ internal fun createYouTubeWebView(
             }
         }
         addJavascriptInterface(YtBridge(onMsg), "Android")
+        installH264Preference(this)      // page load se PEHLE
         loadYouTubePage(this)
     }
 }

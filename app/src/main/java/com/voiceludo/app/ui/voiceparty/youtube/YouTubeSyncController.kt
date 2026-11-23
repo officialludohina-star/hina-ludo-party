@@ -41,6 +41,8 @@ class YouTubeSyncController(context: Context) {
     var currentTime by mutableStateOf(0.0); private set
     var duration by mutableStateOf(0.0); private set
     var statusText by mutableStateOf(""); private set
+    // Sirf debug build ki video screen par chhoti line: "state=1 frame=688x387 q=hd720" (kaali screen ka karan pakadne ke liye)
+    var debugText by mutableStateOf(""); private set
 
     // ---- Sync state ----
     var roomId: String? = null; private set
@@ -269,11 +271,16 @@ class YouTubeSyncController(context: Context) {
                 currentTime = o.optDouble("t", currentTime)
                 duration = o.optDouble("d", duration)
             }
-            "state" -> onPlayerState(
-                state = o.optInt("state", -99),
-                time = o.optDouble("time", currentTime),
-                dur = o.optDouble("duration", duration)
-            )
+            "state" -> {
+                val st = o.optInt("state", -99)
+                debugText = "state=$st frame=${o.optInt("w", -1)}x${o.optInt("h", -1)} q=${o.optString("q")}"
+                Log.d(TAG, debugText)
+                onPlayerState(
+                    state = st,
+                    time = o.optDouble("time", currentTime),
+                    dur = o.optDouble("duration", duration)
+                )
+            }
             "error" -> statusText = errorText(o.optInt("code"))
             "blocked" -> statusText = "Autoplay was blocked. Tap Play."
             "apifail" -> if (!playerReady) statusText = "Cannot reach YouTube. Check your internet connection."
@@ -294,9 +301,28 @@ class YouTubeSyncController(context: Context) {
         currentTime = time
         duration = dur
         playing = state == 1
-        if (state == 1) statusText = ""
+        if (state == 1) {
+            statusText = ""
+            nudgeRepaint()
+        }
         if (isApplyingRemoteSync && (state == 1 || state == 2 || state == 5)) releaseRemoteLock()
         if (state == 0) statusText = "Video ended"
+    }
+
+    // Video chalte hi WebView ko layout + repaint karao (kuch phones par pehla frame tab tak nahi banta jab tak view invalidate na ho)
+    private fun nudgeRepaint() {
+        if (destroyed) return
+        val kick = Runnable {
+            if (!destroyed) {
+                webView.onResume()
+                webView.requestLayout()
+                webView.invalidate()
+                runJs("ytResize()")
+            }
+        }
+        main.post(kick)
+        main.postDelayed(kick, 600)
+        main.postDelayed(kick, 2000)
     }
 
     private fun beginRemoteLock() {
