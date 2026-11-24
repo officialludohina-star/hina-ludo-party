@@ -337,6 +337,8 @@ sealed class ServerMessage {
         val seats10Available: Boolean = false, val seatsOpen: Int = 5,
         // Screen par kitni seats dikhani hain: 5 (owner ne neeche wale chhupa diye) ya 10
         val seatsShown: Int = 10,
+        // Team Mode: 10 mic 2-2 ki jodi mein dikhte hain (backend team_mode)
+        val teamMode: Boolean = false,
         // ROOM ki apni DP (owner ki profile DP se alag); khali = owner ki DP
         val roomAvatar: String = ""
     ) : ServerMessage()
@@ -383,7 +385,7 @@ sealed class ServerMessage {
     // Mic emoji (GIF): kis seat par, kis emoji id ka
     data class PartyEmoji(val seat: Int, val gameId: Long, val emojiId: String) : ServerMessage()
     // Royal 3/4/5 ki entry-patti / take-mic SVGA ka chhote waqt ka signed link (server sirf tab deta hai jab room mein us level ka Royal user ho)
-    data class RoyalFx(val kind: String, val level: Int, val url: String) : ServerMessage()
+    data class RoyalFx(val kind: String, val level: Int, val url: String, val ok: Boolean = false) : ServerMessage()
     // PAID gift: server ne paisa kaat liya, room ke sab ko aata hai (bhejne wala -> lene wala)
     data class PartyGift(val name: String, val gameId: Long, val toName: String, val toGameId: Long, val giftId: String, val giftName: String, val count: Int = 1, val coins: Boolean = false, val payout: Long = 0L, val royal: Int = 0, val vip: String = "", val anim: String = "", val animMax: Int = 0, val snd: String = "", val vol: Int = 100) : ServerMessage()
     // Bade gift par SAB rooms mein upar chalne wali patti
@@ -900,6 +902,7 @@ object BackendClient {
     // Kick: duration "2h" (2 ghante) ya "1y" (1 saal) — server room se nikal deta hai aur itni der entry band.
     // Mic Settings: 5 ya 10 mic (10 sirf tab jab room ke liye available ho — server bhi check karta hai)
     fun partySetSeatMode(seats: Int) = partyAdminAmount("seat_mode", seats.toLong())
+    fun partySetTeamMode(on: Boolean) = partyAdminAmount("team_mode", if (on) 1L else 0L)
 
     // Room ki apni DP: pehle uploadAvatar() se hosted URL lo, phir yeh (sirf owner). Khali = owner ki DP par wapas.
     fun partyRoomAvatar(url: String) = partyAdminStr("room_avatar", url)
@@ -935,7 +938,7 @@ object BackendClient {
     fun partyEmoji(id: String) {
         send(JSONObject().put("type", "party_emoji").put("text", id))
     }
-    // Royal animation (kind = "entry" | "takemic", level 3..5) ka signed link maango — jawab ServerMessage.RoyalFx
+    // Royal animation (kind = "entry" | "takemic", level 3..5) ki ijazat maango (check server karta hai) — jawab ServerMessage.RoyalFx (ok = true)
     fun royalFx(kind: String, level: Int) {
         send(JSONObject().put("type", "royal_fx").put("text", kind).put("seat", level))
     }
@@ -1552,6 +1555,7 @@ object BackendClient {
                         seatsUnlockLevel = obj.optInt("seats_unlock_level", 10), roomLevel = obj.optLong("room_level"),
                         seats10Available = obj.optBoolean("seats10_available"), seatsOpen = obj.optInt("seats_open", 5),
                         seatsShown = obj.optInt("seats_shown", 10),
+                        teamMode = obj.optBoolean("team_mode", false),
                         roomAvatar = obj.optString("room_avatar")
                     )
                 }
@@ -1698,7 +1702,7 @@ object BackendClient {
                     ServerMessage.PartyTrophy(obj.optString("mode", "24h"), obj.optLong("total"), list)
                 }
                 "yt_load", "yt_play", "yt_pause", "yt_seek", "yt_sync", "yt_stop" -> ServerMessage.YouTube(parseYtEvent(obj))
-                "royal_fx" -> ServerMessage.RoyalFx(obj.optString("kind"), obj.optInt("level"), obj.optString("url"))
+                "royal_fx" -> ServerMessage.RoyalFx(obj.optString("kind"), obj.optInt("level"), obj.optString("url"), obj.optBoolean("ok", false))
                 "party_emoji" -> ServerMessage.PartyEmoji(obj.optInt("seat", -1), obj.optLong("game_id"), obj.optString("emoji"))
                 "party_sticker" -> ServerMessage.PartySticker(obj.optString("name"), obj.optLong("game_id"), obj.optString("sticker"), obj.optInt("count", 1))
                 "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false), obj.optString("avatar"), obj.optInt("royal", 0), obj.optString("vip"))

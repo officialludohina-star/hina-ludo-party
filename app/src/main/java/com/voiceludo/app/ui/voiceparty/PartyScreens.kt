@@ -1485,12 +1485,9 @@ fun PartyRoomScreen(navController: NavController) {
 
             // ---- 10 mic seats (2 line x 5). 6-10 room level kam ho to lock; tap par official error ----
             val seatsShown = st?.seatsShown ?: 10
-            for (rowStart in if (seatsShown >= 10) listOf(0, 5) else listOf(0)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = if (rowStart == 0) 10.dp else 8.dp, start = 8.dp, end = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    for (i in rowStart until rowStart + 5) {
+            val teamMode = st?.teamMode == true && seatsShown >= 10
+            // Ek seat (index i) — normal aur Team Mode dono layout isi ko istemal karte hain
+            val seatSlot: @Composable (Int) -> Unit = { i ->
                         val seat = st?.seats?.getOrNull(i)
                         val locked = seat?.locked ?: (i >= 5)
                         val ownerLocked = seat?.ownerLocked == true
@@ -1526,7 +1523,26 @@ fun PartyRoomScreen(navController: NavController) {
                                 }
                             }
                         }
+            }
+            if (teamMode) {
+                // Team Mode: 2-2 ki jodi — pehli line mein 1 jodi (mic 1-2), phir 2 line mein 2-2 jodiyan
+                val heartT = rememberHeartClock()
+                for ((rowNo, pairs) in listOf(listOf(0), listOf(1, 2), listOf(3, 4)).withIndex()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = if (rowNo == 0) 10.dp else 8.dp, start = 8.dp, end = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        for (p in pairs) {
+                            TeamPairSlot(heartT, { seatSlot(p * 2) }, { seatSlot(p * 2 + 1) })
+                        }
                     }
+                }
+            } else for (rowStart in if (seatsShown >= 10) listOf(0, 5) else listOf(0)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = if (rowStart == 0) 10.dp else 8.dp, start = 8.dp, end = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    for (i in rowStart until rowStart + 5) seatSlot(i)
                 }
             }
 
@@ -2003,9 +2019,12 @@ fun PartyRoomScreen(navController: NavController) {
     if (micModeDlg) {
         RoomChoiceDialog(
             "Mic Mode",
-            listOf("5" to "5 Mic  (hide the locked mics)", "10" to "10 Mic"),
-            if ((st?.seatsShown ?: 10) >= 10) "10" else "5",
-            onPick = { BackendClient.partySetSeatMode(it.toInt()); micModeDlg = false },
+            listOf("5" to "5 Mic  (hide the locked mics)", "10" to "10 Mic", "team" to "Team Mode  (2 mics together)"),
+            if (st?.teamMode == true) "team" else if ((st?.seatsShown ?: 10) >= 10) "10" else "5",
+            onPick = {
+                if (it == "team") BackendClient.partySetTeamMode(true) else BackendClient.partySetSeatMode(it.toInt())
+                micModeDlg = false
+            },
             onDismiss = { micModeDlg = false }
         )
     }
@@ -2035,7 +2054,7 @@ private fun RoyalEnterPanel(b: PartyJoinBanner, level: Int, roleText: String) {
         shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), Offset(0f, 2f), 4f)
     )
     Box(Modifier.width(300.dp).aspectRatio(4f)) {
-        // Admin panel se apni SVGA lagi ho to wohi; warna server wali (RoyalFxStore) — APK mein ab entry file nahi hai
+        // Admin panel se apni SVGA lagi ho to wohi; warna APK ke andar wali (RoyalFxStore: server ki ijazat par)
         val customEntry = royalEntryBgUrl(level)
         if (customEntry.isNotBlank()) SvgaStretch(customEntry, "", Modifier.matchParentSize())
         else SvgaFx("entry", level, Modifier.matchParentSize())
