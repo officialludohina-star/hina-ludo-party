@@ -26,7 +26,7 @@ import com.google.firebase.auth.GoogleAuthProvider
 object GoogleSignInHelper {
 
     private const val WEB_CLIENT_ID =
-        "427973149136-c5u5mdondn8frdcvjq55qf44eebjdf1p.apps.googleusercontent.com"
+        "111750442991-huq2nn4usev8vhdremgltmjjhvlfo44e.apps.googleusercontent.com"
 
     /** Success par Firebase ID token aur (agar mile) email wapis deta hai. */
     suspend fun signIn(
