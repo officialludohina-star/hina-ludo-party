@@ -88,6 +88,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -252,6 +253,8 @@ object PartyStore {
     val chat = mutableStateListOf<PartyChatLine>()
     // Room mein aaye stickers ki line (StickerOverlay ek ek karke dikhata hai)
     val stickerQueue = mutableStateListOf<PartyStickerEvent>()
+    // Mic emoji: seat index -> chal raha emoji (us seat ki DP ke upar GIF 2 baar chalti hai)
+    val emoji = androidx.compose.runtime.mutableStateMapOf<Int, PartyEmojiEvent>()
     // Bade gift ki patti (sab rooms mein upar chalti hai)
     val bannerQueue = mutableStateListOf<GiftBannerEvent>()
 
@@ -284,6 +287,9 @@ object PartyStore {
             is ServerMessage.PartyChatMsg -> {
                 chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official, avatar = msg.avatar, royal = msg.royal, vip = msg.vip))
                 while (chat.size > 150) chat.removeAt(0)
+            }
+            is ServerMessage.PartyEmoji -> if (state != null && msg.seat in 0..9) {
+                emoji[msg.seat] = PartyEmojiEvent(System.nanoTime(), msg.emojiId)
             }
             is ServerMessage.PartySticker -> if (state != null) {
                 stickerQueue.add(PartyStickerEvent(System.nanoTime(), msg.name, msg.stickerId, msg.count))
@@ -354,6 +360,7 @@ object PartyStore {
         kept = false
         chat.clear()
         stickerQueue.clear()
+        emoji.clear()
         bannerQueue.clear()
         rooms = emptyList()
         myRoomId = ""
@@ -372,6 +379,7 @@ object PartyStore {
         notice = null
         // chat ko yahan saaf nahi karte — wapas usi room mein aane par purana record dikhta rahe
         stickerQueue.clear()
+        emoji.clear()
         bannerQueue.clear()
     }
 }
@@ -1165,6 +1173,7 @@ fun PartyRoomScreen(navController: NavController) {
     var showPanel by remember { mutableStateOf(false) }     // DP tap -> Profile / Members / Moments
     var showSettings by remember { mutableStateOf(false) }  // panel ya Members ke gear se -> Settings
     var giftTo by remember { mutableStateOf(0L) }            // chat ke return-gift icon se: sheet mein pehle se select hone wala banda (0 = koi nahi)
+    var showEmoji by remember { mutableStateOf(false) }     // mic ke sath wala emoji button -> neeche emoji (GIF) sheet
     var showGifts by remember { mutableStateOf(false) }     // gift icon -> neeche Stickers ka sheet (4-4 ki line)
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
@@ -1471,7 +1480,8 @@ fun PartyRoomScreen(navController: NavController) {
                             muted = (isMe && !userMicOn) || (seat?.muted == true), locked = locked,
                             music = (seat?.music == true) || (isMe && VoiceEngine.musicOn),
                             royal = seat?.royal ?: 0, vip = seat?.vip ?: "",
-                            frame = com.voiceludo.app.net.FrameStore.frameOf(seat?.gameId ?: 0L)
+                            frame = com.voiceludo.app.net.FrameStore.frameOf(seat?.gameId ?: 0L),
+                            emoji = PartyStore.emoji[i]
                         ) {
                             when {
                                 locked && !ownerLocked -> toast(
@@ -1637,6 +1647,19 @@ fun PartyRoomScreen(navController: NavController) {
                             painter = painterResource(micRes),
                             contentDescription = if (userMicOn) "Mute mic" else "Unmute mic",
                             modifier = Modifier.size(40.dp).clip(CircleShape)
+                        )
+                    }
+                    // Emoji button (mic ke sath): tap par emoji sheet
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(Color(0xCC2A2A45))
+                            .border(1.dp, Color(0x55FFFFFF), CircleShape)
+                            .clickable { SoundManager.playClick(); showEmoji = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        coil.compose.AsyncImage(
+                            model = "file:///android_asset/emoji/thumb/grin.webp",
+                            contentDescription = "Emoji", modifier = Modifier.size(28.dp)
                         )
                     }
                 }
@@ -1863,6 +1886,16 @@ fun PartyRoomScreen(navController: NavController) {
         StickerOverlay(PartyStore.stickerQueue)
         GiftVideoOverlay()
         GiftBannerOverlay(PartyStore.bannerQueue)
+        if (showEmoji) {
+            EmojiSheet(
+                onPick = { id ->
+                    // Sirf mic seat par baithe user ke liye (button bhi tabhi dikhta hai)
+                    if (mySeat >= 0) BackendClient.partyEmoji(id)
+                    showEmoji = false
+                },
+                onDismiss = { showEmoji = false }
+            )
+        }
         if (showGifts) {
             StickerSheet(
                 initialTo = giftTo,
@@ -2090,7 +2123,7 @@ private fun MicSpeakingWave(modifier: Modifier = Modifier) {
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
     speaking: Boolean, muted: Boolean, locked: Boolean = false, music: Boolean = false,
-    royal: Int = 0, vip: String = "", frame: String = "", onClick: () -> Unit
+    royal: Int = 0, vip: String = "", frame: String = "", emoji: PartyEmojiEvent? = null, onClick: () -> Unit
 ) {
     // Mic seat par koi profile frame nahi dikhta (sirf DP)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(56.dp)) {
@@ -2111,13 +2144,14 @@ private fun MicSeat(
             if (taken) {
                 AvatarImage(avatar, 54.dp)
                 if (muted) {
-                    // Mic band: peela "mic off" icon (admin se apni image bhi lag sakti hai)
+                    // Mic band: peela "mic off" icon DP ke BEECH mein (poori DP par), badge/crown ke peeche chhupta nahi.
+                    // Admin se apni image (rmSeatMicOff) lagi ho to wohi.
                     val seatOffImg = AppConfigStore.element("rmSeatMicOff").image
                     if (seatOffImg.isNotBlank()) {
-                        RemoteArt(seatOffImg, Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape), ContentScale.Fit)
+                        RemoteArt(seatOffImg, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Fit)
                     } else Image(
                         painter = painterResource(R.drawable.room_ic_input_mic_off_fame), contentDescription = "Mic off",
-                        modifier = Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
+                        modifier = Modifier.fillMaxSize().clip(CircleShape)
                     )
                 }
             } else if (locked) {
@@ -2138,6 +2172,10 @@ private fun MicSeat(
                 )
             }
         }
+            // Mic emoji: seat ki DP ke bilkul upar GIF (2 baar), phir apne aap hat jati hai
+            if (taken && emoji != null) key(emoji.nonce) {
+                SeatEmojiOverlay(emoji) { if (PartyStore.emoji[index]?.nonce == emoji.nonce) PartyStore.emoji.remove(index) }
+            }
             // Music chal raha ho to profile se music-notes upar uthte hue (clip ke bahar, taake poore nazar aayein)
             if (music && taken) MusicNotes(Modifier.align(Alignment.TopCenter))
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe

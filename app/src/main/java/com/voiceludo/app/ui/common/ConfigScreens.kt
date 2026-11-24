@@ -280,6 +280,7 @@ fun runConfigAction(
         action == "openShop" -> navController.safeNavigate("vp_shop") { launchSingleTop = true }
         action == "openProfile" -> navController.safeNavigate("vp_profile_edit") { launchSingleTop = true }
         action == "openModeSelect" -> navController.safeNavigate("ludo_mode_select") { launchSingleTop = true }
+        action == "openTeam" || action == "startMode:team" -> navController.safeNavigate("team_mode_select") { launchSingleTop = true }
         action == "openHome" -> navController.safeNavigate("vp_home") { launchSingleTop = true }
         action == "openParty" -> navController.safeNavigate("vp_party") { launchSingleTop = true }
         action == "openEvents" -> navController.safeNavigate("vp_events") { launchSingleTop = true }
@@ -450,9 +451,12 @@ fun ConfigButtonsOverlay(
                     )
                     .size(size)
                     .cfgAnimation(b.animation)
-                    .clickable {
-                        runConfigAction(b.action, navController, context, onOpenSettings, onOpenGifts)
-                    },
+                    // Action khali ho to tap nahi pakadte — neeche ka card/button (jaise Team card) khud chalta hai
+                    .then(
+                        if (b.action.isNotBlank()) Modifier.clickable {
+                            runConfigAction(b.action, navController, context, onOpenSettings, onOpenGifts)
+                        } else Modifier
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 if (b.image.isNotBlank()) {

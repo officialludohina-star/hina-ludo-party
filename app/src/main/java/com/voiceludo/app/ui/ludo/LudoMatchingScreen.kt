@@ -71,6 +71,8 @@ fun LudoMatchingScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     // Server batata hai queue mein is key (mode + bet + players + magic) par abhi kitne log hain ("2/4 players ...")
     var foundCount by remember { mutableStateOf(1) }
+    // Queue mein baithe baaki players (naam + DP) — match se pehle bhi slots mein dikhte hain
+    var waiters by remember { mutableStateOf<List<com.voiceludo.app.net.Profile>>(emptyList()) }
     // Agar matchmaking ke doraan hi bekend se connection toot jaye (net drop)
     // to yeh true ho jata hai — NO_CONNECTION_ICON dikhane ke liye. Server khud
     // reconnect hote hi (BackendClient.reconnect()) join wapis nahi bhejta —
@@ -126,6 +128,7 @@ fun LudoMatchingScreen(
                 is ServerMessage.Waiting -> {
                     // Sirf ginti ("2/4") dikhate hain; poora raw message nahi.
                     Regex("(\\d+)/(\\d+)").find(msg.message)?.let { foundCount = it.groupValues[1].toIntOrNull() ?: foundCount }
+                    waiters = msg.waiters
                 }
                 is ServerMessage.Matched -> {
                     matchedMsg = msg
@@ -230,7 +233,7 @@ fun LudoMatchingScreen(
             // hai. (matchedMsg.players ki order mein "main" kahin bhi ho sakta
             // hoon, isliye apna color explicitly nikaal kar baaki sabko
             // "opponents" list banate hain — sirf index se maan lena galat hota.)
-            val opponents = matchedMsg?.let { m -> m.players.filter { it != m.color }.mapNotNull(m.profiles::get) } ?: emptyList()
+            val opponents = matchedMsg?.let { m -> m.players.filter { it != m.color }.mapNotNull(m.profiles::get) } ?: waiters
             if (players == 4) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.cfgElement(qk("Players"))) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -239,7 +242,7 @@ fun LudoMatchingScreen(
                             MatchPlayerSlot(
                                 name = if (i == 0) BackendClient.myName.ifBlank { "You" } else (opp?.name ?: "Player"),
                                 avatarUrl = if (i == 0) BackendClient.myAvatar else opp?.avatar,
-                                isSearching = i != 0 && matchedMsg == null
+                                isSearching = i != 0 && matchedMsg == null && opp == null
                             )
                         }
                     }
@@ -249,7 +252,7 @@ fun LudoMatchingScreen(
                             MatchPlayerSlot(
                                 name = opp?.name ?: "Player",
                                 avatarUrl = opp?.avatar,
-                                isSearching = matchedMsg == null
+                                isSearching = matchedMsg == null && opp == null
                             )
                         }
                     }
@@ -265,7 +268,7 @@ fun LudoMatchingScreen(
                         MatchPlayerSlot(
                             name = if (i == 0) BackendClient.myName.ifBlank { "You" } else (opp?.name ?: "Player"),
                             avatarUrl = if (i == 0) BackendClient.myAvatar else opp?.avatar,
-                            isSearching = i != 0 && matchedMsg == null
+                            isSearching = i != 0 && matchedMsg == null && opp == null
                         )
                         // "VS" sirf dono avatars ke theek beech mein (1v1 look) — waqfa
                         // (gap) horizontalArrangement.spacedBy se pehle hi mil jata hai.
@@ -274,21 +277,6 @@ fun LudoMatchingScreen(
                         }
                     }
                 }
-            }
-
-            // Search ki halat: kitne log mile + is phone ne kaun si search bheji. 4 phones par ye line same honi chahiye,
-            // warna wo alag queue mein hain aur kabhi match nahi honge.
-            if (matchedMsg == null && !team && errorText == null) {
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    "Players found: $foundCount/$players",
-                    color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "${mode.lowercase().replaceFirstChar { it.uppercase() }} \u2022 ${formatCoins(bet)} \u2022 Magic ${if (magic) "ON" else "OFF"}",
-                    color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp
-                )
             }
 
             errorText?.let { err ->
@@ -311,12 +299,23 @@ fun LudoMatchingScreen(
         // to yeh asli X nahi dikhta.
         val closeKey = qk("Close")
         val eClose = com.voiceludo.app.net.AppConfigStore.element(closeKey)
-        val hideClose = !eClose.visible || com.voiceludo.app.ui.common.screenHasBackItem(scrId)
+        // Admin panel wala close icon (jo Mode select / baaki game screens mein lagta hai) — yahan bhi wohi.
+        // Is screen ki apni image na ho to m2Close / m4Close, phir mode-select screen ke back-item ki image.
+        val closeImgUrl = eClose.image
+            .ifBlank { com.voiceludo.app.net.AppConfigStore.element("m2Close").image }
+            .ifBlank { com.voiceludo.app.net.AppConfigStore.element("m4Close").image }
+            .ifBlank {
+                listOf("modeSelect", "modeSelect4").firstNotNullOfOrNull { id ->
+                    com.voiceludo.app.net.AppConfigStore.screen(id)?.elements
+                        ?.firstOrNull { it.visible && it.action == "back" && it.src.isNotBlank() }?.src
+                } ?: ""
+            }
+        val hideClose = closeImgUrl.isBlank() || com.voiceludo.app.ui.common.screenHasBackItem(scrId)
         if (!hideClose) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .cfgElement(closeKey)
+                    .then(if (eClose.visible) Modifier.cfgElement(closeKey) else Modifier)
                     .size(width = 72.dp, height = 64.dp)
                     .clickable {
                         SoundManager.playClick()
@@ -333,21 +332,10 @@ fun LudoMatchingScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(width = 44.dp, height = 36.dp)
-                        .then(
-                            if (eClose.image.isBlank()) Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Brush.verticalGradient(listOf(Color(0xFFff7a2a), Color(0xFFc93a0a))))
-                            else Modifier
-                        ),
+                    modifier = Modifier.size(width = 44.dp, height = 36.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (eClose.image.isNotBlank()) {
-                        com.voiceludo.app.ui.common.RemoteArt(eClose.image, Modifier.fillMaxSize(), ContentScale.Fit)
-                    } else {
-                        Text("\u2715", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
-                    }
+                    com.voiceludo.app.ui.common.RemoteArt(closeImgUrl, Modifier.fillMaxSize(), ContentScale.Fit)
                 }
             }
         }
