@@ -2,6 +2,7 @@ package com.voiceludo.app.ui.ludo
 import com.voiceludo.app.ui.common.safeNavigate
 import com.voiceludo.app.ui.common.safePop
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -68,6 +69,8 @@ fun LudoMatchingScreen(
     // khulti hai. Jab tak yeh null hai, opponent slots loading-spinner dikhate hain.
     var matchedMsg by remember { mutableStateOf<ServerMessage.Matched?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    // Server batata hai queue mein is key (mode + bet + players + magic) par abhi kitne log hain ("2/4 players ...")
+    var foundCount by remember { mutableStateOf(1) }
     // Agar matchmaking ke doraan hi bekend se connection toot jaye (net drop)
     // to yeh true ho jata hai — NO_CONNECTION_ICON dikhane ke liye. Server khud
     // reconnect hote hi (BackendClient.reconnect()) join wapis nahi bhejta —
@@ -81,6 +84,20 @@ fun LudoMatchingScreen(
     DisposableEffect(Unit) {
         SoundManager.startLobbyMusic(context)
         onDispose { SoundManager.stopLobbyMusic() }
+    }
+
+    // Phone ka back (button / gesture) bhi X jaisa: matchmaking queue se nikalo. Pehle yahan sirf screen band hoti thi
+    // aur player server ki queue mein "bhoot" bana reh jata tha (4 player table mein jagah ghera + match par bet kat jati thi).
+    // Match mil chuka ho (matchedMsg) to back ignore: game screen 2 sec mein khul rahi hai.
+    BackHandler(enabled = matchedMsg == null) {
+        if (team) {
+            val single = TeamStore.lobby?.single != false
+            BackendClient.teamUnqueue()
+            if (single) { TeamStore.reset(); navController.safePop() }
+        } else {
+            BackendClient.leaveRoom()
+            navController.safePop()
+        }
     }
 
     LaunchedEffect(connectionLost) {
@@ -107,9 +124,8 @@ fun LudoMatchingScreen(
         val listener: (ServerMessage) -> Unit = { msg ->
             when (msg) {
                 is ServerMessage.Waiting -> {
-                    // Ab yahan koi UI text nahi dikhate — slots ke andar wala
-                    // spinner hi kaafi hai, "1/2 players..." jaisa raw message
-                    // ab nahi dikhaya jata.
+                    // Sirf ginti ("2/4") dikhate hain; poora raw message nahi.
+                    Regex("(\\d+)/(\\d+)").find(msg.message)?.let { foundCount = it.groupValues[1].toIntOrNull() ?: foundCount }
                 }
                 is ServerMessage.Matched -> {
                     matchedMsg = msg
@@ -258,6 +274,21 @@ fun LudoMatchingScreen(
                         }
                     }
                 }
+            }
+
+            // Search ki halat: kitne log mile + is phone ne kaun si search bheji. 4 phones par ye line same honi chahiye,
+            // warna wo alag queue mein hain aur kabhi match nahi honge.
+            if (matchedMsg == null && !team && errorText == null) {
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    "Players found: $foundCount/$players",
+                    color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${mode.lowercase().replaceFirstChar { it.uppercase() }} \u2022 ${formatCoins(bet)} \u2022 Magic ${if (magic) "ON" else "OFF"}",
+                    color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp
+                )
             }
 
             errorText?.let { err ->

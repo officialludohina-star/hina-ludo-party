@@ -41,8 +41,9 @@ class YouTubeSyncController(context: Context) {
     var currentTime by mutableStateOf(0.0); private set
     var duration by mutableStateOf(0.0); private set
     var statusText by mutableStateOf(""); private set
-    // Sirf debug build ki video screen par chhoti line: "state=1 frame=688x387 q=hd720" (kaali screen ka karan pakadne ke liye)
-    var debugText by mutableStateOf(""); private set
+    // Owner ke liye Prev / Next (sirf is phone par uski chalayi hui videos ki list; server ko iska pata nahi)
+    var hasPrev by mutableStateOf(false); private set
+    var hasNext by mutableStateOf(false); private set
 
     // ---- Sync state ----
     var roomId: String? = null; private set
@@ -60,6 +61,10 @@ class YouTubeSyncController(context: Context) {
     private var known: Known? = null      // room ka aakhri state (accepted remote + apni action)
     private var rollback: Known? = null   // apni aakhri action se PEHLE wala state (reject hone par yahan wapas)
     private var destroyed = false
+
+    // Owner ki chalayi hui videos (Prev / Next ke liye)
+    private val history = ArrayList<String>()
+    private var historyIdx = -1
 
     // Page load hone se pehle JS commands (ytLoad...) yahan jama hoti hain, page ready hote hi chalti hain.
     private var pageReady = false
@@ -174,6 +179,12 @@ class YouTubeSyncController(context: Context) {
         if (ev.seq > 0) lastAppliedSeq = maxOf(lastAppliedSeq, ev.seq)
         if (!ev.sync && myGameId > 0L && ev.senderId == myGameId.toString()) return  // 1. echo guard
 
+        // Owner ne video band ki: sab ke liye video screen hat jati hai
+        if (ev.type == "yt_stop") {
+            applyStopped()
+            return
+        }
+
         val vid = ev.videoId.ifEmpty { videoId.orEmpty() }
         if (!YouTubeLink.isValidId(vid)) return
 
@@ -213,10 +224,66 @@ class YouTubeSyncController(context: Context) {
     // ------------------------------------------------------------------
     fun localLoad(id: String, autoplay: Boolean = true) {
         if (!YouTubeLink.isValidId(id)) { statusText = "This is not a valid YouTube link"; return }
+        // History: aage ki list kaat kar nayi video jodo (same video baar baar nahi)
+        if (historyIdx < history.size - 1) history.subList(historyIdx + 1, history.size).clear()
+        if (history.lastOrNull() != id) history.add(id)
+        historyIdx = history.size - 1
+        updateNav()
+        loadNow(id, autoplay)
+    }
+
+    private fun loadNow(id: String, autoplay: Boolean) {
         statusText = ""
         videoId = id
+        currentTime = 0.0
         runJs("ytLoad('$id', 0, $autoplay)")
         emit("yt_load", id, 0.0, autoplay)
+    }
+
+    // Pichli video (owner/admin). Na ho to false.
+    fun localPrev(): Boolean {
+        if (historyIdx <= 0) return false
+        historyIdx--
+        updateNav()
+        loadNow(history[historyIdx], true)
+        return true
+    }
+
+    // Agli video (owner/admin). List mein aage kuch na ho to false -> screen YouTube chunne wala panel kholti hai.
+    fun localNext(): Boolean {
+        if (historyIdx >= history.size - 1) return false
+        historyIdx++
+        updateNav()
+        loadNow(history[historyIdx], true)
+        return true
+    }
+
+    // Video band: sab ke liye (server yt_stop sab ko bhejta hai). Sirf owner ka button yahan tak pahunchta hai.
+    fun localClose() {
+        val v = videoId ?: return
+        val rid = roomId
+        applyStopped()
+        history.clear()
+        historyIdx = -1
+        updateNav()
+        if (rid != null) send?.invoke("yt_stop", v, 0.0, false)
+    }
+
+    private fun applyStopped() {
+        releaseRemoteLock()
+        runJs("ytStop()")
+        videoId = null
+        playing = false
+        currentTime = 0.0
+        duration = 0.0
+        statusText = ""
+        known = null
+        rollback = null
+    }
+
+    private fun updateNav() {
+        hasPrev = historyIdx > 0
+        hasNext = historyIdx < history.size - 1
     }
 
     fun localPlayPause(play: Boolean) {
@@ -273,8 +340,6 @@ class YouTubeSyncController(context: Context) {
             }
             "state" -> {
                 val st = o.optInt("state", -99)
-                debugText = "state=$st frame=${o.optInt("w", -1)}x${o.optInt("h", -1)} vp=${o.optInt("vw", -1)}x${o.optInt("vh", -1)} q=${o.optString("q")}"
-                Log.d(TAG, debugText)
                 onPlayerState(
                     state = st,
                     time = o.optDouble("time", currentTime),

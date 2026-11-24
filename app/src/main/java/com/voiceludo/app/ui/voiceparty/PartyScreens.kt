@@ -1498,7 +1498,12 @@ fun PartyRoomScreen(navController: NavController) {
             }
 
             // ---- YouTube video screen: 10 mic ke neeche (video chalne par hi dikhti hai) ----
-            YouTubeInlinePlayer(ytHost)
+            YouTubeInlinePlayer(
+                host = ytHost,
+                canControl = st?.isOwner == true || st?.isAdmin == true,   // controls: owner/admin (server bhi yahi check karta hai)
+                isOwner = st?.isOwner == true,                              // Close (X): sirf owner
+                onPickVideo = { showYt = true }                             // Next ki list khatam -> YouTube chunne wala panel
+            )
 
             // ---- Welcome + chat ----
             Spacer(Modifier.height(14.dp))

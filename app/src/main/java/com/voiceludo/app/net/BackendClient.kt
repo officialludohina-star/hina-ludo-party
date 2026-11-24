@@ -321,7 +321,7 @@ sealed class ServerMessage {
     // Yeh account kisi doosre phone/device par login/signup hua — bekend ne is
     // (purane) connection ko turant band kar diya hai, 1 ID = 1 device rule ke tehat.
     data class ForceLogout(val message: String) : ServerMessage()
-    // YouTube co-watch sync (yt_load / yt_play / yt_pause / yt_seek / yt_sync) — net/YtEvent.kt
+    // YouTube co-watch sync (yt_load / yt_play / yt_pause / yt_seek / yt_sync / yt_stop) — net/YtEvent.kt
     data class YouTube(val ev: YtEvent) : ServerMessage()
     // ---- Party voice room (5 mic seats) — backend party.go ----
     data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long, val locked: Boolean = false, val muted: Boolean = false, val music: Boolean = false, val ownerLocked: Boolean = false, val royal: Int = 0, val vip: String = "")
@@ -1678,7 +1678,7 @@ object BackendClient {
                     }
                     ServerMessage.PartyTrophy(obj.optString("mode", "24h"), obj.optLong("total"), list)
                 }
-                "yt_load", "yt_play", "yt_pause", "yt_seek", "yt_sync" -> ServerMessage.YouTube(parseYtEvent(obj))
+                "yt_load", "yt_play", "yt_pause", "yt_seek", "yt_sync", "yt_stop" -> ServerMessage.YouTube(parseYtEvent(obj))
                 "party_sticker" -> ServerMessage.PartySticker(obj.optString("name"), obj.optLong("game_id"), obj.optString("sticker"), obj.optInt("count", 1))
                 "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false), obj.optString("avatar"), obj.optInt("royal", 0), obj.optString("vip"))
                 "party_rooms" -> {
