@@ -118,15 +118,20 @@ private fun HeartLine(clock: State<Float>, width: Dp, modifier: Modifier = Modif
     }
 }
 
-// Do mic ek jodi: peeche halki kali patti (dono ko jodti hui), beech mein dhadkan ki line.
-// left / right = seat ka composable (MicSeat, 56dp chaudi, upar 54dp ka gola).
+// Mic ke beech ka fasla (jodi ke andar bhi aur do jodiyon ke beech bhi ek jaisa) — dono taraf deewar se ~14dp.
+// 360dp screen par ~36dp; badi/chhoti screen par 20..44dp ke beech apne aap.
 @Composable
-fun TeamPairSlot(clock: State<Float>, left: @Composable () -> Unit, right: @Composable () -> Unit) {
+fun teamSeatGap(): Dp {
     val sw = LocalConfiguration.current.screenWidthDp
-    // Jodi chhoti: dono mic ke beech sirf ~36dp (line ke liye), aur jodiyon ke beech ~18dp+ ka fasla (SpaceEvenly se)
-    val pairW = minOf(148, (sw - 16 - 24) / 2).dp
+    return (((sw - 28) - 4 * 56) / 3).coerceIn(20, 44).dp
+}
+
+// Do mic ek jodi: peeche halki kali patti (dono ko jodti hui), beech mein dhadkan ki line.
+// left / right = seat ka composable (MicSeat, 56dp chaudi, upar 54dp ka gola). gap = dono golon ke beech ka fasla.
+@Composable
+fun TeamPairSlot(clock: State<Float>, gap: Dp, left: @Composable () -> Unit, right: @Composable () -> Unit) {
     val seatW = 56.dp
-    val gap = pairW - seatW * 2
+    val pairW = seatW * 2 + gap
     Box(Modifier.width(pairW)) {
         // Kali patti: left gole ke centre se right gole ke centre tak
         Box(

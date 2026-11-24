@@ -1527,13 +1527,14 @@ fun PartyRoomScreen(navController: NavController) {
             if (teamMode) {
                 // Team Mode: 2-2 ki jodi — pehli line mein 1 jodi (mic 1-2), phir 2 line mein 2-2 jodiyan
                 val heartT = rememberHeartClock()
+                val teamGap = teamSeatGap()
                 for ((rowNo, pairs) in listOf(listOf(0), listOf(1, 2), listOf(3, 4)).withIndex()) {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = if (rowNo == 0) 10.dp else 8.dp, start = 8.dp, end = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        Modifier.fillMaxWidth().padding(top = if (rowNo == 0) 10.dp else 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(teamGap, Alignment.CenterHorizontally)
                     ) {
                         for (p in pairs) {
-                            TeamPairSlot(heartT, { seatSlot(p * 2) }, { seatSlot(p * 2 + 1) })
+                            TeamPairSlot(heartT, teamGap, { seatSlot(p * 2) }, { seatSlot(p * 2 + 1) })
                         }
                     }
                 }
