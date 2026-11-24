@@ -98,13 +98,13 @@ class YouTubeSyncController(context: Context) {
         sizeOk = w >= YT_MIN_PLAYER_PX && h >= YT_MIN_PLAYER_PX
         if (!sizeOk) return
         requestInit()
-        if (initSent) runJs("ytResize()")   // size badli: player ko dobara layout karao
+        if (initSent) runJs("ytResize($w, $h)")   // size badli: player ko explicit px size do
     }
 
     private fun requestInit() {
         if (!pageReady || !sizeOk || initSent) return
         initSent = true
-        webView.evaluateJavascript("ytInit()", null)
+        webView.evaluateJavascript("ytInit(${webView.width}, ${webView.height})", null)   // WebView ki asli pixel size ke saath
         main.removeCallbacks(watchdog)
         main.postDelayed(watchdog, INIT_TIMEOUT_MS)
     }
@@ -273,7 +273,7 @@ class YouTubeSyncController(context: Context) {
             }
             "state" -> {
                 val st = o.optInt("state", -99)
-                debugText = "state=$st frame=${o.optInt("w", -1)}x${o.optInt("h", -1)} q=${o.optString("q")}"
+                debugText = "state=$st frame=${o.optInt("w", -1)}x${o.optInt("h", -1)} vp=${o.optInt("vw", -1)}x${o.optInt("vh", -1)} q=${o.optString("q")}"
                 Log.d(TAG, debugText)
                 onPlayerState(
                     state = st,
@@ -317,7 +317,7 @@ class YouTubeSyncController(context: Context) {
                 webView.onResume()
                 webView.requestLayout()
                 webView.invalidate()
-                runJs("ytResize()")
+                runJs("ytResize(${webView.width}, ${webView.height})")
             }
         }
         main.post(kick)

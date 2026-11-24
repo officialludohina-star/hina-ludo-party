@@ -37,6 +37,11 @@ import org.json.JSONObject
 //     controller 12 sec mein player ready na ho to page ek baar khud reload karta hai.
 //  3) Debug build mein chrome://inspect se WebView dekh sakte hain; Logcat tag "YTWeb".
 //
+// "frame=344x0" (awaz aati hai, tasveer kaali) ka ilaaj:
+//  0) iframe/html/body ki size ab percent (100%) par nahi chhodi: Kotlin WebView ki asli pixel size ytInit(w,h) / ytResize(w,h)
+//     mein bhejta hai aur JS (applySize) iframe + html + body ko explicit px deta hai. Pehle viewport-height 0 resolve hone par
+//     iframe 0 height ka reh jata tha (body overflow:hidden se video clip) -> debug line mein frame=<w>x0.
+//
 // "AWAZ AATI HAI PAR VIDEO KAALI" ka ilaaj (player chal raha hai, sirf tasveer nahi banti):
 //  4) Kai phones par VP9/AV1 ka hardware decoder kharab hota hai: YouTube wahi codec chunta hai, awaz theek chalti hai
 //     (audio alag codec) par video frame kabhi nahi banta. YouTube ka player cross-origin iframe mein hai, isliye
@@ -102,12 +107,32 @@ private const val YT_PAGE_HTML = """
   window.onerror = function (m, s, l) { send({ ev: 'jserror', msg: String(m) + ' @' + l }); };
 
   var player = null, ready = false, apiReady = false, wantInit = false, queue = [];
+  var boxW = 0, boxH = 0;   // WebView ki asli size, CSS px mein (Kotlin se aati hai)
+
+  function setBox(w, h) {
+    var d = window.devicePixelRatio || 1;
+    if (w > 0 && h > 0) { boxW = Math.round(w / d); boxH = Math.round(h / d); }
+  }
+  // iframe + html + body ko explicit px: percent/viewport par bharosa nahi (viewport height 0 aa sakti hai)
+  function applySize() {
+    if (boxW <= 0 || boxH <= 0) return;
+    var px = 'width:' + boxW + 'px;height:' + boxH + 'px;';
+    document.documentElement.style.cssText = 'margin:0;padding:0;overflow:hidden;background:#000;' + px;
+    document.body.style.cssText = 'margin:0;padding:0;overflow:hidden;background:#000;position:relative;' + px;
+    var el = null;
+    try { el = player && player.getIframe(); } catch (e) {}
+    if (!el) el = document.getElementById('player');
+    if (el) {
+      el.setAttribute('width', boxW); el.setAttribute('height', boxH);
+      el.style.cssText = 'position:absolute;top:0;left:0;border:0;' + px;
+    }
+  }
 
   // Player sirf tab banta hai jab (a) YouTube API aa chuki ho AUR (b) Kotlin ne ytInit() bola ho (WebView ki size theek hone par)
   function tryCreate() {
     if (player || !apiReady || !wantInit) return;
     player = new YT.Player('player', {
-      width: '100%', height: '100%',
+      width: boxW > 0 ? boxW : '100%', height: boxH > 0 ? boxH : '100%',
       playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, iv_load_policy: 3,
                     playsinline: 1, enablejsapi: 1, origin: location.origin },
       events: {
@@ -116,19 +141,20 @@ private const val YT_PAGE_HTML = """
           if (e.data === 1) healIframe();
           var r = iframeRect();
           send({ ev: 'state', state: e.data, time: player.getCurrentTime(), duration: player.getDuration(),
-                 w: r.w, h: r.h, q: quality() });
+                 w: r.w, h: r.h, q: quality(), vw: window.innerWidth, vh: window.innerHeight });
         },
         onError: function (e) { send({ ev: 'error', code: e.data }); },
         onAutoplayBlocked: function () { send({ ev: 'blocked' }); }
       }
     });
+    applySize();
     setInterval(function () {
       if (ready) send({ ev: 'tick', t: player.getCurrentTime(), d: player.getDuration() });
     }, 1000);
   }
 
   function onYouTubeIframeAPIReady() { apiReady = true; send({ ev: 'api' }); tryCreate(); }
-  function ytInit() { wantInit = true; tryCreate(); }
+  function ytInit(w, h) { setBox(w, h); wantInit = true; applySize(); tryCreate(); }
 
   // Iframe ka size sirf CSS (#player 100%) se chale. Chhota mile to wapis theek.
   function iframeRect() {
@@ -136,6 +162,7 @@ private const val YT_PAGE_HTML = """
     catch (e) { return { w: -1, h: -1 }; }
   }
   function healIframe() {
+    if (boxW > 0 && boxH > 0) { applySize(); return; }
     try {
       var f = player.getIframe(), r = f.getBoundingClientRect();
       if (r.width < 100 || r.height < 100) {
@@ -144,7 +171,7 @@ private const val YT_PAGE_HTML = """
       }
     } catch (e) {}
   }
-  function ytResize() { healIframe(); }
+  function ytResize(w, h) { setBox(w, h); healIframe(); }
   window.addEventListener('resize', function () { if (player) healIframe(); });
   function quality() { try { return player.getPlaybackQuality(); } catch (e) { return ''; } }
 

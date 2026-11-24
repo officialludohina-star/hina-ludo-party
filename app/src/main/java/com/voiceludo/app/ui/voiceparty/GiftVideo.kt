@@ -1,6 +1,8 @@
 package com.voiceludo.app.ui.voiceparty
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
@@ -8,6 +10,7 @@ import android.media.MediaPlayer
 import android.net.ConnectivityManager
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.view.ViewGroup
@@ -26,13 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEvent
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.PointerInputModifierNode
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -187,15 +184,19 @@ object GiftVideoQueue {
     }
 
     // Gift ki sound (volume % ke saath). Video har baar shuru hone par ek baar bajti hai.
+    // Gift ki alag sound ka player (skip par roka jata hai)
+    @Volatile private var soundMp: MediaPlayer? = null
+
     fun playSound(item: Item) {
         val sf = item.sound ?: return
         try {
             val mp = MediaPlayer()
+            soundMp = mp
             mp.setDataSource(sf.absolutePath)
             mp.setVolume(item.vol, item.vol)
             mp.setOnPreparedListener { it.start() }
-            mp.setOnCompletionListener { it.release() }
-            mp.setOnErrorListener { m, _, _ -> m.release(); true }
+            mp.setOnCompletionListener { it.release(); if (soundMp === it) soundMp = null }
+            mp.setOnErrorListener { m, _, _ -> m.release(); if (soundMp === m) soundMp = null; true }
             mp.prepareAsync()
         } catch (e: Exception) {
             // sound na chale to koi baat nahi, video chalti rahe
@@ -211,6 +212,13 @@ object GiftVideoQueue {
             current = null
             pump()
         }
+    }
+
+    // Skip button: abhi chal rahi gift video foran gayab (uski sound bhi band). Line mein lagi agli gift ho to wo shuru hogi.
+    fun skip() {
+        try { soundMp?.release() } catch (e: Exception) { }
+        soundMp = null
+        current?.let { finish(it) }
     }
 
     // Gift aane par video phone mein na ho to (mobile data par bhi) sirf wahi ek video download karo
@@ -287,6 +295,10 @@ private fun giftAnimSetting(key: String, min: Int, max: Int, def: Int = 0): Int 
 // Ek gift ki video ka VideoView (pehle wala hi code, bas alag function mein taake do jagah kaam aaye).
 private fun makeGiftVideoView(c: Context, item: GiftVideoQueue.Item, played: IntArray): VideoView =
     VideoView(c).apply {
+        // VideoView khud focus le leta hai (chat ka keyboard band ho jata) — yeh sirf dikhane ke liye hai
+        isFocusable = false
+        isFocusableInTouchMode = false
+        clearFocus()
         setZOrderOnTop(true)
         holder.setFormat(PixelFormat.TRANSLUCENT)
         // Video ki apni awaaz bhi isi volume % par
@@ -377,26 +389,24 @@ private fun makeGiftTextureView(c: Context, item: GiftVideoQueue.Item, played: I
     return tv
 }
 
-// Gift video sirf dikhane ke liye hai — video chalte waqt uske neeche ke buttons / mic / chat bar par tap chalte rehne chahiye.
-// Poori screen ka AndroidView Compose mein neeche wali siblings ko touch nahi deta tha; yeh modifier touch ko siblings ke saath share karta hai.
-@OptIn(ExperimentalComposeUiApi::class)
-private class GiftTouchPassThroughNode : Modifier.Node(), PointerInputModifierNode {
-    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {}
-    override fun onCancelPointerInput() {}
-    override fun sharePointerInputWithSiblings(): Boolean = true
+// Activity ka Context nikalo (Compose ka context ContextWrapper ho sakta hai)
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
-private object GiftTouchPassThroughElement : ModifierNodeElement<GiftTouchPassThroughNode>() {
-    override fun create() = GiftTouchPassThroughNode()
-    override fun update(node: GiftTouchPassThroughNode) {}
-    override fun hashCode() = 17
-    override fun equals(other: Any?) = other === this
+// Gift video ka parda: touch KABHI nahi leta (dispatchTouchEvent = false), isliye tap seedha neeche ke Compose buttons /
+// mic / chat bar tak jata hai. (Pehle video Compose ke AndroidView mein thi, jo poori screen ka touch rok leta tha.)
+private class GiftPassThroughFrame(c: Context) : FrameLayout(c) {
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean = false
 }
-
-private fun Modifier.giftTouchPassThrough(): Modifier = this.then(GiftTouchPassThroughElement)
 
 // Room screen ke upar gift ki video. Ek video kharab / atak jaye to 2 minute baad apne aap agli par.
+// Video Compose ke bahar, Activity ke content par ek non-touch parde mein chalti hai (upar GiftPassThroughFrame).
 // Panel Settings (Gift animation video):
 //  * gift_anim_opacity = video kitni saaf dikhe (100 = poori, kam karo to halki aur peeche game nazar aata hai)
 //  * gift_anim_hide_top / gift_anim_hide_bottom = video ka upar / neeche ka itna % hissa chhup jata hai (peeche game dikhta hai)
@@ -415,44 +425,53 @@ fun GiftVideoOverlay() {
             delay(120_000L)
             GiftVideoQueue.finish(item)
         }
-        val played = remember(item) { intArrayOf(0) }
         val hideTop = giftAnimSetting("gift_anim_hide_top", 0, 60)
         val hideBottom = giftAnimSetting("gift_anim_hide_bottom", 0, 60).coerceAtMost(90 - hideTop)
         val shift = giftAnimSetting("gift_anim_shift", -50, 50)
         val opacity = giftAnimSetting("gift_anim_opacity", 5, 100, 100)
-        key(item) {
+        DisposableEffect(item) {
+            val act = ctx.findActivity()
+            val root = act?.findViewById<ViewGroup>(android.R.id.content)
+            if (act == null || root == null) {
+                GiftVideoQueue.finish(item)
+                return@DisposableEffect onDispose { }
+            }
+            val played = intArrayOf(0)
+            val layer = GiftPassThroughFrame(act).apply {
+                isClickable = false
+                isFocusable = false
+            }
             if (hideTop == 0 && hideBottom == 0 && shift == 0 && opacity >= 100) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize().giftTouchPassThrough(),
-                    factory = { c -> makeGiftVideoView(c, item, played) }
+                layer.addView(
+                    makeGiftVideoView(act, item, played),
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 )
             } else {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val fullPx = constraints.maxHeight
-                    val topPx = fullPx * hideTop / 100
-                    val botPx = fullPx * hideBottom / 100
-                    val shiftPx = fullPx * shift / 100
-                    val bandPx = (fullPx - topPx - botPx).coerceAtLeast(1)
-                    val bandDp = with(LocalDensity.current) { bandPx.toDp() }
-                    // Sirf bachi hui patti (band) dikhti hai: andar video poori height ki hai, upar ki taraf topPx khiski hui,
-                    // aur band se bahar ka hissa clip ho jata hai.
-                    AndroidView(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(bandDp)
-                            .offset { IntOffset(0, topPx + shiftPx) }
-                            .giftTouchPassThrough(),
-                        factory = { c ->
-                            FrameLayout(c).apply {
-                                clipChildren = true
-                                addView(
-                                    makeGiftTextureView(c, item, played, opacity),
-                                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, fullPx).apply { topMargin = -topPx }
-                                )
-                            }
-                        }
+                val fullPx = root.height.takeIf { it > 0 } ?: act.resources.displayMetrics.heightPixels
+                val topPx = fullPx * hideTop / 100
+                val botPx = fullPx * hideBottom / 100
+                val shiftPx = fullPx * shift / 100
+                val bandPx = (fullPx - topPx - botPx).coerceAtLeast(1)
+                // Sirf bachi hui patti (band) dikhti hai: andar video poori height ki hai, upar ki taraf topPx khiski hui,
+                // aur band se bahar ka hissa clip ho jata hai.
+                val band = FrameLayout(act).apply {
+                    clipChildren = true
+                    addView(
+                        makeGiftTextureView(act, item, played, opacity),
+                        FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, fullPx).apply { topMargin = -topPx }
                     )
                 }
+                layer.addView(
+                    band,
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bandPx).apply { topMargin = topPx + shiftPx }
+                )
+            }
+            root.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            onDispose {
+                try {
+                    layer.removeAllViews()
+                    root.removeView(layer)
+                } catch (e: Exception) { }
             }
         }
     }

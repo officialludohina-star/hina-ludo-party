@@ -1635,6 +1635,20 @@ fun PartyRoomScreen(navController: NavController) {
                         )
                     }
                 }
+                // Gift ki VIDEO chal rahi ho to hi Skip dikhta hai: tap karte hi wo video gayab (sticker / banner nahi hatte)
+                if (GiftVideoQueue.current != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier.height(40.dp).clip(CircleShape).background(Color(0xCC2A2A45))
+                            .border(1.dp, Color(0x55FFFFFF), CircleShape)
+                            .clickable {
+                                SoundManager.playClick()
+                                GiftVideoQueue.skip()
+                            }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text("Skip \u23ED", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black) }
+                }
                 Spacer(Modifier.width(8.dp))
                 Row(
                     Modifier.weight(1f).cfgElement("rmChatBar").height(44.dp).clip(RoundedCornerShape(12.dp))
@@ -2122,7 +2136,8 @@ private fun MicSeat(
             // Music chal raha ho to profile se music-notes upar uthte hue (clip ke bahar, taake poore nazar aayein)
             if (music && taken) MusicNotes(Modifier.align(Alignment.TopCenter))
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe
-            if (taken) DpBadgeRow(royal, vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
+            // Mic par Royal crown thoda bada: royalSize 20 -> 22dp (crown ab 24 ki jagah 26dp; VIP tag wahi 20dp)
+            if (taken) DpBadgeRow(royal, vip, 20.dp, royalSize = 22.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
         }
         Spacer(Modifier.height(4.dp))
         Text(
