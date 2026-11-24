@@ -123,7 +123,8 @@ private fun HeartLine(clock: State<Float>, width: Dp, modifier: Modifier = Modif
 @Composable
 fun TeamPairSlot(clock: State<Float>, left: @Composable () -> Unit, right: @Composable () -> Unit) {
     val sw = LocalConfiguration.current.screenWidthDp
-    val pairW = (((sw - 16) / 2) - 4).coerceIn(140, 190).dp
+    // Jodi chhoti: dono mic ke beech sirf ~36dp (line ke liye), aur jodiyon ke beech ~18dp+ ka fasla (SpaceEvenly se)
+    val pairW = minOf(148, (sw - 16 - 24) / 2).dp
     val seatW = 56.dp
     val gap = pairW - seatW * 2
     Box(Modifier.width(pairW)) {
