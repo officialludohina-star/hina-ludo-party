@@ -2136,8 +2136,15 @@ private const val MIC_WAVE_KEY = "asset://on_mic.svga"
 
 // Bolte waqt DP ke around safed ripple (design: 3 bhare gole, radius DP ke 1.04x se 1.42x tak phailte hain,
 // opacity .7 -> .65 -> .5 -> 0, 1.44s ka cycle, har gola 0.48s ke fark se). DP ke andar ka hissa khali rehta hai.
+// Royal level ke hisaab se ripple ka rang (level server se aata hai: seat.royal):
+// 0-1 safed (normal), 2 neela, 3 peela, 4 hara, 5 laal + peela mix.
+private val RIPPLE_BLUE = Color(0xFF3FA9FF)
+private val RIPPLE_YELLOW = Color(0xFFFFD84A)
+private val RIPPLE_GREEN = Color(0xFF3CE06B)
+private val RIPPLE_RED = Color(0xFFFF3B3B)
+
 @Composable
-private fun MicSpeakingRipple(avatarSize: Dp, modifier: Modifier = Modifier) {
+private fun MicSpeakingRipple(avatarSize: Dp, royal: Int = 0, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "micRipple")
     val p by t.animateFloat(
         initialValue = 0f, targetValue = 1f,
@@ -2159,7 +2166,26 @@ private fun MicSpeakingRipple(avatarSize: Dp, modifier: Modifier = Modifier) {
                     f < 0.7f -> 0.65f + (0.5f - 0.65f) * ((f - 0.4f) / 0.3f)
                     else -> 0.5f * (1f - (f - 0.7f) / 0.3f)
                 }
-                drawCircle(Color.White.copy(alpha = a), radius = (35.4f + (48.2f - 35.4f) * f) * unit, center = c)
+                val rad = (35.4f + (48.2f - 35.4f) * f) * unit
+                if (royal >= 5) {
+                    // Royal 5: andar se peela, bahar ki taraf laal — dono mix
+                    val h = (hole / rad).coerceIn(0.01f, 0.99f)
+                    drawCircle(
+                        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                            colorStops = arrayOf(0f to RIPPLE_YELLOW.copy(alpha = a), h to RIPPLE_YELLOW.copy(alpha = a), 1f to RIPPLE_RED.copy(alpha = a)),
+                            center = c, radius = rad
+                        ),
+                        radius = rad, center = c
+                    )
+                } else {
+                    val col = when (royal) {
+                        2 -> RIPPLE_BLUE
+                        3 -> RIPPLE_YELLOW
+                        4 -> RIPPLE_GREEN
+                        else -> Color.White
+                    }
+                    drawCircle(col.copy(alpha = a), radius = rad, center = c)
+                }
             }
         }
     }
@@ -2215,7 +2241,7 @@ private fun MicSeat(
         // Fixed 54dp ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
         Box(modifier = Modifier.size(54.dp), contentAlignment = Alignment.Center) {
         // Jiski awaaz aa rahi ho uski DP ke around sirf on_mic.svga chalti hai; mic off / chup ho to band
-        if (taken && speaking && !muted) MicSpeakingRipple(54.dp, Modifier.requiredSize(80.dp))
+        if (taken && speaking && !muted) MicSpeakingRipple(54.dp, royal, Modifier.requiredSize(80.dp))
         Box(
             Modifier.size(54.dp).clip(CircleShape)
                 // Baithe hue user ki DP par koi gola/ring/frame nahi — sirf DP. Khali seat par pehle jaisa.
@@ -2258,6 +2284,10 @@ private fun MicSeat(
                 )
             }
         }
+            // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe.
+            // Emoji GIF ke PEECHE rakha hai (emoji overlay se pehle draw hota hai), isliye emoji chalne par crown uske neeche rehta hai.
+            // Mic par Royal crown: royalSize 22 -> 24dp (crown ab 26 ki jagah 28dp; VIP tag wahi 20dp)
+            if (taken) DpBadgeRow(royal, vip, 20.dp, royalSize = 24.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
             // Mic emoji: seat ki DP ke bilkul upar GIF (2 baar), phir apne aap hat jati hai
             if (taken && emoji != null) key(emoji.nonce) {
                 SeatEmojiOverlay(emoji) { if (PartyStore.emoji[index]?.nonce == emoji.nonce) PartyStore.emoji.remove(index) }
@@ -2275,9 +2305,6 @@ private fun MicSeat(
             }
             // Music chal raha ho to profile se music-notes upar uthte hue (clip ke bahar, taake poore nazar aayein)
             if (music && taken) MusicNotes(Modifier.align(Alignment.TopCenter))
-            // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe
-            // Mic par Royal crown thoda bada: royalSize 20 -> 22dp (crown ab 24 ki jagah 26dp; VIP tag wahi 20dp)
-            if (taken) DpBadgeRow(royal, vip, 20.dp, royalSize = 22.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
         }
         Spacer(Modifier.height(4.dp))
         Text(
