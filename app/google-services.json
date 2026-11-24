@@ -7,12 +7,20 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:111750442991:android:de5fa9351bf5257ee0101a",
+        "mobilesdk_app_id": "1:111750442991:android:bd14a15a3bcd89dde0101a",
         "android_client_info": {
           "package_name": "com.voiceludo.app"
         }
       },
       "oauth_client": [
+        {
+          "client_id": "111750442991-hdmpb7g8khs28s66ruevbh1j0m5g1k8s.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.voiceludo.app",
+            "certificate_hash": "a3417f5f45bf6dc8440b1fb93af87fd4aeb2f1a6"
+          }
+        },
         {
           "client_id": "111750442991-huq2nn4usev8vhdremgltmjjhvlfo44e.apps.googleusercontent.com",
           "client_type": 3
