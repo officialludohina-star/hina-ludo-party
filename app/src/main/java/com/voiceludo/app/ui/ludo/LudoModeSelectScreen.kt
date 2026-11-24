@@ -488,12 +488,10 @@ internal fun ModeButton(label: String, active: Boolean, modifier: Modifier = Mod
         )
 
         if (showHot) {
-            AsyncImage(
-                model = HOT_BADGE_ICON, contentDescription = "hot",
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 4.dp, y = (-6).dp)
-                    .size(20.dp)
+            // Hot icon: APK wali hot.svga (pehle fragment-Rule2.webp tha)
+            com.voiceludo.app.ui.voiceparty.SvgaAssetBadge(
+                "svga/hot.svga", 26.dp,
+                Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-10).dp)
             )
         }
     }

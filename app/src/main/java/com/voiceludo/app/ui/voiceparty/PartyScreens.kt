@@ -1406,12 +1406,9 @@ fun PartyRoomScreen(navController: NavController) {
                             maxLines = 1, modifier = Modifier.cfgElement("rmRoomId")
                         )
                     }
-                    CfgSlot("rmCrown", 40.dp, 40.dp, navController, onTap = { SoundManager.playClick(); showUpgrade = true }) {
-                        Box(
-                            Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF5B3A12))
-                                .border(2.dp, Color(0xFFFFC857), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) { Text("\uD83D\uDC51", fontSize = 19.sp) }
+                    // imageOverride = "" -> panel ki purani image is jagah nahi lagti; APK wali SVGA hi chalti hai (jagah/size panel se)
+                    CfgSlot("rmCrown", 40.dp, 40.dp, navController, imageOverride = "", onTap = { SoundManager.playClick(); showUpgrade = true }) {
+                        SvgaAssetBadge("svga/room_member_group_icon.svga", 40.dp)
                     }
                 }
                 Spacer(Modifier.width(10.dp))
@@ -1420,8 +1417,8 @@ fun PartyRoomScreen(navController: NavController) {
                     Text("\u2022\u2022\u2022", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
                     }
                 }
-                CfgSlot("rmPower", 38.dp, 38.dp, navController, onTap = { confirmExit = true }) {
-                    PowerIcon(29.dp, Color(0xFF5BC8FF))
+                CfgSlot("rmPower", 38.dp, 38.dp, navController, imageOverride = "", onTap = { confirmExit = true }) {
+                    Image(painterResource(R.drawable.room_icon_room_top_close), "Leave room", Modifier.height(32.dp), contentScale = ContentScale.Fit)
                 }
             }
 
@@ -1435,9 +1432,7 @@ fun PartyRoomScreen(navController: NavController) {
                         .background(Color(0x66808090)).clickable { showTrophy = true }.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val trophyImg = AppConfigStore.element("rmTrophy").image
-                    if (trophyImg.isNotBlank()) RemoteArt(trophyImg, Modifier.size(26.dp), ContentScale.Fit)
-                    else Text("\uD83C\uDFC6", fontSize = 22.sp)
+                    Image(painterResource(R.drawable.room_icon_rank_birthday_party), "Trophy", Modifier.size(28.dp), contentScale = ContentScale.Fit)
                     Spacer(Modifier.width(10.dp))
                     Text(trophyShort(trophy24) + " >", color = Color(0xFF3FD3FF), fontSize = 15.sp, fontWeight = FontWeight.Black)
                 }
@@ -1762,21 +1757,12 @@ fun PartyRoomScreen(navController: NavController) {
                         contentAlignment = Alignment.Center
                     ) { Text("\u27A4", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
                 } else {
-                    CfgSlot("rmGame", 44.dp, 44.dp, navController, onTap = { toast(context, "Games coming soon") }) {
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC2A2A45)), contentAlignment = Alignment.Center) {
-                            Text("\uD83C\uDFAE", fontSize = 21.sp)
-                        }
+                    CfgSlot("rmGame", 44.dp, 44.dp, navController, imageOverride = "", onTap = { toast(context, "Games coming soon") }) {
+                        Image(painterResource(R.drawable.game_hand_shank), "Games", Modifier.size(44.dp), contentScale = ContentScale.Fit)
                     }
                     Spacer(Modifier.width(8.dp))
-                    CfgSlot("rmGift", 46.dp, 46.dp, navController, onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
-                        Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                            Text("\uD83C\uDF81", fontSize = 29.sp)
-                            Text(
-                                "NEW", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
-                                modifier = Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFFF8A00)).padding(horizontal = 4.dp)
-                            )
-                        }
+                    CfgSlot("rmGift", 46.dp, 46.dp, navController, imageOverride = "", onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
+                        SvgaAssetBadge("svga/room_gift.svga", 46.dp)
                     }
                 }
             }
@@ -1789,13 +1775,13 @@ fun PartyRoomScreen(navController: NavController) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages", badge = FriendsStore.totalUnread()) {
+            SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages", badge = FriendsStore.totalUnread(), bareRes = R.drawable.icon_message_box) {
                 // Social ka Messages (chat) box kholo. Room chhodna nahi: "Keep" jaisa — room aur awaz chalte rehte hain, back par wapas room
                 if (PartyStore.state != null) PartyStore.kept = true
                 SocialLaunch.messagesFirst = true
                 navController.safeNavigate("vp_social") { launchSingleTop = true }
             }
-            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music") {
+            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music", svgaAsset = "svga/icon_music.svga") {
                 when {
                     mySeat < 0 -> toast(context, "Take a mic seat first to play music.")
                     !VoiceEngine.hasPermission -> toast(context, "Allow microphone access first to play music in the room.")
@@ -2030,18 +2016,17 @@ fun PartyRoomScreen(navController: NavController) {
         )
     }
     if (seatMenu) {
-        AlertDialog(
-            onDismissRequest = { seatMenu = false },
-            title = { Text("Mic ${mySeat + 1}", fontWeight = FontWeight.Black) },
-            text = { Text(if (userMicOn) "Your mic is on." else "Your mic is off.") },
-            confirmButton = {
-                TextButton(onClick = { userMicOn = !userMicOn; seatMenu = false }) {
-                    Text(if (userMicOn) "Mute" else "Unmute")
-                }
+        // Apni seat par tap: "Leave the mic" / "Open my Profile" (MicSelfMenu.kt). Mute ab neeche bar ke mic button se.
+        MicSelfMenu(
+            onLeaveMic = { seatMenu = false; BackendClient.partySeat(-1) },
+            onOpenProfile = {
+                seatMenu = false
+                val myId = BackendClient.gameId
+                val mine = st?.seats?.getOrNull(mySeat)
+                cardUser = st?.users?.firstOrNull { it.gameId == myId && myId != 0L }
+                    ?: mine?.let { ServerMessage.PartyUser(it.gameId, it.name, it.avatar, "guest", false, it.royal, it.vip) }
             },
-            dismissButton = {
-                TextButton(onClick = { BackendClient.partySeat(-1); seatMenu = false }) { Text("Leave mic") }
-            }
+            onDismiss = { seatMenu = false }
         )
     }
 }
@@ -2317,7 +2302,7 @@ private fun MicSeat(
 }
 
 @Composable
-private fun SideShortcut(key: String, navController: NavController, emoji: String, label: String, tag: String? = null, badge: Int = 0, iconRes: Int? = null, onClick: () -> Unit) {
+private fun SideShortcut(key: String, navController: NavController, emoji: String, label: String, tag: String? = null, badge: Int = 0, iconRes: Int? = null, bareRes: Int? = null, svgaAsset: String? = null, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgTap(key, navController, onTap = onClick)) {
         Box(contentAlignment = Alignment.Center) {
             val shortcutImg = AppConfigStore.element(key).image
@@ -2326,6 +2311,12 @@ private fun SideShortcut(key: String, navController: NavController, emoji: Strin
                 Box(Modifier.width(58.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).padding(horizontal = 5.dp, vertical = 6.dp)) {
                     Image(painterResource(iconRes), "YouTube", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
                 }
+            } else if (svgaAsset != null) {
+                // APK wali SVGA (Music) — panel ki purani image is jagah nahi lagti
+                SvgaAssetBadge(svgaAsset, 56.dp)
+            } else if (bareRes != null) {
+                // APK wali image (Messages) — seedhi, bina patti ke; neeche label wahi rehta hai
+                Image(painterResource(bareRes), label, Modifier.size(56.dp), contentScale = ContentScale.Fit)
             } else if (shortcutImg.isNotBlank()) RemoteArt(shortcutImg, Modifier.size(58.dp), ContentScale.Fit) else Text(emoji, fontSize = 32.sp)
             if (tag != null) {
                 Text(

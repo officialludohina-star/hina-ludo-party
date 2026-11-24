@@ -3,6 +3,7 @@ import com.voiceludo.app.ui.common.safeNavigate
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -156,6 +157,8 @@ fun YallaHomeScreen(navController: NavController) {
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
+        // Game hall ka chand + taare (APK wali hall_title_bg.svga) — background image ke upar, baqi sab cheezon ke PEECHE
+        SvgaAssetBadge("svga/hall_title_bg.svga", 250.dp, Modifier.align(Alignment.TopEnd).offset(x = 30.dp, y = (-10).dp))
         // Admin panel (Screens > Home) ka background — panel mein na bana ho to upar ki default image chalti hai
         ConfigScreenBackground("home")
         // Panel ke items / buttons jinko "Icons ke PEECHE" set kiya hai
@@ -521,33 +524,71 @@ private fun StatRow(
 @Composable
 private fun ModeGrid(navController: NavController, tap: (String, () -> Unit) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    val soon = { android.widget.Toast.makeText(ctx, "Coming soon", android.widget.Toast.LENGTH_SHORT).show() }
+    // Yalla Ludo jaisa grid: upar 2&4 Players + Team, neeche Tournament + Private&Local — chalti hui SVGA cards (APK ke andar), naam text se.
+    // Chhoti screen par neeche ki row tak scroll ho jata hai.
+    Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        ModeCard(
-            imageUrl = cfgImg("modeCard1", "file:///android_asset/img/2-4-players.png"),
-            label = cfgLabel("modeCard1", "2&4 Players"),
-            fontSp = cfgFont("modeCard1", 15),
-            gradient = Brush.linearGradient(listOf(Color(0xFFf7b733), Color(0xFFc46b1a))),
-            modifier = Modifier.weight(1f).homeLayout("modeCard1")
-        ) { tap("modeCard1") { navController.safeNavigate("ludo_mode_select") } }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SvgaModeCard(
+                asset = "svga/mode_2ren.svga", aspect = 355f / 277f,
+                label = cfgLabel("modeCard1", "2&4 Players"), fontSp = cfgFont("modeCard1", 17),
+                modifier = Modifier.weight(1f).homeLayout("modeCard1")
+            ) { tap("modeCard1") { navController.safeNavigate("ludo_mode_select") } }
 
-        ModeCard(
-            imageUrl = cfgImg("modeCard2", "file:///android_asset/img/team.png"),
-            label = cfgLabel("modeCard2", "Team"),
-            fontSp = cfgFont("modeCard2", 15),
-            gradient = Brush.linearGradient(listOf(Color(0xFF8a7bd8), Color(0xFF5a4bc4))),
-            modifier = Modifier.weight(1f).homeLayout("modeCard2")
-        ) {
-            // Team screen kholo. Panel ke "visible" flag par nahi rukna (card dikh raha hai to tap chalna chahiye);
-            // koi dikkat aaye to chup nahi rehna — wajah screen par dikhao.
-            try {
-                navController.safeNavigate("team_mode_select") { launchSingleTop = true }
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(ctx, "Team screen nahi khuli: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+            SvgaModeCard(
+                asset = "svga/mode_4ren.svga", aspect = 355f / 277f,
+                label = cfgLabel("modeCard2", "Team"), fontSp = cfgFont("modeCard2", 17),
+                modifier = Modifier.weight(1f).homeLayout("modeCard2")
+            ) {
+                // Team screen kholo. Panel ke "visible" flag par nahi rukna (card dikh raha hai to tap chalna chahiye);
+                // koi dikkat aaye to chup nahi rehna — wajah screen par dikhao.
+                try {
+                    navController.safeNavigate("team_mode_select") { launchSingleTop = true }
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(ctx, "Team screen nahi khuli: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SvgaModeCard(
+                asset = "svga/mode_championship.svga", aspect = 240f / 224f,
+                label = "Tournament", fontSp = 16.sp, modifier = Modifier.weight(1f)
+            ) { soon() }
+            SvgaModeCard(
+                asset = "svga/mode_phone.svga", aspect = 240f / 224f,
+                label = "Private&Local", fontSp = 16.sp, modifier = Modifier.weight(1f)
+            ) { soon() }
+        }
+    }
+}
+
+// Ek card: poori card ki SVGA (rang + art + chamak) aur neeche naam (safed, halka saya) — pura card tap hota hai.
+@Composable
+private fun SvgaModeCard(
+    asset: String,
+    aspect: Float,
+    label: String,
+    fontSp: androidx.compose.ui.unit.TextUnit,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(modifier = modifier.aspectRatio(aspect).clickable { SoundManager.playClick(); onClick() }) {
+        SvgaAssetFill(asset, Modifier.fillMaxSize())
+        Text(
+            label,
+            color = Color.White,
+            fontWeight = FontWeight.Black,
+            fontSize = fontSp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(
+                shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 3f), 6f)
+            ),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp, start = 6.dp, end = 6.dp)
+        )
     }
 }
 

@@ -354,13 +354,8 @@ private fun MatchPlayerSlot(name: String, avatarUrl: String?, isSearching: Boole
                 // mila) wali jagah chalti hai, screen ke top par nahi. Jaise hi
                 // asal player mil jata hai (matchedMsg set hote hi), yeh gif
                 // hatt kar uski asal DP nazar aane lagti hai.
-                SubcomposeAsyncImage(
-                    model = MATCHING_SEARCH_GIF,
-                    contentDescription = "searching for a player",
-                    modifier = Modifier.size(60.dp),
-                    loading = { CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp) },
-                    error = { CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp) }
-                )
+                // Pehle postimg ki match.gif thi — ab APK wali match.svga (internet / loading ka intezar nahi)
+                com.voiceludo.app.ui.voiceparty.SvgaAssetBadge("svga/match.svga", 76.dp)
             } else {
                 AsyncImage(
                     model = avatarUrl?.takeIf { it.isNotBlank() } ?: DEFAULT_AVATAR_IMG,
