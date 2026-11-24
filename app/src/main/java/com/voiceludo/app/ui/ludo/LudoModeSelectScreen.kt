@@ -82,7 +82,7 @@ fun LudoModeSelectScreen(navController: NavController) {
         )
         // Admin panel (Screens > Mode select) ka background
         com.voiceludo.app.ui.common.ConfigScreenBackground(msId)
-        com.voiceludo.app.ui.common.ConfigScreenElements(msId, navController, "back")
+        com.voiceludo.app.ui.common.ConfigScreenElements(msId, navController, "back", backAction = false)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -246,7 +246,11 @@ fun LudoModeSelectScreen(navController: NavController) {
         }
 
         // Admin panel (Screens > Mode select) ke extra icons / SVG / text / buttons
-        com.voiceludo.app.ui.common.ConfigScreenElements(msId, navController, "front")
+        com.voiceludo.app.ui.common.ConfigScreenElements(msId, navController, "front", backAction = false)
+
+        // "Peeche jao" (back) wale admin items hamesha sabse upar rakho, taake mode tabs ke neeche
+        // dab kar tap na hon (4 Players par X dabane se screen band na hona yahin se theek hota hai).
+        com.voiceludo.app.ui.common.ConfigScreenElements(msId, navController, backAction = true)
 
         // CLOSE BUTTON
         // Panel mein "Dikhao" band ho to X na dikhta hai na tap hota hai; image lagao to wohi dikhti hai.

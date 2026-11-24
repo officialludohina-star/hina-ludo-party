@@ -187,6 +187,8 @@ fun EmojiSheet(onPick: (String) -> Unit, onDismiss: () -> Unit) {
 }
 
 // Mic seat ki DP ke upar emoji GIF: 2 baar chalti hai, phir onDone() (seat se hata do).
+// Seat DP (54dp) se thoda bada: 66dp, bas itna ke DP ke aas-paas se peeche wali DP nazar na aaye.
+// Seat ke center par hi rehta hai (Box center alignment). Chalte waqt DP MicSeat mein chhupi rehti hai.
 @Composable
 fun SeatEmojiOverlay(event: PartyEmojiEvent, onDone: () -> Unit) {
     val item = EMOJI_BY_ID[event.emojiId]
@@ -205,6 +207,6 @@ fun SeatEmojiOverlay(event: PartyEmojiEvent, onDone: () -> Unit) {
     }
     AsyncImage(
         model = req, contentDescription = item.label, contentScale = ContentScale.Fit,
-        modifier = Modifier.requiredSize(62.dp)
+        modifier = Modifier.requiredSize(66.dp)
     )
 }

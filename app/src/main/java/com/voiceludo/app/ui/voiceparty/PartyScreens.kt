@@ -192,6 +192,9 @@ data class PartyChatLine(val name: String, val text: String, val mine: Boolean, 
 // Chat mein khadi rehne wali gift line (room chhodne par chat ke saath saaf ho jati hai)
 data class PartyGiftLine(val giftId: String, val giftName: String, val count: Int, val toName: String, val fromGameId: Long, val toGameId: Long, val fromAvatar: String = "", val royal: Int = 0, val vip: String = "")
 // Koi room mein aaya -> chat ke upar 3 sec "entered the room" effect (DP + role + naam). seq har baar naya, taake wohi banda dobara aaye to bhi dikhe.
+// Mic par baithne ka Royal animation: nonce har naye baithne par badalta hai, royal = 3..5
+data class PartyTakeMicEvent(val nonce: Long, val royal: Int)
+
 data class PartyJoinBanner(val name: String, val avatar: String, val role: String, val seq: Long, val royal: Int = 0, val vip: String = "", val gameId: Long = 0L)
 
 // RecentRooms — jin rooms mein aap pichli baar gaye (lobby ke "Recently" tab ke liye), app band hone par bhi yaad rehte hain.
@@ -255,6 +258,8 @@ object PartyStore {
     val stickerQueue = mutableStateListOf<PartyStickerEvent>()
     // Mic emoji: seat index -> chal raha emoji (us seat ki DP ke upar GIF 2 baar chalti hai)
     val emoji = androidx.compose.runtime.mutableStateMapOf<Int, PartyEmojiEvent>()
+    // Royal 3/4/5 wala mic par baithe to: seat index -> animation (room ke SAB users apni screen par dekhte hain)
+    val takeMic = androidx.compose.runtime.mutableStateMapOf<Int, PartyTakeMicEvent>()
     // Bade gift ki patti (sab rooms mein upar chalti hai)
     val bannerQueue = mutableStateListOf<GiftBannerEvent>()
 
@@ -274,7 +279,20 @@ object PartyStore {
     private fun handle(msg: ServerMessage) {
         when (msg) {
             is ServerMessage.PartyState -> {
+                // Koi Royal 3/4/5 user naya mic par baitha? (pehla snapshot / room badalna skip — sirf asli baithna)
+                val prevState = state
+                if (prevState != null && prevState.roomId == msg.roomId) {
+                    msg.seats.forEachIndexed { i, s ->
+                        if (s.taken && s.royal >= 3) {
+                            val old = prevState.seats.getOrNull(i)
+                            if (old != null && (!old.taken || old.gameId != s.gameId)) {
+                                takeMic[i] = PartyTakeMicEvent(System.nanoTime(), s.royal.coerceAtMost(5))
+                            }
+                        }
+                    }
+                }
                 if (state?.roomId != msg.roomId) {
+                    takeMic.clear()
                     val sameRoomSameUser = chatRoomId == msg.roomId && chatOwnerGameId == BackendClient.gameId
                     if (!sameRoomSameUser) chat.clear()
                     chatRoomId = msg.roomId
@@ -283,6 +301,7 @@ object PartyStore {
                 }
                 state = msg
                 closedReason = null
+                RoyalFxStore.prefetchFor(msg.users.map { it.royal })
             }
             is ServerMessage.PartyChatMsg -> {
                 chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official, avatar = msg.avatar, royal = msg.royal, vip = msg.vip))
@@ -326,7 +345,10 @@ object PartyStore {
                 giftTabSmallMax = msg.tabSmallMax
                 giftTabBigMin = msg.tabBigMin
             }
-            is ServerMessage.PartyJoin -> if (state != null) joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime(), msg.royal, msg.vip, msg.gameId)
+            is ServerMessage.PartyJoin -> if (state != null) {
+                joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime(), msg.royal, msg.vip, msg.gameId)
+                RoyalFxStore.prefetchFor(listOf(msg.royal))
+            }
             is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom; joinedRooms = msg.joinedRooms }
             is ServerMessage.PartyInfo -> {
                 info = msg
@@ -1481,6 +1503,7 @@ fun PartyRoomScreen(navController: NavController) {
                             music = (seat?.music == true) || (isMe && VoiceEngine.musicOn),
                             royal = seat?.royal ?: 0, vip = seat?.vip ?: "",
                             frame = com.voiceludo.app.net.FrameStore.frameOf(seat?.gameId ?: 0L),
+                            takeMic = PartyStore.takeMic[i],
                             emoji = PartyStore.emoji[i]
                         ) {
                             when {
@@ -2003,6 +2026,44 @@ fun PartyRoomScreen(navController: NavController) {
     }
 }
 
+// Royal 3 / 4 / 5 ki entry patti. SVGA ka asli size 560x140 (4:1) hai, isliye patti 300dp x 75dp par bina kheenche dikhti hai.
+// SVGA ke andar lambi patti (pill) x 2%..98% aur y 32%..87% mein hai (upar crown + wings, neeche heera) —
+// DP aur text usi pill ke andar rakhe hain: pill = start 6dp..294dp, upar 24dp, neeche 10dp (41dp unchai).
+@Composable
+private fun RoyalEnterPanel(b: PartyJoinBanner, level: Int, roleText: String) {
+    val shadow = androidx.compose.ui.text.TextStyle(
+        shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), Offset(0f, 2f), 4f)
+    )
+    Box(Modifier.width(300.dp).aspectRatio(4f)) {
+        // Admin panel se apni SVGA lagi ho to wohi; warna server wali (RoyalFxStore) — APK mein ab entry file nahi hai
+        val customEntry = royalEntryBgUrl(level)
+        if (customEntry.isNotBlank()) SvgaStretch(customEntry, "", Modifier.matchParentSize())
+        else SvgaFx("entry", level, Modifier.matchParentSize())
+        Row(
+            Modifier.fillMaxSize().padding(start = 14.dp, end = 20.dp, top = 24.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(35.dp).clip(CircleShape).background(Color(0xFF1B1038)).border(1.5.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center
+            ) { AvatarImage(b.avatar, 32.dp) }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                if (roleText.isNotEmpty()) {
+                    Text(roleText, color = Color(0xFFFFF3C4), fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1, style = shadow)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        b.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, style = shadow,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text(" entered the room", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, style = shadow)
+                }
+            }
+        }
+    }
+}
+
 // Room mein koi aaye to dikhne wala effect: [DP]  Owner / <naam> entered the room  (role ke hisab se rang)
 @Composable
 private fun JoinEnterEffect(b: PartyJoinBanner) {
@@ -2015,15 +2076,15 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
     val roleText = when (b.role) { "owner" -> "Owner"; "admin" -> "Admin"; "member" -> "Member"; else -> "" }
     // Royal 3 / 4 / 5 wale ki entry par uska apna chalta hua SVGA patti (purple / hara / laal); baaki ke liye pehle jaisi gradient patti
     val entryR = if (b.royal >= 3) b.royal.coerceAtMost(5) else 0
+    if (entryR > 0) {
+        RoyalEnterPanel(b, entryR, roleText)
+        return
+    }
     Box(Modifier.widthIn(max = 300.dp)) {
         Box(
             Modifier.padding(start = 24.dp).clip(RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp, topStart = 12.dp, bottomStart = 12.dp))
         ) {
-            if (entryR > 0) {
-                SvgaStretch(royalEntryBgUrl(entryR), "svga/royal_entry_r$entryR.svga", Modifier.matchParentSize())
-            } else {
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(c1, c2))))
-            }
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(c1, c2))))
         Column(
             Modifier.padding(start = 32.dp, end = 14.dp, top = 5.dp, bottom = 7.dp)
         ) {
@@ -2119,11 +2180,15 @@ private fun MicSpeakingWave(modifier: Modifier = Modifier) {
     )
 }
 
+// Take-mic SVGA ka size (asal canvas 222x222 hai, art lagbhag 55% mein) — seat DP (54dp) ke around ring/roshni
+private val TAKE_MIC_ANIM_SIZE = 120.dp
+
 @Composable
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
     speaking: Boolean, muted: Boolean, locked: Boolean = false, music: Boolean = false,
-    royal: Int = 0, vip: String = "", frame: String = "", emoji: PartyEmojiEvent? = null, onClick: () -> Unit
+    royal: Int = 0, vip: String = "", frame: String = "", emoji: PartyEmojiEvent? = null,
+    takeMic: PartyTakeMicEvent? = null, onClick: () -> Unit
 ) {
     // Mic seat par koi profile frame nahi dikhta (sirf DP)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(56.dp)) {
@@ -2142,7 +2207,8 @@ private fun MicSeat(
                 RemoteArt(it, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Crop)
             }
             if (taken) {
-                AvatarImage(avatar, 54.dp)
+                // Emoji GIF chal rahi ho to DP chhupa do: GIF ke khali (transparent) hisson se DP nazar na aaye
+                if (emoji == null) AvatarImage(avatar, 54.dp)
                 if (muted) {
                     // Mic band: peela "mic off" icon DP ke BEECH mein (poori DP par), badge/crown ke peeche chhupta nahi.
                     // Admin se apni image (rmSeatMicOff) lagi ho to wohi.
@@ -2175,6 +2241,17 @@ private fun MicSeat(
             // Mic emoji: seat ki DP ke bilkul upar GIF (2 baar), phir apne aap hat jati hai
             if (taken && emoji != null) key(emoji.nonce) {
                 SeatEmojiOverlay(emoji) { if (PartyStore.emoji[index]?.nonce == emoji.nonce) PartyStore.emoji.remove(index) }
+            }
+            // Royal 3/4/5 mic par baitha: uska take-mic SVGA seat ke center par ek baar chalta hai (sab ko nazar aata hai)
+            if (taken && takeMic != null && takeMic.royal in 3..5) key(takeMic.nonce) {
+                LaunchedEffect(Unit) {
+                    delay(3500) // safety: SVGA kisi wajah se khatam na ho to bhi hat jaye
+                    if (PartyStore.takeMic[index]?.nonce == takeMic.nonce) PartyStore.takeMic.remove(index)
+                }
+                SvgaFx(
+                    "takemic", takeMic.royal,
+                    Modifier.requiredSize(TAKE_MIC_ANIM_SIZE), once = true
+                ) { if (PartyStore.takeMic[index]?.nonce == takeMic.nonce) PartyStore.takeMic.remove(index) }
             }
             // Music chal raha ho to profile se music-notes upar uthte hue (clip ke bahar, taake poore nazar aayein)
             if (music && taken) MusicNotes(Modifier.align(Alignment.TopCenter))

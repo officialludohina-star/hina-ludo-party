@@ -382,6 +382,8 @@ sealed class ServerMessage {
     data class PartySticker(val name: String, val gameId: Long, val stickerId: String, val count: Int = 1) : ServerMessage()
     // Mic emoji (GIF): kis seat par, kis emoji id ka
     data class PartyEmoji(val seat: Int, val gameId: Long, val emojiId: String) : ServerMessage()
+    // Royal 3/4/5 ki entry-patti / take-mic SVGA ka chhote waqt ka signed link (server sirf tab deta hai jab room mein us level ka Royal user ho)
+    data class RoyalFx(val kind: String, val level: Int, val url: String) : ServerMessage()
     // PAID gift: server ne paisa kaat liya, room ke sab ko aata hai (bhejne wala -> lene wala)
     data class PartyGift(val name: String, val gameId: Long, val toName: String, val toGameId: Long, val giftId: String, val giftName: String, val count: Int = 1, val coins: Boolean = false, val payout: Long = 0L, val royal: Int = 0, val vip: String = "", val anim: String = "", val animMax: Int = 0, val snd: String = "", val vol: Int = 100) : ServerMessage()
     // Bade gift par SAB rooms mein upar chalne wali patti
@@ -932,6 +934,10 @@ object BackendClient {
     // Mic emoji bhejo (assets/emoji/<id>.gif). Sirf mic seat par baithe user ke liye; server room ke sab ko "party_emoji" bhejta hai.
     fun partyEmoji(id: String) {
         send(JSONObject().put("type", "party_emoji").put("text", id))
+    }
+    // Royal animation (kind = "entry" | "takemic", level 3..5) ka signed link maango — jawab ServerMessage.RoyalFx
+    fun royalFx(kind: String, level: Int) {
+        send(JSONObject().put("type", "royal_fx").put("text", kind).put("seat", level))
     }
     fun partySticker(id: String, count: Int = 1) {
         send(JSONObject().put("type", "party_sticker").put("text", id).put("count", count))
@@ -1692,6 +1698,7 @@ object BackendClient {
                     ServerMessage.PartyTrophy(obj.optString("mode", "24h"), obj.optLong("total"), list)
                 }
                 "yt_load", "yt_play", "yt_pause", "yt_seek", "yt_sync", "yt_stop" -> ServerMessage.YouTube(parseYtEvent(obj))
+                "royal_fx" -> ServerMessage.RoyalFx(obj.optString("kind"), obj.optInt("level"), obj.optString("url"))
                 "party_emoji" -> ServerMessage.PartyEmoji(obj.optInt("seat", -1), obj.optLong("game_id"), obj.optString("emoji"))
                 "party_sticker" -> ServerMessage.PartySticker(obj.optString("name"), obj.optLong("game_id"), obj.optString("sticker"), obj.optInt("count", 1))
                 "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false), obj.optString("avatar"), obj.optInt("royal", 0), obj.optString("vip"))

@@ -332,12 +332,21 @@ fun ConfigScreenBackground(screenId: String) {
 // Page ke items: X/Y screen ke percent (item ka center), W/H dp, rotation, opacity,
 // animation aur tap-action — sab panel ke preview jaisa.
 @Composable
-fun ConfigScreenElements(screenId: String, navController: NavController, layer: String? = null) {
+fun ConfigScreenElements(
+    screenId: String,
+    navController: NavController,
+    layer: String? = null,
+    // null = sab items; true = sirf "Peeche jao" (back) wale; false = unke bina
+    backAction: Boolean? = null
+) {
     val sc = AppConfigStore.screen(screenId) ?: return
     val context = LocalContext.current
     var showGifts by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        sc.elements.filter { it.visible && (layer == null || it.layer == layer) }.forEach { e ->
+        sc.elements.filter {
+            it.visible && (layer == null || it.layer == layer) &&
+                (backAction == null || (it.action == "back") == backAction)
+        }.forEach { e ->
             key(e.id) {
                 val w = e.w.dp
                 val h = e.h.dp

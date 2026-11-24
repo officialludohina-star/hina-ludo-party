@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -13,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.opensource.svgaplayer.SVGACallback
 import com.opensource.svgaplayer.SVGAImageView
 import com.opensource.svgaplayer.SVGAParser
 import com.opensource.svgaplayer.SVGAVideoEntity
@@ -157,7 +161,7 @@ fun SvgaUrlBadge(url: String, size: Dp, modifier: Modifier = Modifier, fallbackA
 }
 
 // Room mein entry ki patti ka peechhe ka SVGA (Royal 3 / 4 / 5): jis patti par lage use bhar deta hai (stretch).
-// Admin ki chuni hui Library file ho to wohi (server se), warna app ke andar assets/svga/royal_entry_rN.svga.
+// Admin ki chuni hui Library file ho to wohi (server se); warna entry SVGA RoyalFxStore se aati hai (APK mein nahi).
 @Composable
 fun royalEntryBgUrl(level: Int): String = RoyalStore.state.levels.firstOrNull { it.level == level }?.entry.orEmpty().let {
     if (it.isBlank()) "" else royalAbsUrl(it)
@@ -219,6 +223,126 @@ fun SvgaStretch(customUrl: String, fallbackAsset: String, modifier: Modifier = M
                             }
                         )
                     }.onFailure { playAsset() }
+                }
+            }
+        )
+    }
+}
+
+// ---- Royal 3/4/5 ki entry-patti + take-mic SVGA: APK mein NAHI, server se ----
+// Server sirf tab link deta hai jab hum kisi room mein hon aur us room mein usi level ka Royal user ho (royal.go handleRoyalFx).
+// File sirf memory mein rehti hai (disk par save nahi hoti), app band hone par khatam; agli baar room mein zaroorat par dobara aati hai.
+object RoyalFxStore {
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val bytes = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+    private val pending = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val http = okhttp3.OkHttpClient()
+    private var registered = false
+    // File aane par badalta hai — SvgaFx isi ko dekh kar dobara bana leta hai
+    var version by androidx.compose.runtime.mutableStateOf(0)
+        private set
+
+    private fun k(kind: String, level: Int) = kind + "_" + level
+    fun bytesOf(kind: String, level: Int): ByteArray? = bytes[k(kind, level)]
+
+    // kind: "entry" | "takemic", level: 3..5. Pehle se ho ya maanga ja chuka ho to kuch nahi karta.
+    fun request(kind: String, level: Int) {
+        if (level !in 3..5) return
+        val key = k(kind, level)
+        if (bytes.containsKey(key) || !pending.add(key)) return
+        if (!registered) {
+            registered = true
+            com.voiceludo.app.net.BackendClient.addListener { msg ->
+                if (msg is com.voiceludo.app.net.ServerMessage.RoyalFx) download(msg)
+            }
+        }
+        com.voiceludo.app.net.BackendClient.royalFx(kind, level)
+        main.postDelayed({ pending.remove(key) }, 15000) // jawab/download na aaye to dobara maang sakein
+    }
+
+    // Room mein jin Royal levels ke users hain unki dono files pehle se le aao (patti + take-mic)
+    fun prefetchFor(levels: Collection<Int>) {
+        levels.map { it.coerceAtMost(5) }.filter { it >= 3 }.distinct().forEach {
+            request("entry", it)
+            request("takemic", it)
+        }
+    }
+
+    private fun download(m: com.voiceludo.app.net.ServerMessage.RoyalFx) {
+        if (m.url.isBlank() || m.level !in 3..5) return
+        val key = k(m.kind, m.level)
+        val req = okhttp3.Request.Builder().url(HTTP_BASE + m.url).build()
+        http.newCall(req).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) { pending.remove(key) }
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                response.use { r ->
+                    val data = if (r.isSuccessful) r.body?.bytes() else null
+                    if (data != null && data.isNotEmpty()) {
+                        bytes[key] = data
+                        main.post { version++ }
+                    }
+                    pending.remove(key)
+                }
+            }
+        })
+    }
+}
+
+private val fxEntityCache = HashMap<String, SVGAVideoEntity>()
+
+// Royal SVGA (RoyalFxStore se) chalao. once = true: ek baar (take-mic), asal aspect barqarar; false: loop + patti par fit (entry).
+// File abhi aayi na ho to maang leta hai aur aate hi chalane lagta hai. Na aaye/kharab ho to once par onDone() chalta hai.
+@Composable
+fun SvgaFx(kind: String, level: Int, modifier: Modifier = Modifier, once: Boolean = false, onDone: () -> Unit = {}) {
+    val ver = RoyalFxStore.version
+    val data = remember(ver, kind, level) { RoyalFxStore.bytesOf(kind, level) }
+    LaunchedEffect(kind, level) { RoyalFxStore.request(kind, level) }
+    if (data == null) return
+    val holder = remember { arrayOfNulls<SVGAImageView>(1) }
+    DisposableEffect(Unit) {
+        onDispose {
+            holder[0]?.stopAnimation(true)
+            holder[0] = null
+        }
+    }
+    key(kind, level) {
+        AndroidView(
+            modifier = modifier,
+            factory = { ctx ->
+                SVGAImageView(ctx).apply {
+                    holder[0] = this
+                    loops = if (once) 1 else 0
+                    clearsAfterStop = once
+                    scaleType = if (once) android.widget.ImageView.ScaleType.FIT_CENTER else android.widget.ImageView.ScaleType.FIT_XY
+                    isClickable = false
+                    isFocusable = false
+                    val self = this
+                    callback = object : SVGACallback {
+                        override fun onPause() {}
+                        override fun onFinished() { if (once) onDone() }
+                        override fun onRepeat() {}
+                        override fun onStep(frame: Int, percentage: Double) {}
+                    }
+                    val ck = kind + "_" + level
+                    val cached = fxEntityCache[ck]
+                    if (cached != null) {
+                        self.setVideoItem(cached)
+                        self.startAnimation()
+                    } else runCatching {
+                        SVGAParser(ctx).decodeFromInputStream(
+                            java.io.ByteArrayInputStream(data), "rfx_$ck",
+                            object : SVGAParser.ParseCompletion {
+                                override fun onComplete(videoItem: SVGAVideoEntity) {
+                                    fxEntityCache[ck] = videoItem
+                                    self.setVideoItem(videoItem)
+                                    self.startAnimation()
+                                }
+
+                                override fun onError() { if (once) onDone() }
+                            },
+                            true
+                        )
+                    }.onFailure { if (once) onDone() }
                 }
             }
         )
