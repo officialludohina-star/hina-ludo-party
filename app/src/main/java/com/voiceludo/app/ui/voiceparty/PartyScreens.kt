@@ -98,6 +98,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawBehind
@@ -1636,7 +1637,7 @@ fun PartyRoomScreen(navController: NavController) {
                             )
                         }
                     } else {
-                        PartyChatLineText(line, st?.users.orEmpty()) { u -> cardUser = u }
+                        PartyChatLineText(line, st?.users.orEmpty(), onMentionTap = { u -> cardUser = u })
                     }
                 }
             }
@@ -2643,7 +2644,7 @@ private fun ChatBodyText(
         color = Color.White, fontSize = 13.sp,
         onTextLayout = { layout = it },
         modifier = modifier.pointerInput(mentions, line.text) {
-            androidx.compose.foundation.gestures.detectTapGestures(
+            detectTapGestures(
                 onLongPress = {
                     clipboard.setText(androidx.compose.ui.text.AnnotatedString(line.text))
                     Toast.makeText(context, "Message copied", Toast.LENGTH_SHORT).show()
