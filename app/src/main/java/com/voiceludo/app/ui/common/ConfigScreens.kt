@@ -244,6 +244,26 @@ private fun SvgaArt(url: String, modifier: Modifier, cover: Boolean) {
 private fun SvgWebArt(url: String, modifier: Modifier, cover: Boolean) {
     // Pehle se download hui SVG (data URI) mil jaye to foran dikhti hai
     val srcUrl = ConfigAssetCache.svgDataUri(url) ?: url
+    // Static (bina animation wali) SVG: har icon ke liye alag WebView banana bahut dheema tha —
+    // ab seedha Coil se (memory cache mein, pehle frame par hi) dikhti hai. Animated SVG neeche WebView mein chalti hai.
+    val raw = if (srcUrl != url && !ConfigAssetCache.svgIsAnimated(url)) ConfigAssetCache.svgRaw(url) else null
+    if (raw != null) {
+        val ctx = LocalContext.current
+        val req = remember(url, raw.size) {
+            coil.request.ImageRequest.Builder(ctx)
+                .data(java.nio.ByteBuffer.wrap(raw))
+                .memoryCacheKey("svg:$url:${raw.size}")
+                .size(coil.size.Size(1024, 1024))
+                .build()
+        }
+        AsyncImage(
+            model = req,
+            contentDescription = null,
+            modifier = modifier,
+            contentScale = if (cover) ContentScale.Crop else ContentScale.Fit
+        )
+        return
+    }
     val holder = remember { arrayOfNulls<WebView>(1) }
     DisposableEffect(Unit) {
         onDispose {

@@ -85,7 +85,7 @@ fun LudoModeSelectScreen(navController: NavController) {
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0a1a2a))) {
         AsyncImage(
-            model = MODE_SCREEN_BG_IMG,
+            model = MODE_SELECT_BG_IMG,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()

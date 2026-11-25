@@ -50,7 +50,23 @@ object ConfigAssetCache {
     // SVGA: decoded entity (sirf main thread se chhua jata hai)
     private val svgaMem = HashMap<String, SVGAVideoEntity>()
 
+    // SVG ke asli bytes + "animated hai ya nahi" — static SVG ko WebView ki jagah seedha (tez) Coil se dikhate hain,
+    // sirf animated SVG (SMIL / CSS animation) WebView mein chalti hai.
+    private val svgBytes = ConcurrentHashMap<String, ByteArray>()
+    private val svgAnimated = ConcurrentHashMap.newKeySet<String>()
+
     fun svgDataUri(url: String): String? = svgData[url]
+    // Sirf svgDataUri(url) != null hone ke baad bulao
+    fun svgRaw(url: String): ByteArray? = svgBytes[url]
+    fun svgIsAnimated(url: String): Boolean = url in svgAnimated
+
+    private fun noteSvg(url: String, bytes: ByteArray) {
+        svgBytes[url] = bytes
+        val head = String(bytes, Charsets.UTF_8).lowercase()
+        val animated = head.contains("<animate") || head.contains("<set ") || head.contains("@keyframes") ||
+            head.contains("animation:") || head.contains("animation-name") || head.contains("<script")
+        if (animated) svgAnimated.add(url) else svgAnimated.remove(url)
+    }
     fun svgaEntity(url: String): SVGAVideoEntity? = svgaMem[url]
     fun putSvga(url: String, e: SVGAVideoEntity) { svgaMem[url] = e }
 
@@ -96,12 +112,15 @@ object ConfigAssetCache {
     // tap karte hi icon, background aur card foran nazar aayein (koi reload / khali jagah nahi).
     // Pehle woh jo Home / bottom nav / Events par lagti hain, phir baaki.
     private val LOCAL_FIRST = listOf(
-        "lobby_bg.png", "bg-add-coin.png", "coin-v.png", "plus-coin.webp", "plus.png", "diamond.png",
+        "login_bg_blue.png", "gmail_login_btn.png", "facebook_login_btn.png", "google_login_btn.png",
+        "lobby_bg.png", "mode_select_bg.webp", "ludo_mode_bg.webp", "bg-add-coin.png", "coin-v.png", "plus-coin.webp", "plus.png", "diamond.png",
         "shop-cart.png", "setting-icon.webp", "user-icon.png", "2-4-players.png", "team.png",
         "Events.png", "Battle.png", "Chat.png", "Social.png", "selected-light-green-glow-transparent.png",
         "ev_card_chest.webp", "ev_card_vip.webp", "ev_card_tasks.webp", "ev_card_daily.webp", "ev_card_level.webp",
         "ev_banner.webp"
     )
+
+    private val SKIP_PREFETCH = setOf("img/login_bg.png", "img/jungle_bg.jpg")
 
     fun prefetchLocalAssets(ctx: Context) {
         val app = ctx.applicationContext
@@ -118,12 +137,20 @@ object ConfigAssetCache {
             }
             walk("img")
             val first = LOCAL_FIRST.mapNotNull { n -> all.firstOrNull { it == "img/$n" } }
-            val rest = all.filter { it !in first }
+            // Kahin istemal na hone wali bhari (MB-size) tasveerein memory/CPU na khayen
+            val rest = all.filter { it !in first && it !in SKIP_PREFETCH }
+            fun enqueue(path: String) {
+                val url = "file:///android_asset/$path"
+                if (!started.add(url)) return
+                runCatching { Coil.imageLoader(app).enqueue(prefetchReq(app, url)) }.onFailure { started.remove(url) }
+            }
             main.post {
-                for (path in first + rest) {
-                    val url = "file:///android_asset/$path"
-                    if (!started.add(url)) continue
-                    runCatching { Coil.imageLoader(app).enqueue(prefetchReq(app, url)) }.onFailure { started.remove(url) }
+                // Pehli screens ki images (splash / login / home / mode) PEHLE aur akeli — tab tak baaki decode nahi hoti
+                first.forEach { enqueue(it) }
+                // Baaki images chhote chhote batch mein, taake startup par saare decode ek saath na chalein
+                // aur pehli screen ki apni images / SVG ka raasta na rukey.
+                rest.chunked(4).forEachIndexed { i, batch ->
+                    main.postDelayed({ batch.forEach { enqueue(it) } }, 400L + i * 120L)
                 }
             }
         }
@@ -154,12 +181,12 @@ object ConfigAssetCache {
                     // APK ke andar wali SVG ho to foran wahin se (na server, na disk cache ka intezar)
                     val bundled = BundledAssets.nameOf(url)
                     val bytes = if (bundled != null) runCatching { app.assets.open("admin/$bundled").use { it.readBytes() } }.getOrNull() else null
-                    if (bytes != null && bytes.isNotEmpty()) { svgData[url] = svgUri(bytes); continue }
+                    if (bytes != null && bytes.isNotEmpty()) { noteSvg(url, bytes); svgData[url] = svgUri(bytes); continue }
                     // Disk par pehle se saved SVG chhoti hoti hai — main thread par hi foran padh kar
                     // data-URI bana do, taake pehli screen banne se PEHLE hi icon tayyar ho (app khulte hi).
                     val f = svgCacheFile(app, url)
                     if (f.exists() && f.length() > 0 && Looper.myLooper() == Looper.getMainLooper()) {
-                        runCatching { svgData[url] = svgUri(f.readBytes()) }.onFailure { io.execute { loadSvg(app, url) } }
+                        runCatching { val b = f.readBytes(); noteSvg(url, b); svgData[url] = svgUri(b) }.onFailure { io.execute { loadSvg(app, url) } }
                     } else io.execute { loadSvg(app, url) }
                 }
 
@@ -242,6 +269,7 @@ object ConfigAssetCache {
     }
 
     private fun publishSvg(url: String, bytes: ByteArray) {
+        noteSvg(url, bytes)
         val uri = svgUri(bytes)
         main.post { svgData[url] = uri }
     }

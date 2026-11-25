@@ -16,7 +16,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,7 +40,10 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.voiceludo.app.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,6 +96,57 @@ fun ConnectingPopup(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+// Yalla Ludo jaisa "Connecting.." — screen ke BEECH mein nahi, NEECHE (lagbhag 82% height par).
+// Koi dim / blur nahi, peeche ka background poora saaf dikhta hai. Gol spinner + bold text + chalte hue dots.
+private val ConnectingFont = FontFamily(Font(R.font.poppins_bold, FontWeight.Bold))
+
+@Composable
+fun ConnectingBottomIndicator(modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "connBottom")
+    val rot by t.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
+        label = "spin"
+    )
+    val p by t.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)),
+        label = "dots"
+    )
+    // 1 -> 2 -> 3 dots, phir dobara (text ki chaurai na hile isliye baaki dots alpha 0 se chhupte hain)
+    val shown = listOf(true, p >= 0.34f, p >= 0.67f)
+    val st = TextStyle(
+        color = Color.White, fontSize = 17.sp, fontFamily = ConnectingFont, fontWeight = FontWeight.Bold,
+        shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 6f)
+    )
+    Column(modifier = modifier.fillMaxSize()) {
+        Spacer(Modifier.weight(0.82f))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Canvas(Modifier.size(26.dp)) {
+                val sw = 4.dp.toPx()
+                val tl = Offset(sw / 2, sw / 2)
+                val sz = Size(size.width - sw, size.height - sw)
+                rotate(rot) {
+                    drawArc(Color.White, -45f, 270f, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Butt))
+                    drawArc(Color.White.copy(alpha = 0.25f), -135f, 90f, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Butt))
+                }
+            }
+            Spacer(Modifier.size(12.dp))
+            Row {
+                Text("Connecting", style = st)
+                shown.forEach { on ->
+                    Text(".", style = st, modifier = Modifier.graphicsLayer { alpha = if (on) 1f else 0f })
+                }
+            }
+        }
+        Spacer(Modifier.weight(0.18f))
     }
 }
 
