@@ -186,7 +186,9 @@ fun YallaHomeScreen(navController: NavController) {
                 )
                 Spacer(Modifier.height(6.dp))
                 StatRow(tap = tap, onLeague = { navController.safeNavigate("vp_league") { launchSingleTop = true } })
-                Spacer(Modifier.height(28.dp))
+                // 5 mode cards (2&4 Players, Team, Tournament, Private&Local, VIP Room) reference screenshot jaisi neeche:
+                // pehle gap 28dp tha, ab 198dp (cards ~170dp neeche). Upar ka khali hissa chand/logo ke liye.
+                Spacer(Modifier.height(198.dp))
                 ModeGrid(tap = { key, fallback -> tap(key, fallback) }, navController = navController)
             }
             BottomNav(
