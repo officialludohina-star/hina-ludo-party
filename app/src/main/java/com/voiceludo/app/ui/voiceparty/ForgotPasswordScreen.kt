@@ -29,7 +29,7 @@ import com.voiceludo.app.ui.common.LoadingOverlay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val JUNGLE_MOON_BG = "file:///android_asset/img/login_bg.png"
+private const val JUNGLE_MOON_BG = "file:///android_asset/img/login_bg_blue.png"
 
 // "Forgot Password?" ka asal, kaam karne wala flow — GmailSignupScreen jaisa
 // hi real EmailJS OTP use karta hai (koi fake bypass nahi), aur verify hone

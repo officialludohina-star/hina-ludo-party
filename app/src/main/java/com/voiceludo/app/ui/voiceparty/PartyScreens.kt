@@ -1496,7 +1496,7 @@ fun PartyRoomScreen(navController: NavController) {
                                         .clickable { SoundManager.playClick(); cardUser = u },
                                     contentAlignment = Alignment.Center
                                 ) { AvatarImage(u.avatar, 40.dp) }
-                                DpBadgeRow(u.royal, u.vip, 20.dp, roomMode = true, official = u.officialUser, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 10.dp))
+                                DpBadgeRow(u.royal, u.vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 10.dp))
                                 if (u.banned) BanBadge(17.dp, Modifier.align(Alignment.TopEnd))
                             }
                         }

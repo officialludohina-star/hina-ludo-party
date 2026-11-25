@@ -321,7 +321,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
         // Admin panel (Screens > Game board) ka background aur decor — board ke PEECHE rehta hai
         // 4 Player ka alag wallpaper panel mein na bana ho to 2 Player wali game screen hi chalti hai
         val gameScreenId = if (players == 4 && AppConfigStore.screen("game4") != null) "game4" else "game"
-        ConfigScreenBackground(gameScreenId)
+        // (panel background hata diya — sirf app ka apna background)
         ConfigScreenElements(gameScreenId, navController, "back")
 
         // .game-board-wrap: position:absolute; top:50%; left:50%; translate(-50%,-50%);
@@ -753,7 +753,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
 
         if (state.gameOver.value) {
             // Admin panel ("Game over screen") ka background aur icons — result card ke neeche
-            ConfigScreenBackground("result")
+            // (panel background hata diya)
             ConfigScreenElements("result", navController)
             val winnerC = state.winnerColor.value
             val winnerName = winnerC?.let { state.profiles[it]?.name?.takeIf(String::isNotBlank) ?: it.name } ?: "?"

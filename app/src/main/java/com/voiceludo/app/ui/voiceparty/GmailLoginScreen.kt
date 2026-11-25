@@ -28,7 +28,7 @@ import com.voiceludo.app.ui.ludo.NO_CONNECTION_ICON
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val LOGIN_BG = "file:///android_asset/img/login_bg.png"
+private const val LOGIN_BG = "file:///android_asset/img/login_bg_blue.png"
 
 // Ab REAL bekend (BackendClient.login) se login hota hai — koi local/fake
 // account-check nahi. Bekend ka apna account (email + bcrypt password) hi

@@ -195,7 +195,7 @@ fun LudoMatchingScreen(
             modifier = Modifier.fillMaxSize()
         )
         // Admin panel ("Game start screen") ka background — panel mein na bana ho to kuch nahi
-        ConfigScreenBackground(bgId)
+        // (panel background hata diya — sirf app ka apna background)
         // Layers: "back" aur "front" players ki DP ke NEECHE rehte hain (DP hamesha upar dikhti hai);
         // sirf "top" (panel: "Sab se upar") DP ke bhi upar aata hai.
         ConfigScreenElements(scrId, navController, "back")

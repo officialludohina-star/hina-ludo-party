@@ -41,7 +41,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Same jungle/moon background as rest of app
-private const val LOGIN_BG = "file:///android_asset/img/login_bg.png"
+private const val LOGIN_BG = "file:///android_asset/img/login_bg_blue.png"
 private const val FB_ICON   = "file:///android_asset/img/facebook_login_btn.png"
 private const val GMAIL_ICON = "file:///android_asset/img/gmail_login_btn.png"
 

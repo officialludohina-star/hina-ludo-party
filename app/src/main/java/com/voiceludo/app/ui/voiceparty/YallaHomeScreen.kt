@@ -160,7 +160,7 @@ fun YallaHomeScreen(navController: NavController) {
         // Game hall ka chand + taare (APK wali hall_title_bg.svga) — background image ke upar, baqi sab cheezon ke PEECHE
         SvgaAssetBadge("svga/hall_title_bg.svga", 250.dp, Modifier.align(Alignment.TopEnd).offset(x = 30.dp, y = (-10).dp))
         // Admin panel (Screens > Home) ka background — panel mein na bana ho to upar ki default image chalti hai
-        ConfigScreenBackground("home")
+        // (panel background hata diya — lobby_bg.png hi dikhega)
         // Panel ke items / buttons jinko "Icons ke PEECHE" set kiya hai
         ConfigScreenElements("home", navController, "back")
         ConfigButtonsOverlay(

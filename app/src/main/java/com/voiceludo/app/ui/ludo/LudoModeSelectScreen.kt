@@ -91,7 +91,7 @@ fun LudoModeSelectScreen(navController: NavController) {
             modifier = Modifier.fillMaxSize()
         )
         // Admin panel (Screens > Mode select) ka background
-        com.voiceludo.app.ui.common.ConfigScreenBackground(msId)
+        // (panel background hata diya — mode_select_bg.webp hi dikhega)
         com.voiceludo.app.ui.common.ConfigScreenElements(msId, navController, "back", backAction = false)
         Column(
             modifier = Modifier

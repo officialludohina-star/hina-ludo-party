@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerMessage
 
-private const val SIGNUP_BG = "file:///android_asset/img/login_bg.png"
+private const val SIGNUP_BG = "file:///android_asset/img/login_bg_blue.png"
 
 @Composable
 fun GmailSignupScreen(navController: NavController) {
