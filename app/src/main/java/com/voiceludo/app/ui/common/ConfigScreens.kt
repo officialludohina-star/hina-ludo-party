@@ -118,6 +118,22 @@ fun Modifier.cfgElement(key: String): Modifier {
         .cfgAnimation(e.animation)
 }
 
+// Game BOARD ke liye: cfgElement jaisa hi (offset / size % / dikhna-chhupna panel se), lekin
+// panel ki koi bhi ANIMATION (pulse / shake / bounce / float / spin / swing / fade / glow) board par
+// kabhi nahi lagti. Board token move ya dice roll ke dauran bilkul stable rehna chahiye — zara si
+// bhi hilna, shake ya zoom nahi. (Size/jagah ek fixed setting hai, wo chalti rehti hai.)
+@Composable
+fun Modifier.cfgElementStatic(key: String): Modifier {
+    val e = AppConfigStore.element(key)
+    return this
+        .offset(x = e.x.dp, y = e.y.dp)
+        .graphicsLayer(
+            scaleX = e.size / 100f,
+            scaleY = e.size / 100f,
+            alpha = if (e.visible) 1f else 0f
+        )
+}
+
 // Agar screen par panel ka koi dikhta hua item "Peeche jao" (back) action wala hai to
 // app ka apna default close (X) button nahi dikhana chahiye — warna dono nazar aate hain.
 fun screenHasBackItem(screenId: String): Boolean =

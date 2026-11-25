@@ -24,6 +24,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.navigation.NavController
 import com.voiceludo.app.ui.common.AsyncImage
 import com.voiceludo.app.net.AppConfigStore
+import com.voiceludo.app.net.HTTP_BASE
 import com.voiceludo.app.ui.common.RemoteArt
 import com.voiceludo.app.ui.common.cfgElement
 import com.voiceludo.app.audio.SoundManager
@@ -45,6 +46,10 @@ private fun msKey(players: Int, name: String): String {
 
 private fun msVisible(key: String): Boolean = AppConfigStore.element(key).visible
 private fun msImage(key: String): String = AppConfigStore.element(key).image
+
+// Close (X) ki wohi purani tasveer jo Player Card mein lagti hai (server ka /admin/img/close.webp, APK mein bundled bhi hai).
+// Panel mein m2Close / m4Close par apni image na lagi ho to yehi dikhti hai.
+private val DEFAULT_CLOSE_ICON get() = "$HTTP_BASE/admin/img/close.webp"
 
 @Composable
 fun LudoModeSelectScreen(navController: NavController) {
@@ -73,6 +78,11 @@ fun LudoModeSelectScreen(navController: NavController) {
     // matching/waiting screen hai.
     LaunchedEffect(Unit) { SoundManager.stopLobbyMusic() }
 
+    // Close (X): panel ki image ho to wohi, warna default close.webp. Default dikhe to tabs ko thora neeche kar dete hain
+    // taake X "4 Players" tab ke kone par na aaye (aur dabane par tab ki jagah screen band na ho).
+    val closeKey = k("Close")
+    val useDefaultClose = msImage(closeKey).isBlank() && !com.voiceludo.app.ui.common.screenHasBackItem(msId)
+
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0a1a2a))) {
         AsyncImage(
             model = MODE_SCREEN_BG_IMG,
@@ -87,7 +97,7 @@ fun LudoModeSelectScreen(navController: NavController) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(top = 20.dp, bottom = 30.dp),
+                .padding(top = if (useDefaultClose) 56.dp else 20.dp, bottom = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // TABS: 1 ON 1 / 4 Players
@@ -254,8 +264,7 @@ fun LudoModeSelectScreen(navController: NavController) {
 
         // CLOSE BUTTON
         // Panel mein "Dikhao" band ho to X na dikhta hai na tap hota hai; image lagao to wohi dikhti hai.
-        val closeKey = k("Close")
-        val closeImg = msImage(closeKey)
+        val closeImg = msImage(closeKey).ifBlank { DEFAULT_CLOSE_ICON }
         // Dabane ka area bada (72x64dp) — dikhne wala X/image pehle jaisa. Screen par "Peeche jao"
         // (back) wala apna item ho to asli X nahi dikhta.
         // Sirf admin panel wali image dikhti hai — app ka apna default (orange gradient) X hata diya.

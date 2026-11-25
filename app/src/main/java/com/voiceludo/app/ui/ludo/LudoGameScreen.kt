@@ -55,6 +55,7 @@ import androidx.navigation.NavController
 import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.ui.common.ConfigScreenBackground
 import com.voiceludo.app.ui.common.cfgElement
+import com.voiceludo.app.ui.common.cfgElementStatic
 import com.voiceludo.app.ui.common.FitNameText
 import com.voiceludo.app.ui.common.keepInsideRoot
 import com.voiceludo.app.ui.common.RemoteArt
@@ -177,7 +178,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     var cardData by remember { mutableStateOf<com.voiceludo.app.net.PlayerCardData?>(null) }
     // Mera seat auto par hai (server khud khel raha hai) — screen tap karne par khud control wapis.
     var autoOn by remember { mutableStateOf(false) }
-    // Diamond extra-roll: apne dice ka nateeja aane ke baad window (default 3 second) ki ring (1 -> 0)
+    // Diamond extra-roll: apne dice ka nateeja aane ke baad window (backend se, default 2.5 second) ki ring (1 -> 0)
     val rerollShownAt by state.rerollShownAt
     var rerollLeft by remember { mutableStateOf(0f) }
     LaunchedEffect(rerollShownAt) {
@@ -185,7 +186,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
             rerollLeft = 0f
         } else {
             while (true) {
-                val win = GameTuning.rerollWindowMs
+                val win = state.rerollWindowMs.value.takeIf { it > 0L } ?: GameTuning.rerollWindowMs
                 val left = win - (android.os.SystemClock.elapsedRealtime() - rerollShownAt)
                 if (left <= 0L) { rerollLeft = 0f; break }
                 rerollLeft = left / win.toFloat()
@@ -332,7 +333,8 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 .align(Alignment.Center)
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .cfgElement(gp + "Board")
+                // Board par panel ki animation kabhi nahi (stable board) — sirf jagah/size
+                .cfgElementStatic(gp + "Board")
                 .graphicsLayer(rotationZ = rotationSteps * 90f)
         ) {
             LudoBoardCanvas(state, uprightDeg = rotationSteps * 90f) { _, idx ->
@@ -575,7 +577,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     }
                 }
                 // Diamond (extra roll) badge — sirf apni profile ke liye, aur HAMESHA nazar aata hai: apni bari mein poora,
-                // doosre ki bari mein halka (dim) — gayab nahi hota. Tap sirf apni bari mein, 3 sec window ke andar.
+                // doosre ki bari mein halka (dim) — gayab nahi hota. Tap sirf apni bari mein, 2.5 sec window ke andar (ring ghoomti rehti hai).
                 val diamondBadge: @Composable BoxScope.() -> Unit = {
                             val extraCost = if (isSelf) state.extraRollNextCost[color] ?: 0L else 0L
                             val rerollActive = color == state.currentColor && extraCost > 0 && rerollLeft > 0f && !state.isRolling.value && !state.isMoving.value
@@ -597,7 +599,19 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                                         .clickable(enabled = rerollActive) { scope.launch { state.buyExtraRoll() } }
                                 ) {
                                     // Gol "reload" arrow ring (panel mein g_rerollRing se badal sakte hain)
-                                    RemoteArt(GameTuning.rerollRingImage(), Modifier.fillMaxSize(), ContentScale.Fit, "reroll ring")
+                                    // Window chalne tak (2.5 sec) ring lagatar ghoomti hai; khatam hote hi ruk jati hai.
+                                    val spin by rememberInfiniteTransition(label = "rerollSpin").animateFloat(
+                                        initialValue = 0f,
+                                        targetValue = 360f,
+                                        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
+                                        label = "rerollSpinAngle"
+                                    )
+                                    RemoteArt(
+                                        GameTuning.rerollRingImage(),
+                                        Modifier.fillMaxSize().graphicsLayer { rotationZ = if (rerollActive) spin else 0f },
+                                        ContentScale.Fit,
+                                        "reroll ring"
+                                    )
                                     // Dice aane ke baad ka waqt (window) ring ke upar neeli line se ghat'ta hai
                                     Canvas(modifier = Modifier.fillMaxSize()) {
                                         val sw = 2.5.dp.toPx()

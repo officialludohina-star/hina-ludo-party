@@ -1,5 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
 
+import com.voiceludo.app.ui.common.OfficialLogo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -717,6 +718,10 @@ private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Un
                             }
                             if (card.vip.isNotBlank()) {
                                 VipTag(card.vip, 24.dp)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            if (card.officialUser) {
+                                OfficialLogo(height = 24.dp)
                                 Spacer(Modifier.width(6.dp))
                             }
                         }

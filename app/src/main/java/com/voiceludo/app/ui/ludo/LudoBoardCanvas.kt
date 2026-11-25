@@ -14,6 +14,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.atan2
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -58,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.voiceludo.app.ui.common.AsyncImage
@@ -178,11 +181,18 @@ private val MOVABLE_GLOW: Map<LudoColor, Pair<Color, Color>> = mapOf(
 // player ko turant pata chale ke ye token abhi chala sakta hai. Modifier.shadow() se
 // pehle bharosemand nahi tha (kai devices par colored halo dikhta hi nahi tha), isliye
 // ab yeh khud ek animated circle draw karta hai — hamesha reliably dikhta hai.
+// Token jab cell-by-cell chalta hai to har step ka tween step-delay se itna zyada lamba rakhte
+// hain (1.25x). Delay timer frame ke sath aligned nahi hota, to barabar-lambai ka tween har
+// cell par 1-2 frame ruk jata tha ("ruk-ruk kar chalna"). Lambe tween ke sath agla step purane
+// tween ke beech mein hi shuru hota hai aur token kabhi ruke bina barabar speed se chalta hai.
+private const val WALK_TWEEN_OVERLAP = 1.25f
+
 @Composable
 private fun BoxTokenWithGlow(
     tokenSizeDp: Dp,
-    animX: Dp,
-    animY: Dp,
+    // Lambda: position sirf layout phase mein padhi jati hai — har frame poore board ki recomposition nahi hoti
+    animX: () -> Dp,
+    animY: () -> Dp,
     isMovable: Boolean,
     isCurrentTurn: Boolean,
     tokenColor: LudoColor,
@@ -191,8 +201,8 @@ private fun BoxTokenWithGlow(
     onTap: () -> Unit,
     popScale: Float = 1f,
     popAlpha: Float = 1f,
-    isRocketFlying: Boolean = false,
-    rocketAngle: Float = 0f,
+    // Rocket cell par token ke gird aag ki ring (token apni jagah rehta hai, udta nahi)
+    fireOn: Boolean = false,
     fxMoving: Boolean = false,
     fxLandTick: Int = 0,
     fxKilled: Boolean = false,
@@ -241,27 +251,11 @@ private fun BoxTokenWithGlow(
     )
     val bounceDy = -(tokenSizeDp * (GameTuning.tokenBouncePct / 100f)) * bounceT * bounceMix
 
-    // Flame/fire trail — sirf rocket-flight ke dauran, token ke peeche 3
-    // dhundhle, ghatte size ke orange-red "shoalay" jo pulse karte hain,
-    // taake lage ke waqai rocket ki tarah udh raha hai.
-    val flamePulse by infiniteTransition.animateFloat(
-        initialValue = 0.75f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(tween(140), RepeatMode.Reverse),
-        label = "flamePulse"
-    )
-
-    // Landing flash — rocket abhi abhi land hui ho (isRocketFlying true se
-    // false hui ho) to token ki jagah ek chhota safed "sparkle burst" flash
-    // hota hai, jaisa reference video mein tha.
-    val landingFlash = remember { Animatable(0f) }
-    var wasRocketFlying by remember { mutableStateOf(false) }
-    LaunchedEffect(isRocketFlying) {
-        if (!isRocketFlying && wasRocketFlying) {
-            landingFlash.snapTo(1f)
-            landingFlash.animateTo(0f, tween(360, easing = FastOutSlowInEasing))
-        }
-        wasRocketFlying = isRocketFlying
+    // Fire ring: token ruk jane ke baad ring ko halka sa fade-out ka waqt dene ke liye
+    // thori der composition mein rakhte hain (FireRing khud chingariyan bujha deti hai).
+    var showFire by remember { mutableStateOf(false) }
+    LaunchedEffect(fireOn) {
+        if (fireOn) showFire = true else { delay(450); showFire = false }
     }
 
     // Panel (Game tab) ka "Token ka size %" — token apne center se chhota-bada hota hai
@@ -311,10 +305,12 @@ private fun BoxTokenWithGlow(
     Box(
         modifier = Modifier
             .size(tokenSizeDp * 1.9f)
-            .offset(
-                x = animX - (tokenSizeDp * 0.45f),
-                y = animY + bounceDy + fxLandDy - (tokenSizeDp * 0.45f)
-            )
+            .offset {
+                IntOffset(
+                    (animX() - (tokenSizeDp * 0.45f)).roundToPx(),
+                    (animY() + bounceDy + fxLandDy - (tokenSizeDp * 0.45f)).roundToPx()
+                )
+            }
             .graphicsLayer {
                 scaleX = popScale * tokenScale * moveScale * fxPulse * fxLandScale * fxKillScale
                 scaleY = popScale * tokenScale * moveScale * fxPulse * fxLandScale * fxKillScale
@@ -323,38 +319,11 @@ private fun BoxTokenWithGlow(
             },
         contentAlignment = Alignment.Center
     ) {
-        if (isRocketFlying) {
-            val flameColors = listOf(
-                Color(0xFFFFD54F) to 0.55f,
-                Color(0xFFFF7043) to 0.75f,
-                Color(0xFFE64A19) to 0.95f
-            )
-            flameColors.forEachIndexed { i, (flameColor, sizeFrac) ->
-                Box(
-                    modifier = Modifier
-                        .size(tokenSizeDp * sizeFrac)
-                        .offset(
-                            y = tokenSizeDp * (0.32f + i * 0.14f) * flamePulse,
-                            x = tokenSizeDp * 0.05f * (if (i % 2 == 0) 1f else -1f)
-                        )
-                        .graphicsLayer { scaleX = flamePulse; scaleY = flamePulse; alpha = 0.85f - i * 0.2f }
-                        .background(
-                            Brush.radialGradient(listOf(flameColor, flameColor.copy(alpha = 0f))),
-                            CircleShape
-                        )
-                )
-            }
-        }
-
-        if (landingFlash.value > 0f) {
-            Box(
-                modifier = Modifier
-                    .size(tokenSizeDp * (1f + landingFlash.value * 1.2f))
-                    .graphicsLayer { alpha = landingFlash.value }
-                    .background(
-                        Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f))),
-                        CircleShape
-                    )
+        // Rocket: token ke gird aag ki ring (token ke sath sath chalti hai, token ke peeche)
+        if (showFire) {
+            FireRing(
+                active = fireOn,
+                modifier = Modifier.requiredSize(tokenSizeDp * 0.62f * FIRE_CANVAS_FACTOR)
             )
         }
         // Token chalte waqt uske gird animation (glow / ring) aur ruk jane par ripple
@@ -389,37 +358,23 @@ private fun BoxTokenWithGlow(
         if (isMovable && showGlow && hasTokenOut) {
             TurnLightRings(tokenSizeDp)
         }
-        if (isRocketFlying) {
-            // User ne kaha rocket ka icon khud saaf nazar aana chahiye (sirf
-            // flame nahi) — udaan ke poore dauran token ki jagah asal rocket
-            // dikhta hai, land hote hi (isRocketFlying false hote hi) normal
-            // token wapis nazar aata hai.
-            AsyncImage(
-                model = MAGIC_ROCKET_ICON,
-                contentDescription = "$contentDescription flying",
-                modifier = Modifier
-                    .size(tokenSizeDp * 1.5f)
-                    .graphicsLayer { rotationZ = rocketAngle }
-            )
-        } else {
-            AsyncImage(
-                model = imageUrl,
-                contentDescription = contentDescription,
-                modifier = Modifier
-                    .size(tokenSizeDp)
-                    .clip(CircleShape)
-                    .background(ludoColorOf(tokenColor))
-                    // Pehle yahan hamesha ek MOTA white circle border lagta tha (har
-                    // token par, hamesha, chahe kisi ki bhi baari ho) — jis se tokens
-                    // "gol gol white daba hua" jaisay dikhte thay, khaas kar red/yellow
-                    // par zyada nazar aata (jab image load thori slow ho to yeh white
-                    // ring akela hi token ban jata). Ab bohot halka/subtle dark outline
-                    // hai — sirf itna ke image na load ho to bhi token ghayab na ho,
-                    // lekin koi alag "white circle" nazar nahi aati.
-                    .border(0.6.dp, Color.Black.copy(alpha = 0.22f), CircleShape)
-                    .clickable(enabled = isMovable, onClick = onTap)
-            )
-        }
+        AsyncImage(
+            model = imageUrl,
+            contentDescription = contentDescription,
+            modifier = Modifier
+                .size(tokenSizeDp)
+                .clip(CircleShape)
+                .background(ludoColorOf(tokenColor))
+                // Pehle yahan hamesha ek MOTA white circle border lagta tha (har
+                // token par, hamesha, chahe kisi ki bhi baari ho) — jis se tokens
+                // "gol gol white daba hua" jaisay dikhte thay, khaas kar red/yellow
+                // par zyada nazar aata (jab image load thori slow ho to yeh white
+                // ring akela hi token ban jata). Ab bohot halka/subtle dark outline
+                // hai — sirf itna ke image na load ho to bhi token ghayab na ho,
+                // lekin koi alag "white circle" nazar nahi aati.
+                .border(0.6.dp, Color.Black.copy(alpha = 0.22f), CircleShape)
+                .clickable(enabled = isMovable, onClick = onTap)
+        )
     }
 }
 
@@ -746,46 +701,28 @@ fun LudoBoardCanvas(
                     // na ho.
                     val id = "${t.color}_${t.idx}"
                     val isGliding = state.arrowGlidingToken.value == id
-                    val isRocketFlying = state.rocketFlyingToken.value == id
+                    val isRocketFire = state.rocketFireToken.value == id
 
-                    // Rocket ka icon udaan ki ASAL SEEDHI (diagonal) direction
-                    // ke mutabiq ghoomta hai (na ke hamesha fixed 45°) — jaisa
-                    // reference video mein tha: rocket seedha apni manzil ki
-                    // taraf, seedhi line mein, sahi angle ke sath udta hai.
-                    // lastRestX/Y hamesha "ruki hui" (non-flying) position yaad
-                    // rakhte hain, taake udaan shuru hote hi ek dafa (remember
-                    // key = isRocketFlying) shuru-se-aakhir tak ka angle nikala
-                    // ja sake.
-                    val lastRestX = remember { mutableStateOf(targetX) }
-                    val lastRestY = remember { mutableStateOf(targetY) }
-                    if (!isRocketFlying) {
-                        lastRestX.value = targetX
-                        lastRestY.value = targetY
-                    }
-                    val rocketAngle = remember(isRocketFlying) {
-                        if (isRocketFlying) {
-                            val dx = (targetX - lastRestX.value).value
-                            val dy = (targetY - lastRestY.value).value
-                            // +90: MAGIC_ROCKET_ICON ka asal artwork nose-up hai,
-                            // atan2 convention mein 0deg = seedha right — is liye
-                            // 90 add karke "up" ko "direction of travel" se align
-                            // karte hain.
-                            Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
-                        } else 0f
-                    }
                     val posTweenMs = when {
-                        isRocketFlying -> GameTuning.rocketMs
+                        // Rocket: token cell-by-cell chalta hai, har step pichle se tez
+                        // (state.rocketStepMs har step par chhota hota hai).
+                        isRocketFire -> (state.rocketStepMs.value * WALK_TWEEN_OVERLAP).toInt()
                         isGliding -> GameTuning.arrowMs
+                        // Normal chalna (seedhi barabar speed): tween thoda lamba, taake har cell par ruk-ruk na ho.
+                        state.isMoving.value && GameTuning.tokenEase === LinearEasing &&
+                            GameTuning.tokenGlideMs >= GameTuning.tokenStepMs ->
+                            (GameTuning.tokenGlideMs * WALK_TWEEN_OVERLAP).toInt()
                         else -> GameTuning.tokenGlideMs
                     }
-                    val animX by animateDpAsState(
+                    val posEase = if (isRocketFire) LinearEasing else GameTuning.tokenEase
+                    val animXState = animateDpAsState(
                         targetValue = targetX,
-                        animationSpec = tween(posTweenMs, easing = GameTuning.tokenEase),
+                        animationSpec = tween(posTweenMs, easing = posEase),
                         label = "tokenX"
                     )
-                    val animY by animateDpAsState(
+                    val animYState = animateDpAsState(
                         targetValue = targetY,
-                        animationSpec = tween(posTweenMs, easing = GameTuning.tokenEase),
+                        animationSpec = tween(posTweenMs, easing = posEase),
                         label = "tokenY"
                     )
                     // BUG FIX: pehle jab kisi cell mein token aata/jata (jaise
@@ -800,30 +737,6 @@ fun LudoBoardCanvas(
                         animationSpec = tween(GameTuning.tokenSizeMs, easing = FastOutSlowInEasing),
                         label = "tokenSize"
                     )
-                    // Rocket udaan ke dauran token seedha line mein nahi, balke
-                    // thora upar uth kar (jaise waqai udh raha ho) ek arc mein
-                    // jata hai — beech mein upar, shuru/aakhir mein zameen ke
-                    // barabar.
-                    val flightLift = remember { Animatable(0f) }
-                    LaunchedEffect(isRocketFlying) {
-                        if (isRocketFlying) {
-                            val d = GameTuning.rocketMs
-                            val lift = -GameTuning.rocketLift.toFloat()
-                            flightLift.animateTo(
-                                targetValue = 0f,
-                                animationSpec = keyframes {
-                                    durationMillis = d
-                                    0f at 0
-                                    lift at (d / 2)
-                                    0f at d
-                                }
-                            )
-                        } else {
-                            flightLift.snapTo(0f)
-                        }
-                    }
-                    val hopDy = flightLift.value.dp
-
                     // Yard se path mein pehli dafa nikalne par (poppingToken match
                     // hote hi) chhota sa "pop" (fade-in + scale-up) animation —
                     // taake token achanak (teleport jaisa) nazar aane ke bajaye
@@ -867,14 +780,13 @@ fun LudoBoardCanvas(
                         popScale = popScale.value,
                         popAlpha = popAlpha.value,
                         tokenSizeDp = animSize,
-                        animX = animX,
-                        animY = animY + hopDy,
+                        animX = { animXState.value },
+                        animY = { animYState.value },
                         isMovable = isMovable,
                         showGlow = total <= 1 || topMovableOfCell[t.cellKey] == "${t.color}_${t.idx}",
                         hasTokenOut = state.tokens.getValue(t.color).any { it in 0..55 },
                         isCurrentTurn = isCurrentTurn,
-                        isRocketFlying = isRocketFlying,
-                        rocketAngle = rocketAngle,
+                        fireOn = isRocketFire,
                         fxMoving = state.movingTokenKey.value == id,
                         fxLandTick = if (state.landedTokenKey.value == id) state.landedTick.value else 0,
                         fxKilled = state.killedFlashPos.value != null &&
@@ -923,13 +835,13 @@ fun LudoBoardCanvas(
                 val isCurrentTurnYard = color == state.tokenOwner && state.currentColor == state.myColor && !state.isMoving.value
 
                 key(color, i) {
-                    val animX by animateDpAsState(targetValue = targetX, animationSpec = tween(GameTuning.yardMs), label = "yardTokenX")
-                    val animY by animateDpAsState(targetValue = targetY, animationSpec = tween(GameTuning.yardMs), label = "yardTokenY")
+                    val animXState = animateDpAsState(targetValue = targetX, animationSpec = tween(GameTuning.yardMs), label = "yardTokenX")
+                    val animYState = animateDpAsState(targetValue = targetY, animationSpec = tween(GameTuning.yardMs), label = "yardTokenY")
 
                     BoxTokenWithGlow(
                         tokenSizeDp = tokenSizeDp,
-                        animX = animX,
-                        animY = animY,
+                        animX = { animXState.value },
+                        animY = { animYState.value },
                         isMovable = isMovable,
                         hasTokenOut = state.tokens.getValue(color).any { it in 0..55 },
                         isCurrentTurn = isCurrentTurnYard,

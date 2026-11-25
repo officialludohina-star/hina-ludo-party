@@ -1,4 +1,5 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.OfficialLogo
 import com.voiceludo.app.ui.common.safeNavigate
 import com.voiceludo.app.ui.common.safePop
 
@@ -442,6 +443,10 @@ private fun SoPersonRow(
                     if (item.vip.isNotBlank()) {
                         Spacer(Modifier.width(4.dp))
                         VipTag(item.vip, 18.dp)
+                    }
+                    if (item.officialUser) {
+                        Spacer(Modifier.width(4.dp))
+                        OfficialLogo(height = 18.dp)
                     }
                 }
                 if (subtitle.isNotBlank()) {

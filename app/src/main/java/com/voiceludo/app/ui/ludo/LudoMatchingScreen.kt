@@ -29,6 +29,7 @@ import com.voiceludo.app.ui.common.cfgElement
 import com.voiceludo.app.ui.common.ConfigScreenElements
 import coil.compose.SubcomposeAsyncImage
 import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.net.HTTP_BASE
 import com.voiceludo.app.net.ServerMessage
 
 // User ne diya hua torn-paper/ribbon style blue banner — player naam tag ke
@@ -40,6 +41,9 @@ private const val PLAYER_NAME_BANNER = "https://i.postimg.cc/T3C5ckRd/file-00000
 // hai — koi fixed 2.5-second fake delay ya fake bot player nahi. Jab tak bekend
 // se dusra REAL player (usi bet/mode/players par) na mile, yahin "waiting" dikhata
 // rehta hai; "matched" message aane par hi asal game screen khulta hai.
+// Close (X) ki wohi purani tasveer jo Player Card mein lagti hai (server ka /admin/img/close.webp, APK mein bundled bhi hai).
+private val DEFAULT_CLOSE_ICON get() = "$HTTP_BASE/admin/img/close.webp"
+
 @Composable
 fun LudoMatchingScreen(
     navController: NavController,
@@ -165,6 +169,24 @@ fun LudoMatchingScreen(
         onDispose { BackendClient.removeListener(listener) }
     }
 
+    // Close (X): panel ki image ho to wohi (is screen ki, phir m2Close / m4Close, phir mode-select ka back item),
+    // warna default close.webp (wohi jo Player Card mein lagti hai). Default dikhe to content thora neeche kar dete hain
+    // taake X "Entry Coins" bar ke upar na aaye.
+    val closeKey = qk("Close")
+    val eClose = com.voiceludo.app.net.AppConfigStore.element(closeKey)
+    // Admin panel wala close icon (jo Mode select / baaki game screens mein lagta hai) — yahan bhi wohi.
+    // Is screen ki apni image na ho to m2Close / m4Close, phir mode-select screen ke back-item ki image.
+    val adminCloseUrl = eClose.image
+        .ifBlank { com.voiceludo.app.net.AppConfigStore.element("m2Close").image }
+        .ifBlank { com.voiceludo.app.net.AppConfigStore.element("m4Close").image }
+        .ifBlank {
+            listOf("modeSelect", "modeSelect4").firstNotNullOfOrNull { id ->
+                com.voiceludo.app.net.AppConfigStore.screen(id)?.elements
+                    ?.firstOrNull { it.visible && it.action == "back" && it.src.isNotBlank() }?.src
+            } ?: ""
+        }
+    val useDefaultClose = adminCloseUrl.isBlank() && !com.voiceludo.app.ui.common.screenHasBackItem(scrId)
+
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0a1a2a))) {
         AsyncImage(
             model = MODE_SCREEN_BG_IMG,
@@ -182,7 +204,7 @@ fun LudoMatchingScreen(
         ConfigScreenElements(scrId, navController, "top")
 
         Column(
-            modifier = Modifier.fillMaxSize().padding(top = 34.dp),
+            modifier = Modifier.fillMaxSize().padding(top = if (useDefaultClose) 62.dp else 34.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Upar ab koi animated gif nahi chalti — searching-animation seedha
@@ -297,20 +319,9 @@ fun LudoMatchingScreen(
         // Dikhne mein pehle jaisa (44x36), par dabane ka area bada (72x64dp) taake tap aasan ho.
         // Panel mein Close "Dikhao" band ho, ya screen par "Peeche jao" (back) wala apna item ho,
         // to yeh asli X nahi dikhta.
-        val closeKey = qk("Close")
-        val eClose = com.voiceludo.app.net.AppConfigStore.element(closeKey)
-        // Admin panel wala close icon (jo Mode select / baaki game screens mein lagta hai) — yahan bhi wohi.
-        // Is screen ki apni image na ho to m2Close / m4Close, phir mode-select screen ke back-item ki image.
-        val closeImgUrl = eClose.image
-            .ifBlank { com.voiceludo.app.net.AppConfigStore.element("m2Close").image }
-            .ifBlank { com.voiceludo.app.net.AppConfigStore.element("m4Close").image }
-            .ifBlank {
-                listOf("modeSelect", "modeSelect4").firstNotNullOfOrNull { id ->
-                    com.voiceludo.app.net.AppConfigStore.screen(id)?.elements
-                        ?.firstOrNull { it.visible && it.action == "back" && it.src.isNotBlank() }?.src
-                } ?: ""
-            }
-        val hideClose = closeImgUrl.isBlank() || com.voiceludo.app.ui.common.screenHasBackItem(scrId)
+        val closeImgUrl = adminCloseUrl.ifBlank { DEFAULT_CLOSE_ICON }
+        // Match mil jaye (matchedMsg) to X nahi: game 2 second mein khul rahi hai (phone ka back bhi tab ignore hota hai).
+        val hideClose = com.voiceludo.app.ui.common.screenHasBackItem(scrId) || matchedMsg != null
         if (!hideClose) {
             Box(
                 modifier = Modifier

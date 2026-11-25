@@ -1,5 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
 
+import com.voiceludo.app.ui.common.OfficialLogo
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -581,6 +582,7 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
     val avatar = (p?.avatar?.takeIf { it.isNotBlank() } ?: hint?.avatar ?: "")
     val royal = p?.royal ?: hint?.royal ?: 0
     val vip = p?.vip ?: hint?.vip ?: ""
+    val official = p?.officialUser ?: false
     val frame = p?.frame?.takeIf { it.isNotBlank() } ?: FrameStore_frameOf(gameId)
     val isFriend = FriendsStore.friends.any { it.gameId == gameId } || p?.relation == "friend"
     val isPending = requested || p?.relation == "pending_out"
@@ -633,9 +635,9 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                                     ) { royalEnlargeTap(context, avatar) { enlargeUrl = it } }
                                 )
                             }
-                            if (royal in 1..5 || vip.isNotBlank()) {
+                            if (royal in 1..5 || vip.isNotBlank() || official) {
                                 Spacer(Modifier.height(6.dp))
-                                DpBadgeRow(royal, vip, vipSize = 30.dp, royalSize = 30.dp)
+                                DpBadgeRow(royal, vip, vipSize = 30.dp, royalSize = 30.dp, official = official)
                             }
                             Spacer(Modifier.height(14.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {

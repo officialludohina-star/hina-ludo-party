@@ -13,14 +13,14 @@ import com.voiceludo.app.ui.common.parseConfigColor
 
 // Game ki speed / timing — sab admin panel (Game tab) se aati hain. Panel mein kuch set na ho
 // (ya internet na ho) to neeche likhi default values chalti hain. Sab values milliseconds mein
-// hain (rocketLift dp mein). AppConfigStore.config Compose state hai, isliye panel mein Save
+// hain AppConfigStore.config Compose state hai, isliye panel mein Save
 // hote hi nayi values agle roll / move se lag jati hain.
 object GameTuning {
     private fun num(key: String): Int? = AppConfigStore.setting(key, "").trim().toIntOrNull()
     private fun v(key: String, def: Int, min: Int, max: Int): Int = (num(key) ?: def).coerceIn(min, max)
 
-    val diceRollMs: Int get() = v("t_dice_roll_ms", 380, 100, 3000)     // dice ghoomne ka waqt
-    val diceAfterMs: Int get() = v("t_dice_after_ms", 250, 0, 2000)     // dice ruknay ke baad pause
+    val diceRollMs: Int get() = v("t_dice_roll_ms", 260, 100, 3000)     // dice ghoomne ka waqt
+    val diceAfterMs: Int get() = v("t_dice_after_ms", 150, 0, 2000)     // dice ruknay ke baad pause
     val tokenStepMs: Int get() = v("t_token_step_ms", 220, 60, 1000)    // token ek cell chalne ka waqt
     // Ek step ki slide. Default = step ke barabar (token ruke bina lagatar chalta hai); chhota rakho to
     // har cell par thori ruk ke chalta hai.
@@ -28,8 +28,6 @@ object GameTuning {
     val tokenOutMs: Int get() = v("t_token_out_ms", 140, 60, 1000)      // yard se nikalna
     val arrowMs: Int get() = v("t_arrow_ms", 480, 100, 2000)            // arrow jump
     val killMs: Int get() = v("t_kill_ms", 1200, 200, 4000)             // kill flash
-    val rocketMs: Int get() = num("t_rocket_ms")?.coerceIn(200, 3000) ?: RocketTuning.durationMs.value
-    val rocketLift: Int get() = num("t_rocket_lift")?.coerceIn(0, 200) ?: RocketTuning.liftDp.value
 
     // Panel (Game tab) se: sab dice / sab token ka size (%), 100 = jaisa abhi hai
     val diceScalePct: Int get() = v("t_dice_scale", 100, 30, 300)
@@ -65,8 +63,9 @@ object GameTuning {
     val homeXPct: Int get() = v("t_home_x", 0, -100, 100)            // poore group ko left(-) / right(+) (cell ka %)
     val homeYPct: Int get() = v("t_home_y", 0, -100, 100)            // poore group ko oopar(-) / neeche(+)
 
-    // Diamond extra-roll ki window (sec) — server ke "reroll_window_s" ke barabar (panel Game tab).
-    val rerollWindowMs: Long get() = (num("reroll_window_s")?.coerceIn(1, 10) ?: 3) * 1000L
+    // Diamond extra-roll ki window (ms). Asal value backend har dice event mein bhejta hai (event.rerollMs,
+    // LudoGameState.rerollWindowMs); yeh sirf fallback hai (panel "reroll_window_ms", default 2.5 sec).
+    val rerollWindowMs: Long get() = (num("reroll_window_ms")?.coerceIn(500, 10000) ?: 2500).toLong()
 
     // ---- Turn ki light (panel Game tab > "Turn ki light") — chaaron players par ek sath, har token par ek ring ----
     val lightOn: Boolean get() = v("t_light_on", 1, 0, 1) == 1

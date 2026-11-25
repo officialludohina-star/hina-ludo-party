@@ -1,4 +1,5 @@
 package com.voiceludo.app.ui.voiceparty
+import com.voiceludo.app.ui.common.OfficialLogo
 import com.voiceludo.app.ui.common.safeNavigate
 import com.voiceludo.app.ui.common.safePop
 
@@ -190,14 +191,14 @@ const val PARTY_WELCOME_TEXT = "Welcome to Voice Ludo Party. Please respect each
 // ============================================================================
 // PartyStore — backend ke party messages ek hi jagah jama karta hai (lobby aur room dono dekhte hain)
 // ============================================================================
-data class PartyChatLine(val name: String, val text: String, val mine: Boolean, val official: Boolean = false, val gift: PartyGiftLine? = null, val avatar: String = "", val royal: Int = 0, val vip: String = "")
+data class PartyChatLine(val name: String, val text: String, val mine: Boolean, val official: Boolean = false, val gift: PartyGiftLine? = null, val avatar: String = "", val royal: Int = 0, val vip: String = "", val image: String = "", val officialUser: Boolean = false)
 // Chat mein khadi rehne wali gift line (room chhodne par chat ke saath saaf ho jati hai)
 data class PartyGiftLine(val giftId: String, val giftName: String, val count: Int, val toName: String, val fromGameId: Long, val toGameId: Long, val fromAvatar: String = "", val royal: Int = 0, val vip: String = "")
 // Koi room mein aaya -> chat ke upar 3 sec "entered the room" effect (DP + role + naam). seq har baar naya, taake wohi banda dobara aaye to bhi dikhe.
 // Mic par baithne ka Royal animation: nonce har naye baithne par badalta hai, royal = 3..5
 data class PartyTakeMicEvent(val nonce: Long, val royal: Int)
 
-data class PartyJoinBanner(val name: String, val avatar: String, val role: String, val seq: Long, val royal: Int = 0, val vip: String = "", val gameId: Long = 0L)
+data class PartyJoinBanner(val name: String, val avatar: String, val role: String, val seq: Long, val royal: Int = 0, val vip: String = "", val gameId: Long = 0L, val officialUser: Boolean = false)
 
 // RecentRooms — jin rooms mein aap pichli baar gaye (lobby ke "Recently" tab ke liye), app band hone par bhi yaad rehte hain.
 object RecentRooms {
@@ -307,8 +308,9 @@ object PartyStore {
                 closedReason = null
                 RoyalFxStore.prefetchFor(msg.users.map { it.royal })
             }
+            is ServerMessage.PartyChatClear -> chat.clear()
             is ServerMessage.PartyChatMsg -> {
-                chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official, avatar = msg.avatar, royal = msg.royal, vip = msg.vip))
+                chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official, avatar = msg.avatar, royal = msg.royal, vip = msg.vip, image = msg.image, officialUser = msg.officialUser))
                 while (chat.size > 150) chat.removeAt(0)
             }
             is ServerMessage.PartyEmoji -> if (state != null && msg.seat in 0..9) {
@@ -350,7 +352,7 @@ object PartyStore {
                 giftTabBigMin = msg.tabBigMin
             }
             is ServerMessage.PartyJoin -> if (state != null) {
-                joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime(), msg.royal, msg.vip, msg.gameId)
+                joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime(), msg.royal, msg.vip, msg.gameId, msg.officialUser)
                 RoyalFxStore.prefetchFor(listOf(msg.royal))
             }
             is ServerMessage.PartyRooms -> { rooms = msg.rooms; myRoomId = msg.myRoomId; myRoom = msg.myRoom; joinedRooms = msg.joinedRooms }
@@ -399,7 +401,10 @@ object PartyStore {
     }
 
     fun reset() {
-        chatRoomId = state?.roomId ?: chatRoomId
+        // Room left: chat saaf, taake dobara aane par room clean mile (purani chat / gift lines nahi)
+        chat.clear()
+        chatRoomId = null
+        chatOwnerGameId = 0L
         state = null
         info = null
         joinBanner = null
@@ -1212,8 +1217,13 @@ fun PartyRoomScreen(navController: NavController) {
     // YouTube player room ke saath jeeta hai (panel band hone par bhi chalta rehta hai); video 10 mic ke neeche dikhti hai
     val ytHost = rememberYouTubeRoomHost(st?.roomId)
     // Room mein aate hi "Loading..." popup (admin: Screens > Room: Loading popup). Kam az kam ~1 sec, room ka data aate hi band.
-    var roomLoading by remember { mutableStateOf(true) }
+    // Keep kiye hue room mein wapas aana (bubble / lobby / search se): room pehle se chal raha hai, isliye na Loading popup,
+    // na dobara "entered the room" patti. Sirf naye join par (reentry = false) pehle jaisa chalta hai.
+    val reentry = remember { PartyStore.state != null && PartyStore.kept }
+    val staleBannerSeq = remember { if (reentry) PartyStore.joinBanner?.seq else null }
+    var roomLoading by remember { mutableStateOf(!reentry) }
     LaunchedEffect(Unit) {
+        if (!roomLoading) return@LaunchedEffect
         kotlinx.coroutines.delay(900)
         var waited = 900L
         while (PartyStore.state == null && waited < 5000L) { kotlinx.coroutines.delay(100); waited += 100 }
@@ -1273,6 +1283,25 @@ fun PartyRoomScreen(navController: NavController) {
                 }
             } catch (_: Exception) {
                 toast(context, "Couldn't read the photo")
+            }
+        }
+    }
+
+    // Room chat mein photo bhejna (sirf Baron VIP): photo chuno -> chhoti karo -> /avatar par upload -> chat mein URL bhejo
+    var sendingChatPhoto by remember { mutableStateOf(false) }
+    val pickChatPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null && !sendingChatPhoto) {
+            val bytes = try { compressChatPhoto(context, uri) } catch (_: Exception) { null }
+            if (bytes == null) {
+                toast(context, "Couldn't read the photo")
+            } else {
+                sendingChatPhoto = true
+                toast(context, "Sending photo...")
+                BackendClient.uploadAvatar(bytes, "image/jpeg") { url, err ->
+                    sendingChatPhoto = false
+                    if (url != null) BackendClient.partyPhoto(url)
+                    else toast(context, err ?: "Couldn't upload the photo. Please try again.")
+                }
             }
         }
     }
@@ -1348,7 +1377,8 @@ fun PartyRoomScreen(navController: NavController) {
     // Koi bhi room mein aaye to 3 sec ke liye chat ke upar "entered the room" effect
     val joinBanner = PartyStore.joinBanner
     LaunchedEffect(joinBanner) {
-        if (joinBanner != null) {
+        // Keep ke baad wapas aane par purani (pehle ki) patti dobara nahi — sirf nayi entry par
+        if (joinBanner != null && joinBanner.seq != staleBannerSeq) {
             stripBanner = joinBanner
             stripOn = true
             delay(3000)
@@ -1463,7 +1493,7 @@ fun PartyRoomScreen(navController: NavController) {
                                         .clickable { SoundManager.playClick(); cardUser = u },
                                     contentAlignment = Alignment.Center
                                 ) { AvatarImage(u.avatar, 36.dp) }
-                                DpBadgeRow(u.royal, u.vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 10.dp))
+                                DpBadgeRow(u.royal, u.vip, 20.dp, roomMode = true, official = u.officialUser, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 10.dp))
                                 if (u.banned) BanBadge(17.dp, Modifier.align(Alignment.TopEnd))
                             }
                         }
@@ -1500,7 +1530,7 @@ fun PartyRoomScreen(navController: NavController) {
                             taken = seat?.taken == true, mine = isMe, speaking = isSpeaking,
                             muted = (isMe && !userMicOn) || (seat?.muted == true), locked = locked,
                             music = (seat?.music == true) || (isMe && VoiceEngine.musicOn),
-                            royal = seat?.royal ?: 0, vip = seat?.vip ?: "",
+                            royal = seat?.royal ?: 0, vip = seat?.vip ?: "", official = seat?.officialUser ?: false,
                             frame = com.voiceludo.app.net.FrameStore.frameOf(seat?.gameId ?: 0L),
                             takeMic = PartyStore.takeMic[i],
                             emoji = PartyStore.emoji[i]
@@ -1611,7 +1641,27 @@ fun PartyRoomScreen(navController: NavController) {
                         )
                         return@items
                     }
-                    val badged = line.royal > 0 || line.vip.isNotEmpty()
+                    if (line.image.isNotBlank()) {
+                        // Baron VIP ki bheji hui photo: naam ke neeche chhoti si photo
+                        Column(
+                            Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66101030)).padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AvatarImage(line.avatar, 24.dp)
+                                Spacer(Modifier.width(4.dp))
+                                if (line.vip.lowercase() == "baron") { VipTag("baron", 22.dp); Spacer(Modifier.width(2.dp)) }
+                                Text(line.name + ":", color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontSize = 13.sp, fontWeight = FontWeight.Black)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            coil.compose.AsyncImage(
+                                model = line.image, contentDescription = "Photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(150.dp).clip(RoundedCornerShape(10.dp))
+                            )
+                        }
+                        return@items
+                    }
+                    val badged = line.royal > 0 || line.vip.isNotEmpty() || line.officialUser
                     if (badged) {
                         // VIP / Royal user: patti (strip) ke ANDAR, message ke aage — DP, phir VIP tag aur Royal crown (dono jo bhi lage hon),
                         // phir naam: message. Pehle DP/badge patti ke bahar neeche dikhte the.
@@ -1629,6 +1679,10 @@ fun PartyRoomScreen(navController: NavController) {
                             }
                             if (line.royal in 1..5) {
                                 RoyalCrown(line.royal, 24.dp)
+                                Spacer(Modifier.width(2.dp))
+                            }
+                            if (line.officialUser) {
+                                OfficialLogo(height = 22.dp)
                                 Spacer(Modifier.width(2.dp))
                             }
                             ChatBodyText(
@@ -1745,13 +1799,23 @@ fun PartyRoomScreen(navController: NavController) {
                 // Message likhte hi: game icon ki jagah photo icon, gift ki jagah send button. Admin ki image / "tap par kaam"
                 // is halat mein nahi lagti (warna admin ka gift icon dikhta rehta aur tap par gifts khulte) — sirf jagah (position) wahi rehti hai.
                 val typing = draft.isNotBlank()
-                if (typing) {
+                // Photo button sab ko dikhta hai (game ke bagal mein), lekin bhej sirf Baron VIP sakta hai: baqi tap karein to error (server bhi rok deta hai)
+                val iAmBaron = st?.users?.firstOrNull { it.gameId == BackendClient.gameId }?.vip?.lowercase() == "baron"
+                val photoBtn: @Composable () -> Unit = {
                     Box(
-                        Modifier.size(44.dp).cfgElement("rmGame").clip(CircleShape).background(Color(0xCC2A2A45))
-                            .clickable { SoundManager.playClick(); toast(context, "Sending photos in room chat is not available yet") },
+                        Modifier.size(38.dp).clip(CircleShape).background(Color(0xCC2A2A45))
+                            .border(1.dp, Color(0x55FFFFFF), CircleShape)
+                            .clickable {
+                                SoundManager.playClick()
+                                if (!iAmBaron) toast(context, "Only Baron VIP users can send photos in the room")
+                                else if (sendingChatPhoto) toast(context, "Sending photo...")
+                                else pickChatPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
                         contentAlignment = Alignment.Center
-                    ) { Text("\uD83D\uDDBC\uFE0F", fontSize = 21.sp) }
-                    Spacer(Modifier.width(8.dp))
+                    ) { Text("\uD83D\uDDBC\uFE0F", fontSize = 18.sp) }
+                }
+                if (typing) {
+                    // Message likhte hi photo button hat jata hai: sirf send button rehta hai
                     Box(
                         Modifier.size(46.dp).cfgElement("rmGift").clip(CircleShape).background(Color(0xFF2E8BFF))
                             .clickable { SoundManager.playClick(); BackendClient.partyChat(draft); draft = "" },
@@ -1761,9 +1825,11 @@ fun PartyRoomScreen(navController: NavController) {
                     CfgSlot("rmGame", 44.dp, 44.dp, navController, imageOverride = "", onTap = { toast(context, "Games coming soon") }) {
                         Image(painterResource(R.drawable.game_hand_shank), "Games", Modifier.size(44.dp), contentScale = ContentScale.Fit)
                     }
-                    Spacer(Modifier.width(8.dp))
-                    CfgSlot("rmGift", 46.dp, 46.dp, navController, imageOverride = "", onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
-                        SvgaAssetBadge("svga/room_gift.svga", 46.dp)
+                    Spacer(Modifier.width(6.dp))
+                    photoBtn()
+                    Spacer(Modifier.width(6.dp))
+                    CfgSlot("rmGift", 56.dp, 56.dp, navController, imageOverride = "", onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
+                        SvgaAssetBadge("svga/room_gift.svga", 56.dp)
                     }
                 }
             }
@@ -2122,7 +2188,7 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
             contentAlignment = Alignment.Center
         ) { AvatarImage(b.avatar, 44.dp) }
         // Royal / VIP DP ke neeche chhote badge
-        DpBadgeRow(b.royal, b.vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomStart).offset(x = 5.dp, y = 4.dp))
+        DpBadgeRow(b.royal, b.vip, 20.dp, roomMode = true, official = b.officialUser, modifier = Modifier.align(Alignment.BottomStart).offset(x = 5.dp, y = 4.dp))
     }
 }
 
@@ -2232,7 +2298,7 @@ private const val SEAT_MUTED_OVERLAY_ALPHA = 0.55f
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
     speaking: Boolean, muted: Boolean, locked: Boolean = false, music: Boolean = false,
-    royal: Int = 0, vip: String = "", frame: String = "", emoji: PartyEmojiEvent? = null,
+    royal: Int = 0, vip: String = "", official: Boolean = false, frame: String = "", emoji: PartyEmojiEvent? = null,
     takeMic: PartyTakeMicEvent? = null, onClick: () -> Unit
 ) {
     // Mic seat par koi profile frame nahi dikhta (sirf DP)
@@ -2287,7 +2353,7 @@ private fun MicSeat(
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe.
             // Emoji GIF ke PEECHE rakha hai (emoji overlay se pehle draw hota hai), isliye emoji chalne par crown uske neeche rehta hai.
             // Mic par Royal crown: royalSize 22 -> 24dp (crown ab 26 ki jagah 28dp; VIP tag wahi 20dp)
-            if (taken) DpBadgeRow(royal, vip, 20.dp, royalSize = 24.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
+            if (taken) DpBadgeRow(royal, vip, 20.dp, royalSize = 24.dp, roomMode = true, official = official, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
             // Mic emoji: seat ki DP ke bilkul upar GIF (2 baar), phir apne aap hat jati hai
             if (taken && emoji != null) key(emoji.nonce) {
                 SeatEmojiOverlay(emoji) { if (PartyStore.emoji[index]?.nonce == emoji.nonce) PartyStore.emoji.remove(index) }
@@ -2328,7 +2394,7 @@ private fun SideShortcut(key: String, navController: NavController, emoji: Strin
                 }
             } else if (svgaAsset != null) {
                 // APK wali SVGA (Music) — panel ki purani image is jagah nahi lagti
-                SvgaAssetBadge(svgaAsset, 56.dp)
+                SvgaAssetBadge(svgaAsset, 42.dp)
             } else if (bareRes != null) {
                 // APK wali image (Messages) — seedhi, bina patti ke; neeche label wahi rehta hai
                 Image(painterResource(bareRes), label, Modifier.size(56.dp), contentScale = ContentScale.Fit)
@@ -2532,6 +2598,16 @@ fun KeptRoomBubble(navController: NavController, modifier: Modifier = Modifier) 
     val st = PartyStore.state
     val route = navController.currentBackStackEntryAsState().value?.destination?.route ?: ""
     LaunchedEffect(st == null) { if (st == null) PartyStore.kept = false }
+    // Room Keep karke game (2 player / matching / game) mein jate hi room kept nahi rehta: user room se apne aap left ho jata hai.
+    // (Voice engine band nahi karte — game apni awaz khud chalata hai.)
+    val enteringGame = route.startsWith("ludo_matching") || route.startsWith("ludo_game") || route.startsWith("team_matching")
+    LaunchedEffect(enteringGame, PartyStore.kept) {
+        if (enteringGame && PartyStore.kept) {
+            PartyStore.kept = false
+            if (BackendClient.inParty) BackendClient.partyLeave()
+            PartyStore.reset()
+        }
+    }
     val hide = route == "vp_party_room" || route.startsWith("ludo_") || route == "vp_splash" ||
         route == "vp_main" || route.contains("login") || route.contains("signup") || route.contains("password")
     if (!PartyStore.kept || st == null || hide) return
@@ -2657,4 +2733,23 @@ private fun ChatBodyText(
             )
         }
     )
+}
+
+
+// Chat ki photo: bari photo ko chhota karke (max 1280px) JPEG banata hai, taake upload tez ho aur 3MB se bahar na jaye.
+private fun compressChatPhoto(context: Context, uri: android.net.Uri): ByteArray? {
+    val cr = context.contentResolver
+    val mime = cr.getType(uri) ?: ""
+    if (mime.isNotEmpty() && !mime.startsWith("image/")) return null
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
+    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+    val bmp = cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) } ?: return null
+    val out = java.io.ByteArrayOutputStream()
+    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+    bmp.recycle()
+    return out.toByteArray()
 }

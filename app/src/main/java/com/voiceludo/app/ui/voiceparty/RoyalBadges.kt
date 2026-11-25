@@ -1,5 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
 
+import com.voiceludo.app.ui.common.OfficialLogo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
@@ -357,20 +358,22 @@ fun VipTag(tier: String, size: Dp, modifier: Modifier = Modifier) {
 //   roomMode = true  (room: DP row, mic seat, join banner): Royal hai to SIRF Royal (thoda bada, upar-right), warna sirf VIP.
 //   roomMode = false (profile card): dono saath (VIP left, Royal uske saath).
 @Composable
-fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifier, royalSize: Dp = vipSize, roomMode: Boolean = false) {
+fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifier, royalSize: Dp = vipSize, roomMode: Boolean = false, official: Boolean = false) {
     val t = vip.lowercase()
     val hasVip = t == "knight" || t == "baron"
     val hasRoyal = royal in 1..5
-    if (!hasVip && !hasRoyal) return
+    if (!hasVip && !hasRoyal && !official) return
     if (roomMode) {
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
             if (hasRoyal) RoyalCrown(royal, royalSize + 4.dp, Modifier.offset(x = 12.dp, y = (-3).dp))
-            else VipTag(t, vipSize)
+            else if (hasVip) VipTag(t, vipSize)
+            if (official) OfficialLogo(height = 14.dp)
         }
         return
     }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (hasVip) VipTag(t, vipSize)
         if (hasRoyal) RoyalCrown(royal, royalSize)
+        if (official) OfficialLogo(height = vipSize * 0.8f)
     }
 }

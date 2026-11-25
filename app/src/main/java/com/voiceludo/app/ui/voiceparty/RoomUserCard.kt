@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import com.voiceludo.app.ui.common.OfficialLogo
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
@@ -159,6 +160,8 @@ internal fun RoomUserCardSheet(
     // Royal crown (1..5) aur VIP tag — pehle room list se, phir server ke card jawab se
     var cardRoyal by remember(user.gameId) { mutableStateOf(if (user.royal > 0) user.royal else (cachedCard?.royal ?: 0)) }
     var cardVip by remember(user.gameId) { mutableStateOf(user.vip.ifBlank { cachedCard?.vip.orEmpty() }) }
+    // Official ID: server ka flag (sirf us user ke card par logo)
+    var cardOfficial by remember(user.gameId) { mutableStateOf(cachedCard?.official ?: false) }
 
     // Add Friend ka jawab (Friend request sent / already friends / banned ...) toast mein;
     // aur is user ke gifts (card kholte hi mangao, naya gift aane par dobara)
@@ -168,7 +171,7 @@ internal fun RoomUserCardSheet(
             if (m is ServerMessage.FriendResult && m.action == "request" && m.gameId == user.gameId) {
                 main.post { Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show() }
             } else if (m is ServerMessage.PartyUserCard && m.gameId == user.gameId) {
-                main.post { cardGender = m.gender; cardLevel = m.level; cardRoyal = m.royal; cardVip = m.vip }
+                main.post { cardGender = m.gender; cardLevel = m.level; cardRoyal = m.royal; cardVip = m.vip; cardOfficial = m.officialUser }
             } else if (m is ServerMessage.PartyUserGifts && m.gameId == user.gameId) {
                 main.post { recvGifts = m.gifts; recvTotal = m.total; recvLoaded = true }
             } else if (m is ServerMessage.PartyGift && m.toGameId == user.gameId) {
@@ -243,6 +246,8 @@ internal fun RoomUserCardSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(roleIconRes(shownRole)), null, Modifier.height(24.dp))
                 Image(painterResource(roleChipRes(shownRole)), roleLabel(shownRole), Modifier.height(22.dp))
+                // Official logo: guest/member icon ke bagal mein, level se pehle (sirf Official ID par)
+                if (cardOfficial) OfficialLogo(height = 22.dp)
                 cardLevel?.let { UcLevelBadge(it) }
                 cardGender?.let { UcGenderBadge(it) }
                 if (user.banned) {
@@ -275,7 +280,8 @@ internal fun RoomUserCardSheet(
             }
 
             // ---- Owner / Admin ke tools ----
-            if (canManage) {
+            // Official ID par kick / ban / remove ke tools nahi dikhte (server par bhi block hai)
+            if (canManage && !cardOfficial) {
                 Spacer(Modifier.height(14.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(UcLine))
                 Spacer(Modifier.height(14.dp))
