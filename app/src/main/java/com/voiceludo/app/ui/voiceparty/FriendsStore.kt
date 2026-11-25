@@ -179,21 +179,21 @@ object FriendsStore {
             }
             is ServerMessage.FriendAccepted -> {
                 toast("${msg.name} accepted your friend request")
-                BackendClient.requestFriendList()
+                BackendClient.requestFriendList(force = true)
             }
             is ServerMessage.FriendResult -> {
                 if (msg.action == "delete") {
                     if (msg.ok) friends = friends.filter { it.gameId != msg.gameId }
-                    BackendClient.requestFriendList()
+                    BackendClient.requestFriendList(force = true)
                 } else if (msg.action == "report") {
                     // profile screen toast dikhati hai
                 } else if (msg.action == "respond") {
                     requests = requests.filter { it.gameId != msg.gameId }
                     if (!msg.ok) toast(msg.message)
-                    BackendClient.requestFriendList()
+                    BackendClient.requestFriendList(force = true)
                 } else if (msg.relation == "friend") {
                     // Samne wale ki request pehle se thi, Add Friend par seedha dost ban gaye.
-                    BackendClient.requestFriendList()
+                    BackendClient.requestFriendList(force = true)
                 }
             }
             is ServerMessage.DmIn -> {

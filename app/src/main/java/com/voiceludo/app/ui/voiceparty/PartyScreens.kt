@@ -95,6 +95,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -253,6 +254,8 @@ object PartyStore {
     var joinBanner by mutableStateOf<PartyJoinBanner?>(null)
     // Owner/admin ka mic par bulaawa (dialog dikhane ke liye)
     var invite by mutableStateOf<ServerMessage.PartyInvite?>(null)
+    // Owner/admin ki taraf se room ka member banne ki invitation (Set Role)
+    var memberInvite by mutableStateOf<ServerMessage.PartyMemberInvite?>(null)
     val chat = mutableStateListOf<PartyChatLine>()
     // Room mein aaye stickers ki line (StickerOverlay ek ek karke dikhata hai)
     val stickerQueue = mutableStateListOf<PartyStickerEvent>()
@@ -355,6 +358,7 @@ object PartyStore {
                 if (msg.notice.isNotBlank()) notice = msg.notice
             }
             is ServerMessage.PartyInvite -> if (state != null) invite = msg
+            is ServerMessage.PartyMemberInvite -> if (state != null) memberInvite = msg
             is ServerMessage.Err -> if (state != null) notice = msg.message
             is ServerMessage.PartyClosed -> {
                 // kick/block ki wajah (server pehle error bhejta hai) lobby par toast ke liye
@@ -377,6 +381,7 @@ object PartyStore {
         info = null
         joinBanner = null
         invite = null
+        memberInvite = null
         notice = null
         closedReason = null
         kept = false
@@ -398,6 +403,7 @@ object PartyStore {
         info = null
         joinBanner = null
         invite = null
+        memberInvite = null
         notice = null
         // chat ko yahan saaf nahi karte — wapas usi room mein aane par purana record dikhta rahe
         stickerQueue.clear()
@@ -1624,19 +1630,13 @@ fun PartyRoomScreen(navController: NavController) {
                                 RoyalCrown(line.royal, 24.dp)
                                 Spacer(Modifier.width(2.dp))
                             }
-                            Text(
-                                androidx.compose.ui.text.buildAnnotatedString {
-                                    pushStyle(androidx.compose.ui.text.SpanStyle(color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontWeight = FontWeight.Black))
-                                    append(line.name + ": ")
-                                    pop()
-                                    append(line.text)
-                                },
-                                color = Color.White, fontSize = 13.sp,
-                                modifier = Modifier.weight(1f, fill = false)
+                            ChatBodyText(
+                                line, st?.users.orEmpty(), { u -> cardUser = u },
+                                Modifier.weight(1f, fill = false)
                             )
                         }
                     } else {
-                        PartyChatLineText(line)
+                        PartyChatLineText(line, st?.users.orEmpty()) { u -> cardUser = u }
                     }
                 }
             }
@@ -2003,6 +2003,16 @@ fun PartyRoomScreen(navController: NavController) {
             else { pendingSeat = inv.seat; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
         }
     }
+    // Mujhe owner/admin ne room ka member banne ko bulaya (Set Role) — marzi meri: Join dabaoon to hi member banta hoon
+    PartyStore.memberInvite?.let { inv ->
+        RoomConfirmDialog(
+            "Room Invitation", "${inv.name} invited you to join this room as a member.", "Join",
+            { PartyStore.memberInvite = null }
+        ) {
+            PartyStore.memberInvite = null
+            BackendClient.partyMember("join")
+        }
+    }
     if (micModeDlg) {
         RoomChoiceDialog(
             "Mic Mode",
@@ -2214,6 +2224,9 @@ private fun MicSpeakingWave(modifier: Modifier = Modifier) {
 // Take-mic SVGA ka size (asal canvas 222x222 hai, art lagbhag 55% mein) — seat DP (54dp) ke around ring/roshni
 private val TAKE_MIC_ANIM_SIZE = 120.dp
 
+// Mute hone par seat par "mic off" icon kitna opaque rahe (1.0 = DP bilkul chhup jaye, kam karo to DP zyada nazar aayegi)
+private const val SEAT_MUTED_OVERLAY_ALPHA = 0.55f
+
 @Composable
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
@@ -2244,11 +2257,12 @@ private fun MicSeat(
                     // Mic band: peela "mic off" icon DP ke BEECH mein (poori DP par), badge/crown ke peeche chhupta nahi.
                     // Admin se apni image (rmSeatMicOff) lagi ho to wohi.
                     val seatOffImg = AppConfigStore.element("rmSeatMicOff").image
+                    // Overlay thoda transparent (SEAT_MUTED_OVERLAY_ALPHA) taake mute hone par DP peeche se halki halki nazar aati rahe.
                     if (seatOffImg.isNotBlank()) {
-                        RemoteArt(seatOffImg, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Fit)
+                        RemoteArt(seatOffImg, Modifier.fillMaxSize().clip(CircleShape).alpha(SEAT_MUTED_OVERLAY_ALPHA), ContentScale.Fit)
                     } else Image(
                         painter = painterResource(R.drawable.room_ic_input_mic_off_fame), contentDescription = "Mic off",
-                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                        modifier = Modifier.fillMaxSize().clip(CircleShape).alpha(SEAT_MUTED_OVERLAY_ALPHA)
                     )
                 }
             } else if (locked) {
@@ -2565,15 +2579,81 @@ fun KeptRoomBubble(navController: NavController, modifier: Modifier = Modifier) 
 
 // Room chat ki ek line ka text (naam: message). Normal aur VIP/Royal dono lines mein yahi use hota hai.
 @Composable
-private fun PartyChatLineText(line: PartyChatLine, modifier: Modifier = Modifier) {
-    Text(
+private fun PartyChatLineText(
+    line: PartyChatLine,
+    users: List<ServerMessage.PartyUser>,
+    onMentionTap: (ServerMessage.PartyUser) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    ChatBodyText(
+        line, users, onMentionTap,
+        modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66101030)).padding(horizontal = 10.dp, vertical = 6.dp)
+    )
+}
+
+// Chat ka asal text:
+//   - message par long-press  -> message copy (clipboard)
+//   - "@naam" (room ke kisi user ka naam) peela dikhta hai; us par tap -> us user ka card/profile khulta hai
+//     (wahi card jo room mein DP par tap karne se khulta hai)
+@Composable
+private fun ChatBodyText(
+    line: PartyChatLine,
+    users: List<ServerMessage.PartyUser>,
+    onMentionTap: (ServerMessage.PartyUser) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val prefix = line.name + ": "
+    val mentions = remember(line.text, users) {
+        val found = ArrayList<Triple<Int, Int, ServerMessage.PartyUser>>()
+        // lamba naam pehle, taa-ke "@Ali Khan" aur "@Ali" mein sahi wala mile
+        users.filter { it.name.isNotBlank() }.sortedByDescending { it.name.length }.forEach { u ->
+            val tag = "@" + u.name
+            var from = 0
+            while (true) {
+                val i = line.text.indexOf(tag, from)
+                if (i < 0) break
+                val end = i + tag.length
+                if (found.none { it.first < end && i < it.second }) found.add(Triple(i, end, u))
+                from = end
+            }
+        }
+        found.sortedBy { it.first }
+    }
+    val annotated = remember(line.text, line.name, line.mine, mentions) {
         androidx.compose.ui.text.buildAnnotatedString {
             pushStyle(androidx.compose.ui.text.SpanStyle(color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontWeight = FontWeight.Black))
-            append(line.name + ": ")
+            append(prefix)
             pop()
-            append(line.text)
-        },
+            var cur = 0
+            for ((a, b, _) in mentions) {
+                append(line.text.substring(cur, a))
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFFFD84A), fontWeight = FontWeight.Black))
+                append(line.text.substring(a, b))
+                pop()
+                cur = b
+            }
+            append(line.text.substring(cur))
+        }
+    }
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    Text(
+        annotated,
         color = Color.White, fontSize = 13.sp,
-        modifier = modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66101030)).padding(horizontal = 10.dp, vertical = 6.dp)
+        onTextLayout = { layout = it },
+        modifier = modifier.pointerInput(mentions, line.text) {
+            androidx.compose.foundation.gestures.detectTapGestures(
+                onLongPress = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(line.text))
+                    Toast.makeText(context, "Message copied", Toast.LENGTH_SHORT).show()
+                },
+                onTap = { pos ->
+                    val l = layout ?: return@detectTapGestures
+                    val off = l.getOffsetForPosition(pos) - prefix.length
+                    mentions.firstOrNull { off >= it.first && off < it.second }?.let { onMentionTap(it.third) }
+                }
+            )
+        }
     )
 }

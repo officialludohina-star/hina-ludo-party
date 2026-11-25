@@ -56,6 +56,7 @@ object SessionStore {
     // liye "loading" mein na atki rahe, aur wapis normal login dikhaye.
     fun clear(context: Context) {
         prefs(context).edit().clear().apply()
+        ClientCache.onLogout() // is ID ka cached profile / list data bhi saaf
     }
 
     fun hasSession(context: Context): Boolean = getToken(context) != null

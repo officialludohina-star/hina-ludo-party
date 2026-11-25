@@ -63,7 +63,7 @@ import com.voiceludo.app.net.ServerMessage
 //   DP (ban ho to uske upar 🚫), naam, ID (copy), [role chip] [ID level] [gender]
 //   Apni DP par tap   : sirf "Magic Card"  (role asli: Owner / Admin / Member / Guest)
 //   Dusre ki DP par   : "Send Gifts" + "Magic Card" + (dost hai to "Message", warna "Add Friend")
-//   Owner/Admin ko (upar) : Set Role (sirf owner), Ban / Unban, Remove from Room
+//   Owner/Admin ko (upar) : Set Role (member banne ki invitation), Invite to Mic, Ban / Unban, Remove from Room
 // Kick / Ban ka asal kaam backend (party.go "kick" / "ban" / "unban" / "admin_add" / "admin_remove") karta hai:
 //   Remove from Room : banda room se bahar, 2 ghante ya 1 saal tak wapas nahi aa sakta
 //   Ban              : room mein rehta hai lekin mic par nahi aa sakta aur friend add nahi kar/ho sakta
@@ -280,24 +280,37 @@ internal fun RoomUserCardSheet(
                 Box(Modifier.fillMaxWidth().height(1.dp).background(UcLine))
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (iAmOwner) {
-                        UcTileBtn(
-                            "\uD83D\uDC51", if (user.role == "admin") "Remove Admin" else "Make Admin",
-                            Modifier.weight(1f)
-                        ) {
-                            if (user.role == "guest") {
-                                Toast.makeText(context, "Only room members can be made admin", Toast.LENGTH_SHORT).show()
-                            } else {
-                                confirm = if (user.role == "admin") "admin_remove" else "admin_add"
+                    // Set Role: us user ko room ka member banne ki invitation (bhejna free; join karna uski marzi)
+                    UcTileBtn(R.drawable.uc_ic_setrole, "Set Role", Modifier.weight(1f)) {
+                        if (user.role == "member" || user.role == "admin" || user.role == "owner") {
+                            Toast.makeText(context, "${user.name} is already a member", Toast.LENGTH_SHORT).show()
+                        } else {
+                            BackendClient.partyMemberInvite(user.gameId)
+                            Toast.makeText(context, "Invitation sent", Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                        }
+                    }
+                    // Invite to Mic: pehli khali (unlocked) mic par invitation; wo Accept kare to mic par baithta hai
+                    UcTileBtn(R.drawable.uc_ic_invitemic, "Invite to Mic", Modifier.weight(1f)) {
+                        val shown = st?.seatsShown ?: 10
+                        val onMicAlready = st?.seats?.any { it.taken && it.gameId == user.gameId } == true
+                        val freeSeat = st?.seats?.firstOrNull { !it.taken && !it.locked && it.seat < shown }?.seat
+                        when {
+                            onMicAlready -> Toast.makeText(context, "${user.name} is already on the mic", Toast.LENGTH_SHORT).show()
+                            freeSeat == null -> Toast.makeText(context, "No free mic available", Toast.LENGTH_SHORT).show()
+                            else -> {
+                                BackendClient.partyInvite(freeSeat, user.gameId)
+                                Toast.makeText(context, "Invitation sent", Toast.LENGTH_SHORT).show()
+                                onDismiss()
                             }
                         }
                     }
                     if (user.banned) {
-                        UcTileBtn("\u2705", "Unban", Modifier.weight(1f)) { BackendClient.partyBan(user.gameId, false); onDismiss() }
+                        UcTileBtn(R.drawable.uc_ic_ban, "Unban", Modifier.weight(1f)) { BackendClient.partyBan(user.gameId, false); onDismiss() }
                     } else {
-                        UcTileBtn("\uD83D\uDEAB", "Ban", Modifier.weight(1f)) { confirm = "ban" }
+                        UcTileBtn(R.drawable.uc_ic_ban, "Ban", Modifier.weight(1f)) { confirm = "ban" }
                     }
-                    UcTileBtn("\uD83D\uDEAA", "Remove from Room", Modifier.weight(1f)) { showKickChoice = true }
+                    UcTileBtn(R.drawable.uc_ic_remove, "Remove from Room", Modifier.weight(1f)) { showKickChoice = true }
                 }
             }
 
@@ -332,12 +345,11 @@ internal fun RoomUserCardSheet(
         }
         // @ mention: profile (DP) ki left side par chhota symbol; tap karo to is user ka naam chat box mein @naam ban kar aa jata hai
         if (!isSelf && user.gameId != 0L) {
-            Box(
+            Image(
+                painterResource(R.drawable.uc_ic_mention), "Mention",
                 Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = (-18).dp).size(40.dp).clip(CircleShape)
-                    .background(Color(0xCC2A2A45))
-                    .clickable { SoundManager.playClick(); onDismiss(); onMention(user) },
-                contentAlignment = Alignment.Center
-            ) { Text("@", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black) }
+                    .clickable { SoundManager.playClick(); onDismiss(); onMention(user) }
+            )
         }
         }
     }
@@ -409,7 +421,7 @@ private fun UcAction(iconRes: Int, label: String, onClick: () -> Unit) {
 
 // Neeche wali management row ka tile (nila dabba, icon + label)
 @Composable
-private fun UcTileBtn(icon: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun UcTileBtn(iconRes: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
         modifier.height(76.dp).clip(RoundedCornerShape(12.dp)).background(UcTile)
             .border(1.dp, UcTileLine, RoundedCornerShape(12.dp))
@@ -417,7 +429,7 @@ private fun UcTileBtn(icon: String, label: String, modifier: Modifier = Modifier
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(icon, fontSize = 24.sp)
+        Image(painterResource(iconRes), label, Modifier.height(28.dp))
         Spacer(Modifier.height(4.dp))
         Text(
             label, color = Color(0xFF7FC4FF), fontSize = 12.sp, fontWeight = FontWeight.Black,

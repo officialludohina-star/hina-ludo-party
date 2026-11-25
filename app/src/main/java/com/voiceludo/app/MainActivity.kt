@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
         com.voiceludo.app.net.RoomLink.parse(intent)?.let { com.voiceludo.app.net.RoomLink.pending = it }
         applyImmersiveFullScreen()
         com.voiceludo.app.audio.SoundManager.init(this)
+        com.voiceludo.app.net.ClientCache.init(applicationContext)
         AppConfigStore.init(applicationContext)
         com.voiceludo.app.ui.voiceparty.RoyalStore.install()
         com.voiceludo.app.ui.voiceparty.RoyalCongratsStore.install(this)
@@ -171,6 +172,8 @@ class MainActivity : ComponentActivity() {
                     .build()
             }
             .respectCacheHeaders(false)
+            // Hamare server ki jo image / SVG 404 de use 5 min dobara na maango (server par har miss = Firestore lookup)
+            .okHttpClient(com.voiceludo.app.net.AssetNegativeCache.newClient())
             .build()
         Coil.setImageLoader(gifImageLoader)
         // App ki apni saari images abhi se memory cache mein (tab / screen badalte hi foran dikhein)

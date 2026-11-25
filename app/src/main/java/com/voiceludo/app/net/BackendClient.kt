@@ -344,6 +344,8 @@ sealed class ServerMessage {
     ) : ServerMessage()
     // Owner/admin ne mujhe mic par bulaya (backend party_invite)
     data class PartyInvite(val seat: Int, val name: String) : ServerMessage()
+    // Owner/admin ne mujhe room ka member (club) banne ki invitation bheji (backend party_member_invite)
+    data class PartyMemberInvite(val name: String) : ServerMessage()
     // ---- Team mode (backend: team.go) ----
     data class TeamMember(val name: String, val avatar: String, val host: Boolean, val me: Boolean, val gameId: Long = 0)
     // Lobby/queue ki taaza halat. queued = matchmaking chal rahi hai, single = akela (Single) queue mein hai.
@@ -679,6 +681,7 @@ object BackendClient {
                     socket = null
                 }
                 _state.value = ConnState.DISCONNECTED
+                ClientCache.clearInFlight() // raste mein padi requests mar gayin
                 inParty = false; partySeated = false // server connection ke sath party room bhi chhoot jata hai
                 notify(ServerMessage.ConnectionClosed(t.message ?: "connection failed"))
                 noteDown()
@@ -691,6 +694,7 @@ object BackendClient {
                     socket = null
                 }
                 _state.value = ConnState.DISCONNECTED
+                ClientCache.clearInFlight() // raste mein padi requests mar gayin
                 inParty = false; partySeated = false // server connection ke sath party room bhi chhoot jata hai
                 notify(ServerMessage.ConnectionClosed(reason))
                 noteDown()
@@ -859,6 +863,26 @@ object BackendClient {
     @Volatile var inParty = false; private set
     @Volatile var partySeated = false; private set
 
+    // ======================================================================
+    // CLIENT CACHE GATE (ClientCache.kt) — sirf NON-real-time jawab.
+    // TTL ke andar wahi request dobara aaye to server (aur uske peeche Firestore) ko nahi bheji jati: pichla jawab
+    // cache se "replay" hota hai (listeners ko wahi ServerMessage milta hai, jaise server ne bheja ho).
+    // force = true => cache chhod kar seedha server se (user ke edit / event ke baad).
+    // ======================================================================
+    private fun cachedRequest(key: String, force: Boolean = false, shared: Boolean = false, build: () -> JSONObject) {
+        if (!force) {
+            val raw = ClientCache.get(key, shared)
+            if (raw != null) { replayCached(raw); return }
+            if (ClientCache.inFlight(key)) return // ek jaisi request pehle se raste mein hai — uska jawab sab sunenge
+        }
+        ClientCache.markSent(key)
+        send(build())
+    }
+
+    private fun replayCached(raw: String) {
+        mainHandler.post { parse(raw, replay = true)?.let { notify(it) } }
+    }
+
     fun partyCreate(name: String = "") {
         send(JSONObject().put("type", "party_create").put("name", name))
     }
@@ -879,6 +903,10 @@ object BackendClient {
     // Owner/admin: room ke kisi user ko mic par bulao
     fun partyInvite(seat: Int, gameId: Long) {
         send(JSONObject().put("type", "party_invite").put("seat", seat).put("game_id", gameId))
+    }
+    // Owner/admin: "Set Role" — room ke kisi user ko member (club) banne ki invitation bhejo (bhejna free)
+    fun partyMemberInvite(gameId: Long) {
+        send(JSONObject().put("type", "party_member_invite").put("game_id", gameId))
     }
     // ---- Room panel / settings (party.go) ----
     fun partyInfo() {
@@ -950,8 +978,8 @@ object BackendClient {
         send(JSONObject().put("type", "party_gift").put("text", id).put("count", count).put("game_id", toGameId))
     }
     // Server se gift list + asli prices mangao
-    fun partyGifts() {
-        send(JSONObject().put("type", "party_gifts"))
+    fun partyGifts(force: Boolean = false) {
+        cachedRequest("party_gifts", force, shared = true) { JSONObject().put("type", "party_gifts") }
     }
     // Kisi user (Game ID) ko ab tak mile gifts mangao -> ServerMessage.PartyUserGifts
     // Room ko ooncha type (0..5) par le jao — us type ke diamonds katte hain (sirf room owner)
@@ -966,24 +994,30 @@ object BackendClient {
 
     // Apni Profile page: level / XP / Ludo wins (server: profile_stats.go)
     // League (server: league.go)
-    fun leagueInfo() { send(JSONObject().put("type", "league_info")) }
-    fun leagueList(league: Int) { send(JSONObject().put("type", "league_list").put("amount", league)) }
+    fun leagueInfo(force: Boolean = false) {
+        cachedRequest("league_info", force) { JSONObject().put("type", "league_info") }
+    }
+    fun leagueList(league: Int, force: Boolean = false) {
+        cachedRequest("league_list:$league", force) { JSONObject().put("type", "league_list").put("amount", league) }
+    }
 
-    fun myProfileStats() {
-        send(JSONObject().put("type", "my_profile_stats"))
+    fun myProfileStats(force: Boolean = false) {
+        cachedRequest("my_profile_stats", force) { JSONObject().put("type", "my_profile_stats") }
     }
 
     // ---- Profile frames (server: frames.go) ----
-    fun framesGet() {
-        send(JSONObject().put("type", "frames_get"))
+    fun framesGet(force: Boolean = false) {
+        cachedRequest("frames_get", force) { JSONObject().put("type", "frames_get") }
     }
 
     // id = frame ID; "" ya "1" = Classic (koi frame nahi)
     fun frameUse(id: String) {
+        ClientCache.onFrameChanged() // purana frames / profile / card cache foran hatao (server frames_state wapis bhejta hai)
         send(JSONObject().put("type", "frame_use").put("text", id))
     }
 
     fun frameBuy(id: String) {
+        ClientCache.onFrameChanged()
         send(JSONObject().put("type", "frame_buy").put("text", id))
     }
 
@@ -1000,21 +1034,22 @@ object BackendClient {
     }
 
     fun eventsClaim(action: String) {
+        ClientCache.invalidate("my_profile_stats") // XP / level badal sakta hai
         send(JSONObject().put("type", "events_claim").put("text", action))
     }
 
     // Trophy record mangao ("24h" ya "7d") -> ServerMessage.PartyTrophy
-    fun partyTrophy(mode: String) {
-        send(JSONObject().put("type", "party_trophy").put("text", mode))
+    fun partyTrophy(mode: String, force: Boolean = false) {
+        cachedRequest("party_trophy:$mode", force) { JSONObject().put("type", "party_trophy").put("text", mode) }
     }
-    fun partyUserGifts(gameId: Long) {
-        if (gameId != 0L) send(JSONObject().put("type", "party_user_gifts").put("game_id", gameId))
+    fun partyUserGifts(gameId: Long, force: Boolean = false) {
+        if (gameId != 0L) cachedRequest("party_user_gifts:$gameId", force) { JSONObject().put("type", "party_user_gifts").put("game_id", gameId) }
     }
-    fun partyUserCard(gameId: Long) {
-        if (gameId != 0L) send(JSONObject().put("type", "party_user_card").put("game_id", gameId))
+    fun partyUserCard(gameId: Long, force: Boolean = false) {
+        if (gameId != 0L) cachedRequest("party_user_card:$gameId", force) { JSONObject().put("type", "party_user_card").put("game_id", gameId) }
     }
-    fun userProfile(gameId: Long) {
-        if (gameId != 0L) send(JSONObject().put("type", "user_profile").put("game_id", gameId))
+    fun userProfile(gameId: Long, force: Boolean = false) {
+        if (gameId != 0L) cachedRequest("user_profile:$gameId", force) { JSONObject().put("type", "user_profile").put("game_id", gameId) }
     }
     fun partyChat(text: String) {
         val t = text.trim()
@@ -1022,8 +1057,10 @@ object BackendClient {
         send(JSONObject().put("type", "party_chat").put("text", t))
     }
     // Search screen / user profile: numeric Game ID se user (+ uska room) dhoondo -> ServerMessage.UserSearch
-    fun searchUser(query: String) {
-        send(JSONObject().put("type", "search_user").put("query", query.trim()))
+    // Mila hua (60 sec) aur "nahi mila" (5 min) dono cache hote hain.
+    fun searchUser(query: String, force: Boolean = false) {
+        val q = query.trim()
+        cachedRequest("search_user:${q.lowercase()}", force) { JSONObject().put("type", "search_user").put("query", q) }
     }
 
     // ---- Friends + DM (backend friends.go) ----
@@ -1037,7 +1074,12 @@ object BackendClient {
         send(JSONObject().put("type", "friend_respond").put("game_id", gameId).put("accept", accept))
     }
 
-    fun requestFriendList() {
+    // Friend list ka jawab replay NAHI hota (unread / online server-truth hain, FriendsStore push events se live rehta hai).
+    // Sirf gate: pichle 2 min mein list aa chuki ho (aur koi friend event / naya connection na aaya ho) ya ek request
+    // raste mein ho to dobara nahi maangte. Friend event / delete / accept par force = true.
+    fun requestFriendList(force: Boolean = false) {
+        if (!force && (ClientCache.friendListFresh() || ClientCache.inFlight("friend_list"))) return
+        ClientCache.markSent("friend_list")
         send(JSONObject().put("type", "friend_list"))
     }
 
@@ -1087,6 +1129,7 @@ object BackendClient {
     fun leaveRoom() {
         inGame = false
         currentMatch = null
+        ClientCache.onGameFinished() // wins / XP / league coins badal chuke
         send(JSONObject().put("type", "leave"))
     }
 
@@ -1123,6 +1166,8 @@ object BackendClient {
         diamonds = SessionStore.getDiamonds(ctx)
         myName = SessionStore.getName(ctx)
         myAvatar = SessionStore.getAvatar(ctx)
+        ClientCache.init(ctx)
+        ClientCache.bind(gameId) // is ID ka disk cache (auth se pehle bhi pehla paint foran)
     }
 
     // App wapis aayi: connection mara hua ho to turant naya kholo (server seat wapis de deta hai).
@@ -1232,11 +1277,14 @@ object BackendClient {
     ) {
         myName = name
         myAvatar = avatar
+        ClientCache.onProfileEdited() // apni cached profile / card / league row purani — foran hatao
         val m = JSONObject().put("type", "updateProfile").put("name", name).put("avatar", avatar)
         if (bio != null) m.put("bio", bio)
         if (!gender.isNullOrBlank()) m.put("gender", gender)
         if (!flagName.isNullOrBlank()) m.put("flag_name", flagName).put("flag_icon", flagIcon ?: "")
         send(m)
+        // Update ke BAAD apna card dobara (server ek hi connection par order se chalata hai) — gender / badge foran taaza
+        if (gameId != 0L) partyUserCard(gameId, force = true)
     }
 
     // Game ke andar kisi player (color = "red"/"green"/...) ki DP par tap — uska card maango.
@@ -1377,9 +1425,12 @@ object BackendClient {
         }
     }
 
-    private fun parse(text: String): ServerMessage? {
+    // replay = true: yeh ClientCache ka purana jawab hai (server se naya nahi) — dobara cache / invalidate nahi hota.
+    private fun parse(text: String, replay: Boolean = false): ServerMessage? {
         return try {
             val obj = JSONObject(text)
+            // cache bharo / badalne wali cheezein invalidate (notify se pehle). Cache mein koi bhi masla ho to bhi message kabhi nahi rukta.
+            if (!replay) runCatching { ClientCache.onServerMessage(obj, text) }
             // Profile frames: server ka frame se juda har message FrameStore mein (UI wahin se dekhta hai)
             mainHandler.post { runCatching { FrameStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj) } }
             when (obj.optString("type")) {
@@ -1560,6 +1611,7 @@ object BackendClient {
                     )
                 }
                 "party_invite" -> ServerMessage.PartyInvite(obj.optInt("seat", -1), obj.optString("name"))
+                "party_member_invite" -> ServerMessage.PartyMemberInvite(obj.optString("name"))
                 "team_state" -> {
                     val arr = obj.optJSONArray("members")
                     val members = ArrayList<ServerMessage.TeamMember>()
@@ -1801,6 +1853,7 @@ object BackendClient {
                 }
                 // Admin panel mein Save hua — config dobara fetch karo (screens khud update hongi).
                 "configUpdated" -> {
+                    if (!replay) ClientCache.onConfigUpdated() // static config + "asset nahi mila" yaad-dasht saaf
                     AppConfigStore.refresh(force = true)
                     null
                 }

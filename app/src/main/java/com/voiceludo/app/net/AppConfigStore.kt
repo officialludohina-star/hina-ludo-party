@@ -102,6 +102,10 @@ object AppConfigStore {
     private const val TAG = "AppConfigStore"
     private const val PREFS = "app_config"
     private const val KEY_JSON = "json"
+    private const val KEY_AT = "json_at"
+    // /config (static admin-panel settings + image/SVG/SVGA links): is waqt ke andar dobara fetch nahi hota.
+    // Admin panel mein Save hone par server "configUpdated" bhejta hai -> refresh(force = true) foran.
+    private const val CONFIG_TTL_MS = 15 * 60_000L
 
     // Server na mile (ya pehli dafa offline khule) to yehi pehle se baked
     // positions chalti hain — bilkul purani screen jaisi.
@@ -141,10 +145,12 @@ object AppConfigStore {
         prefs = p
         // Pehle last-saved config (offline start par bhi panel wali settings milen)
         p.getString(KEY_JSON, null)?.let { raw -> parse(raw)?.let { config = it } }
+        lastFetchMs = p.getLong(KEY_AT, 0L)
         // App khulte hi sab images / GIF / SVG / SVGA background mein pehle se load
         ConfigAssetCache.prefetch(context.applicationContext, config)
         main.post { appCtx?.let { ConfigAssetCache.prefetchBuiltIn(it); ConfigAssetCache.warmUpWebView(it) } }
-        refresh(force = true)
+        // Saved config TTL ke andar ho to app khulte hi /config dobara nahi maangte (pehli dafa / purani ho to maangte hain)
+        refresh()
     }
 
     // Game board par chaaron players (neeche-left, upar-left, upar-right, neeche-right) ke profile / dice / icons
@@ -197,9 +203,8 @@ object AppConfigStore {
 
     fun refresh(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (fetching || (!force && now - lastFetchMs < 4000)) return
+        if (fetching || (!force && now - lastFetchMs < CONFIG_TTL_MS)) return
         fetching = true
-        lastFetchMs = now
         val req = Request.Builder().url("$HTTP_BASE/config").build()
         http.newCall(req).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
@@ -212,7 +217,8 @@ object AppConfigStore {
                     fetching = false
                     val body = if (r.isSuccessful) r.body?.string() else null
                     val parsed = body?.let { parse(it) } ?: return
-                    prefs?.edit()?.putString(KEY_JSON, body)?.apply()
+                    lastFetchMs = System.currentTimeMillis()
+                    prefs?.edit()?.putString(KEY_JSON, body)?.putLong(KEY_AT, lastFetchMs)?.apply()
                     main.post {
                         if (parsed != config) config = parsed
                         appCtx?.let { ConfigAssetCache.prefetch(it, parsed) }

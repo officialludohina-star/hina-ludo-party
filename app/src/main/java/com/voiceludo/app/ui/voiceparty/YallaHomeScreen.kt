@@ -525,7 +525,8 @@ private fun StatRow(
 private fun ModeGrid(navController: NavController, tap: (String, () -> Unit) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val soon = { android.widget.Toast.makeText(ctx, "Coming soon", android.widget.Toast.LENGTH_SHORT).show() }
-    // Yalla Ludo jaisa grid: upar 2&4 Players + Team, neeche Tournament + Private&Local — chalti hui SVGA cards (APK ke andar), naam text se.
+    // Yalla Ludo jaisa grid: upar 2&4 Players + Team (2 bade card), neeche Tournament + Private&Local + VIP Room (3 barabar card).
+    // Har card Row/Column mein apni jagah par hai — koi offset / scale nahi, isliye card ek doosre ke upar nahi aate.
     // Chhoti screen par neeche ki row tak scroll ho jata hai.
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),
@@ -535,13 +536,13 @@ private fun ModeGrid(navController: NavController, tap: (String, () -> Unit) -> 
             SvgaModeCard(
                 asset = "svga/mode_2ren.svga", aspect = 355f / 277f,
                 label = cfgLabel("modeCard1", "2&4 Players"), fontSp = cfgFont("modeCard1", 17),
-                modifier = Modifier.weight(1f).homeLayout("modeCard1")
+                modifier = Modifier.weight(1f)
             ) { tap("modeCard1") { navController.safeNavigate("ludo_mode_select") } }
 
             SvgaModeCard(
                 asset = "svga/mode_4ren.svga", aspect = 355f / 277f,
                 label = cfgLabel("modeCard2", "Team"), fontSp = cfgFont("modeCard2", 17),
-                modifier = Modifier.weight(1f).homeLayout("modeCard2")
+                modifier = Modifier.weight(1f)
             ) {
                 // Team screen kholo. Panel ke "visible" flag par nahi rukna (card dikh raha hai to tap chalna chahiye);
                 // koi dikkat aaye to chup nahi rehna — wajah screen par dikhao.
@@ -552,14 +553,18 @@ private fun ModeGrid(navController: NavController, tap: (String, () -> Unit) -> 
                 }
             }
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             SvgaModeCard(
                 asset = "svga/mode_championship.svga", aspect = 240f / 224f,
-                label = "Tournament", fontSp = 16.sp, modifier = Modifier.weight(1f)
+                label = "Tournament", fontSp = 13.sp, padH = 2.dp, padBottom = 8.dp, modifier = Modifier.weight(1f)
             ) { soon() }
             SvgaModeCard(
                 asset = "svga/mode_phone.svga", aspect = 240f / 224f,
-                label = "Private&Local", fontSp = 16.sp, modifier = Modifier.weight(1f)
+                label = "Private&Local", fontSp = 13.sp, padH = 2.dp, padBottom = 8.dp, modifier = Modifier.weight(1f)
+            ) { soon() }
+            SvgaModeCard(
+                asset = "svga/mode_vip.svga", aspect = 241f / 225f,
+                label = "VIP Room", fontSp = 13.sp, padH = 2.dp, padBottom = 8.dp, modifier = Modifier.weight(1f)
             ) { soon() }
         }
     }
@@ -573,6 +578,8 @@ private fun SvgaModeCard(
     label: String,
     fontSp: androidx.compose.ui.unit.TextUnit,
     modifier: Modifier = Modifier,
+    padH: androidx.compose.ui.unit.Dp = 6.dp,
+    padBottom: androidx.compose.ui.unit.Dp = 10.dp,
     onClick: () -> Unit
 ) {
     Box(modifier = modifier.aspectRatio(aspect).clickable { SoundManager.playClick(); onClick() }) {
@@ -587,7 +594,7 @@ private fun SvgaModeCard(
             style = androidx.compose.ui.text.TextStyle(
                 shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 3f), 6f)
             ),
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp, start = 6.dp, end = 6.dp)
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padBottom, start = padH, end = padH)
         )
     }
 }

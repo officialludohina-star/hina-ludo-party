@@ -28,7 +28,8 @@ object ConfigAssetCache {
     private const val TAG = "ConfigAssetCache"
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newFixedThreadPool(2)
-    private val http = OkHttpClient()
+    // Hamare server ki 404 (asset nahi mila) 5 min yaad rakhta hai — dobara maangne se server par Firestore lookup hota hai
+    private val http = OkHttpClient.Builder().addInterceptor(AssetNegativeCache.interceptor).build()
     private val started = ConcurrentHashMap.newKeySet<String>()
     // Jin raster images (png/webp/jpg/gif) ka load khatam ho chuka (memory/disk cache mein aa gayi ya error) — splash inka intezar karta hai
     private val loaded = ConcurrentHashMap.newKeySet<String>()
@@ -132,13 +133,17 @@ object ConfigAssetCache {
     fun prefetch(ctx: Context, cfg: AppConfig) {
         val app = ctx.applicationContext
         for (url in urlsOf(cfg)) {
+            if (AssetNegativeCache.isMissing(url)) continue // pichle 5 min mein 404 mili — dobara nahi maangte
             if (!started.add(url)) continue
             val own = url.startsWith(HTTP_BASE)
             when {
                 own && url.endsWith(".svga") -> runCatching {
                     val cb = object : SVGAParser.ParseCompletion {
                         override fun onComplete(videoItem: SVGAVideoEntity) { svgaMem[url] = videoItem }
-                        override fun onError() { started.remove(url) }
+                        override fun onError() {
+                            started.remove(url)
+                            probeMissing(url)
+                        }
                     }
                     val localName = BundledAssets.nameOf(url)
                     if (localName != null) SVGAParser(app).decodeFromAssets("admin/$localName", cb)
@@ -162,6 +167,15 @@ object ConfigAssetCache {
                     Coil.imageLoader(app).enqueue(prefetchReq(app, url))
                 }.onFailure { started.remove(url) }
             }
+        }
+    }
+
+    // SVGAParser apna HttpURLConnection chalata hai (hamara interceptor nahi dekhta) — decode fail ho to ek halka HEAD
+    // se pata karo ke asset sach mein 404 hai; haan to AssetNegativeCache yaad rakh leta hai (network error par kuch nahi).
+    private fun probeMissing(url: String) {
+        if (!url.startsWith(HTTP_BASE)) return
+        io.execute {
+            runCatching { http.newCall(Request.Builder().url(url).head().build()).execute().close() }
         }
     }
 
