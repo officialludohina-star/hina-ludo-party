@@ -38,6 +38,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -1207,6 +1208,7 @@ fun PartyRoomScreen(navController: NavController) {
     var showPanel by remember { mutableStateOf(false) }     // DP tap -> Profile / Members / Moments
     var showSettings by remember { mutableStateOf(false) }  // panel ya Members ke gear se -> Settings
     var giftTo by remember { mutableStateOf(0L) }            // chat ke return-gift icon se: sheet mein pehle se select hone wala banda (0 = koi nahi)
+    var viewPhoto by remember { mutableStateOf<String?>(null) } // chat ki photo par tap -> poori screen par photo
     var showEmoji by remember { mutableStateOf(false) }     // mic ke sath wala emoji button -> neeche emoji (GIF) sheet
     var showGifts by remember { mutableStateOf(false) }     // gift icon -> neeche Stickers ka sheet (4-4 ki line)
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
@@ -1487,12 +1489,12 @@ fun PartyRoomScreen(navController: NavController) {
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                         shownUsers.forEach { u ->
                             Box(contentAlignment = Alignment.Center) {
+                                // Top-right DP par koi gola/ring/frame nahi — sirf DP (size wahi 40dp)
                                 Box(
                                     Modifier.size(40.dp).clip(CircleShape)
-                                        .border(if (u.role == "owner") 2.dp else 1.dp, if (u.role == "owner") Color(0xFFFFC857) else Color(0x66FFFFFF), CircleShape)
                                         .clickable { SoundManager.playClick(); cardUser = u },
                                     contentAlignment = Alignment.Center
-                                ) { AvatarImage(u.avatar, 36.dp) }
+                                ) { AvatarImage(u.avatar, 40.dp) }
                                 DpBadgeRow(u.royal, u.vip, 20.dp, roomMode = true, official = u.officialUser, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 10.dp))
                                 if (u.banned) BanBadge(17.dp, Modifier.align(Alignment.TopEnd))
                             }
@@ -1657,6 +1659,7 @@ fun PartyRoomScreen(navController: NavController) {
                                 model = line.image, contentDescription = "Photo",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.size(150.dp).clip(RoundedCornerShape(10.dp))
+                                    .clickable { SoundManager.playClick(); viewPhoto = line.image }
                             )
                         }
                         return@items
@@ -1708,7 +1711,8 @@ fun PartyRoomScreen(navController: NavController) {
 
             // ---- Bottom bar: speaker | Say something | game | gift ----
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                // Speaker / mic / emoji ab thode LEFT par (start padding kam) taake "Say something" bar left-right se badi ho
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Room mute / unmute (speaker): band hone par room ki awaz aani band, dobara dabane par wapas
@@ -1729,7 +1733,7 @@ fun PartyRoomScreen(navController: NavController) {
                 // Apna mic (sirf mic seat par baithe ho to): neela (firozi) icon — on = mic khula, off = slash wala. Sab ke liye same.
                 if (mySeat >= 0) {
                     val micRes = if (userMicOn) R.drawable.room_ic_input_mic_blue else R.drawable.room_ic_input_mic_off_blue
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     CfgSlot("rmMic", 40.dp, 40.dp, navController,
                         imageOverride = if (userMicOn) AppConfigStore.element("rmMic").image else AppConfigStore.element("rmMicOff").image,
                         onTap = { SoundManager.playClick(); userMicOn = !userMicOn }) {
@@ -1740,7 +1744,7 @@ fun PartyRoomScreen(navController: NavController) {
                         )
                     }
                     // Emoji button (mic ke sath): tap par emoji sheet
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     Box(
                         Modifier.size(40.dp).clip(CircleShape).background(Color(0xCC2A2A45))
                             .border(1.dp, Color(0x55FFFFFF), CircleShape)
@@ -1767,7 +1771,7 @@ fun PartyRoomScreen(navController: NavController) {
                         contentAlignment = Alignment.Center
                     ) { Text("Skip \u23ED", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black) }
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Row(
                     Modifier.weight(1f).cfgElement("rmChatBar").height(44.dp).clip(RoundedCornerShape(12.dp))
                         .background(Color(0xCC0A0A22)).border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(12.dp))
@@ -1794,7 +1798,8 @@ fun PartyRoomScreen(navController: NavController) {
                         )
                     }
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(6.dp))
+                // Game icon ab neeche bar mein nahi, right side ke shortcuts mein Messages ke upar hai (chat bar badi karne ke liye)
                 // Message likhte hi: game icon ki jagah photo-send icon, gift icon ki jagah message-send icon
                 // Message likhte hi: game icon ki jagah photo icon, gift ki jagah send button. Admin ki image / "tap par kaam"
                 // is halat mein nahi lagti (warna admin ka gift icon dikhta rehta aur tap par gifts khulte) — sirf jagah (position) wahi rehti hai.
@@ -1822,10 +1827,6 @@ fun PartyRoomScreen(navController: NavController) {
                         contentAlignment = Alignment.Center
                     ) { Text("\u27A4", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
                 } else {
-                    CfgSlot("rmGame", 44.dp, 44.dp, navController, imageOverride = "", onTap = { toast(context, "Games coming soon") }) {
-                        Image(painterResource(R.drawable.game_hand_shank), "Games", Modifier.size(44.dp), contentScale = ContentScale.Fit)
-                    }
-                    Spacer(Modifier.width(6.dp))
                     photoBtn()
                     Spacer(Modifier.width(6.dp))
                     CfgSlot("rmGift", 56.dp, 56.dp, navController, imageOverride = "", onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
@@ -1842,6 +1843,10 @@ fun PartyRoomScreen(navController: NavController) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Game icon: Messages ke upar (pehle bottom bar mein tha)
+            CfgSlot("rmGame", 52.dp, 52.dp, navController, imageOverride = "", onTap = { toast(context, "Games coming soon") }) {
+                Image(painterResource(R.drawable.game_hand_shank), "Games", Modifier.size(52.dp), contentScale = ContentScale.Fit)
+            }
             SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages", badge = FriendsStore.totalUnread(), bareRes = R.drawable.icon_message_box) {
                 // Social ka Messages (chat) box kholo. Room chhodna nahi: "Keep" jaisa — room aur awaz chalte rehte hain, back par wapas room
                 if (PartyStore.state != null) PartyStore.kept = true
@@ -1857,6 +1862,47 @@ fun PartyRoomScreen(navController: NavController) {
                 }
             }
             SideShortcut("rmShort3", navController, "\u25B6\uFE0F", "YouTube", iconRes = R.drawable.yt_logo) { ytHost.ensure(); showYt = true }
+        }
+
+        // ---- Chat photo full screen: tap par band, pinch se zoom, double tap se reset ----
+        viewPhoto?.let { url ->
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { viewPhoto = null },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                var scale by remember(url) { mutableStateOf(1f) }
+                var off by remember(url) { mutableStateOf(Offset.Zero) }
+                Box(
+                    Modifier.fillMaxSize().background(Color(0xF2000000))
+                        .pointerInput(url) {
+                            detectTapGestures(
+                                onTap = { viewPhoto = null },
+                                onDoubleTap = { scale = 1f; off = Offset.Zero }
+                            )
+                        }
+                        .pointerInput(url) {
+                            androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
+                                scale = (scale * zoom).coerceIn(1f, 5f)
+                                off = if (scale > 1f) off + pan else Offset.Zero
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    coil.compose.AsyncImage(
+                        model = url, contentDescription = "Photo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().graphicsLayer(
+                            scaleX = scale, scaleY = scale, translationX = off.x, translationY = off.y
+                        )
+                    )
+                    Box(
+                        Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(38.dp)
+                            .clip(CircleShape).background(Color(0x99000000))
+                            .clickable { viewPhoto = null },
+                        contentAlignment = Alignment.Center
+                    ) { Text("\u2715", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black) }
+                }
+            }
         }
 
         // ---- Music page: Local Music list, Local Upload (folder scan) and the player ----
@@ -2351,9 +2397,10 @@ private fun MicSeat(
             }
         }
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe.
+            // Mic seat par Official logo NAHI dikhta (sirf crown/VIP, crown thoda right side par pehle jaisa).
             // Emoji GIF ke PEECHE rakha hai (emoji overlay se pehle draw hota hai), isliye emoji chalne par crown uske neeche rehta hai.
             // Mic par Royal crown: royalSize 22 -> 24dp (crown ab 26 ki jagah 28dp; VIP tag wahi 20dp)
-            if (taken) DpBadgeRow(royal, vip, 20.dp, royalSize = 24.dp, roomMode = true, official = official, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
+            if (taken) DpBadgeRow(royal, vip, 20.dp, royalSize = 24.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
             // Mic emoji: seat ki DP ke bilkul upar GIF (2 baar), phir apne aap hat jati hai
             if (taken && emoji != null) key(emoji.nonce) {
                 SeatEmojiOverlay(emoji) { if (PartyStore.emoji[index]?.nonce == emoji.nonce) PartyStore.emoji.remove(index) }

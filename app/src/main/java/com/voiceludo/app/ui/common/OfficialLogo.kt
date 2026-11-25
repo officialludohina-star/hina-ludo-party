@@ -1,5 +1,11 @@
 package com.voiceludo.app.ui.common
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +33,20 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun OfficialLogo(height: Dp, modifier: Modifier = Modifier) {
     val width = height * 3.4f
+    // Lighting effect: chamakdar roshni ki patti har ~2.8 sec mein left se right guzarti hai (beech mein thoda ruk kar)
+    val shine = rememberInfiniteTransition(label = "officialShine").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 2800
+                0f at 0 using LinearEasing
+                1f at 1300 using LinearEasing
+                1f at 2800
+            },
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "officialShineP"
+    )
     Box(modifier.width(width).height(height), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
@@ -114,5 +134,39 @@ fun OfficialLogo(height: Dp, modifier: Modifier = Modifier) {
                 shadow = Shadow(color = Color(0xFF6B0A12), offset = Offset(0f, 1.5f), blurRadius = 0f)
             )
         )
+        // Roshni ki chamak: logo ke aakaar ke andar hi (clip), text ke UPAR bhi guzarti hai
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val notch = h * 0.28f
+            val outline = Path().apply {
+                moveTo(0f, 0f); lineTo(w, 0f); lineTo(w - notch, h / 2f); lineTo(w, h)
+                lineTo(0f, h); lineTo(notch, h / 2f); close()
+            }
+            val bandW = w * 0.20f
+            val slant = h * 0.55f
+            val x = -bandW - slant + (w + bandW * 2f + slant * 2f) * shine.value
+            val band = Path().apply {
+                moveTo(x + slant, 0f)
+                lineTo(x + slant + bandW, 0f)
+                lineTo(x + bandW, h)
+                lineTo(x, h)
+                close()
+            }
+            clipPath(outline) {
+                drawPath(
+                    band,
+                    Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0f to Color.Transparent,
+                            0.5f to Color.White.copy(alpha = 0.85f),
+                            1f to Color.Transparent
+                        ),
+                        startX = x,
+                        endX = x + slant + bandW
+                    )
+                )
+            }
+        }
     }
 }

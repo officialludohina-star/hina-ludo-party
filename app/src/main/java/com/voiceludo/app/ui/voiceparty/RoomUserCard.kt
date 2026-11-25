@@ -244,9 +244,10 @@ internal fun RoomUserCardSheet(
             Spacer(Modifier.height(8.dp))
             // ---- Role chip, ID level, gender (screenshot jaisa ek line) ----
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(roleIconRes(shownRole)), null, Modifier.height(24.dp))
+                // Owner/Admin/Member chip ab LEFT side par; uski purani jagah (icon ke bagal) par Official logo
                 Image(painterResource(roleChipRes(shownRole)), roleLabel(shownRole), Modifier.height(22.dp))
-                // Official logo: guest/member icon ke bagal mein, level se pehle (sirf Official ID par)
+                Image(painterResource(roleIconRes(shownRole)), null, Modifier.height(24.dp))
+                // Official logo: role icon ke bagal mein, level se pehle (sirf Official ID par)
                 if (cardOfficial) OfficialLogo(height = 22.dp)
                 cardLevel?.let { UcLevelBadge(it) }
                 cardGender?.let { UcGenderBadge(it) }
