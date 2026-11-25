@@ -2182,6 +2182,11 @@ private fun RoyalEnterPanel(b: PartyJoinBanner, level: Int, roleText: String) {
                     Text(roleText, color = Color(0xFFFFF3C4), fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1, style = shadow)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Official ID wale ka OFFICIAL logo naam ke aage (thode wakfe se)
+                    if (b.officialUser) {
+                        OfficialLogo(height = 14.dp)
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text(
                         b.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, style = shadow,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)

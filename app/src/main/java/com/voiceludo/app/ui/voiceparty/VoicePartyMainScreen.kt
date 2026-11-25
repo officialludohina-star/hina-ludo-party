@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 private const val LOGIN_BG = "file:///android_asset/img/login_bg_blue.png"
 private const val FB_ICON   = "file:///android_asset/img/facebook_login_btn.png"
 private const val GMAIL_ICON = "file:///android_asset/img/gmail_login_btn.png"
+private const val GOOGLE_ICON = "file:///android_asset/img/google_login_btn.png"
 
 // Panel se test kiye gaye final numbers — ab permanent bake kar diye.
 // (Width naye button images ke asal aspect-ratio se match ki gayi hai.)
@@ -164,10 +165,9 @@ fun VoicePartyMainScreen(navController: NavController) {
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .width(GMAIL_WIDTH.dp)
-                    .height(54.dp)
+                    .height(66.dp)
                     .cfgElement("loginGoogle")
-                    .clip(RoundedCornerShape(27.dp))
-                    .background(if (gCfg.image.isBlank()) Color.White else Color.Transparent)
+                    .clip(RoundedCornerShape(50))
                     .clickable(enabled = gCfg.visible && !loading && !googleBusy) {
                         com.voiceludo.app.audio.SoundManager.playClick()
                         errorText = ""
@@ -189,17 +189,8 @@ fun VoicePartyMainScreen(navController: NavController) {
                         }
                     }
             ) {
-                if (gCfg.image.isNotBlank()) {
-                    RemoteArt(gCfg.image, Modifier.fillMaxSize(), ContentScale.Fit, "Continue with Google")
-                } else {
-                    Text(
-                        gCfg.label.ifBlank { "G  Continue with Google" },
-                        color = Color(0xFF3c4043),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = (if (gCfg.fontSize > 0) gCfg.fontSize else 15).sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                // Admin panel ki image ignore — hamesha app ke andar wali "Login with Google" image
+                RemoteArt(GOOGLE_ICON, Modifier.fillMaxSize(), ContentScale.Fit, "Login with Google")
             }
             if (errorText.isNotEmpty()) {
                 Text(
@@ -273,9 +264,9 @@ private fun BigIconLoginButton(
         // Naye button images (Login with Gmail / Login with Facebook) mein text
         // pehle se bana hua hai, is liye alag se Text() draw karne ki zaroorat nahi —
         // sirf poori image Fit se dikha dete hain taake text kabhi crop na ho.
-        // Panel mein is button ki image (PNG / GIF / SVG) badli ho to wahi, warna app ki apni
+        // Admin panel ki image ab ignore hoti hai — hamesha app ke andar wali image (assets/img)
         RemoteArt(
-            AppConfigStore.element(cfgKey).image.ifBlank { iconUrl },
+            iconUrl,
             Modifier.fillMaxSize(),
             ContentScale.Fit,
             label
