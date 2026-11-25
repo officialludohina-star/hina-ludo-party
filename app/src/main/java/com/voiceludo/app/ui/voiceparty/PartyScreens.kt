@@ -101,6 +101,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawBehind
@@ -1881,7 +1882,7 @@ fun PartyRoomScreen(navController: NavController) {
                             )
                         }
                         .pointerInput(url) {
-                            androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
+                            detectTransformGestures { _, pan, zoom, _ ->
                                 scale = (scale * zoom).coerceIn(1f, 5f)
                                 off = if (scale > 1f) off + pan else Offset.Zero
                             }
