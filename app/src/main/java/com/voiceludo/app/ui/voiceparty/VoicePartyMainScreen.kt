@@ -46,16 +46,10 @@ private const val FB_ICON   = "file:///android_asset/img/facebook_login_btn.png"
 private const val GMAIL_ICON = "file:///android_asset/img/gmail_login_btn.png"
 private const val GOOGLE_ICON = "file:///android_asset/img/google_login_btn.png"
 
-// Panel se test kiye gaye final numbers — ab permanent bake kar diye.
-// (Width naye button images ke asal aspect-ratio se match ki gayi hai.)
-private const val FB_WIDTH = 312
-private const val FB_HEIGHT = 64
-private const val FB_OFFSET_X = 0
-private const val FB_OFFSET_Y = 4
-private const val GMAIL_WIDTH = 299
-private const val GMAIL_HEIGHT = 68
-private const val GMAIL_OFFSET_X = 0
-private const val GMAIL_OFFSET_Y = 0
+// Teeno buttons (Facebook / Gmail / Google) ka size bilkul barabar.
+// Teeno images ab 960x200 (4.8:1) hain, is liye 312x65 dp par kabhi stretch nahi hoti.
+private const val BTN_WIDTH = 312
+private const val BTN_HEIGHT = 65
 
 @Composable
 fun VoicePartyMainScreen(navController: NavController) {
@@ -143,10 +137,10 @@ fun VoicePartyMainScreen(navController: NavController) {
                 label = "Login with Facebook",
                 onClick = { navController.safeNavigate("vp_facebook_login") },
                 cfgKey = "loginFb",
-                width = FB_WIDTH,
-                height = FB_HEIGHT,
-                offsetX = FB_OFFSET_X,
-                offsetY = FB_OFFSET_Y
+                width = BTN_WIDTH,
+                height = BTN_HEIGHT,
+                offsetX = 0,
+                offsetY = 0
             )
             // Gmail signup button
             BigIconLoginButton(
@@ -154,18 +148,18 @@ fun VoicePartyMainScreen(navController: NavController) {
                 label = "Login with Gmail",
                 onClick = { navController.safeNavigate("vp_gmail_login") },
                 cfgKey = "loginGmail",
-                width = GMAIL_WIDTH,
-                height = GMAIL_HEIGHT,
-                offsetX = GMAIL_OFFSET_X,
-                offsetY = GMAIL_OFFSET_Y
+                width = BTN_WIDTH,
+                height = BTN_HEIGHT,
+                offsetX = 0,
+                offsetY = 0
             )
             // Continue with Google — seedha main screen par (asal Google login, Firebase)
             val gCfg = AppConfigStore.element("loginGoogle")
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .width(GMAIL_WIDTH.dp)
-                    .height(66.dp)
+                    .width(BTN_WIDTH.dp)
+                    .height(BTN_HEIGHT.dp)
                     .cfgElement("loginGoogle")
                     .clip(RoundedCornerShape(50))
                     .clickable(enabled = gCfg.visible && !loading && !googleBusy) {

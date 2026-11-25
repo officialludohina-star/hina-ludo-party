@@ -186,6 +186,8 @@ private val YellowBtn = Color(0xFFFFC21A)
 private val RoomTop = Color(0xFF05061F)
 private val RoomMid = Color(0xFF241A66)
 private val RoomBottom = Color(0xFF5A2D9C)
+// Har user ke room ka default background (app ke andar bundled — sab ko nazar aata hai)
+private const val ROOM_BG = "file:///android_asset/img/room_bg_sunset.jpg"
 private val SpeakingGreen = Color(0xFF3DFF9A)
 
 const val PARTY_WELCOME_TEXT = "Welcome to Voice Ludo Party. Please respect each other and chat in a decent manner."
@@ -1403,10 +1405,19 @@ fun PartyRoomScreen(navController: NavController) {
     androidx.compose.runtime.LaunchedEffect(Unit) { FriendsStore.ensure(context) }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(RoomTop, RoomMid, RoomBottom)))) {
+        // Default room background: sunset photo (admin panel wallpaper set ho to wo isse upar aa jati hai)
+        AsyncImage(
+            model = ROOM_BG,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        // Halka sa dark layer taake mic seats, naam aur chat saaf padhe jayen
+        Box(Modifier.fillMaxSize().background(Color(0x33000000)))
         // Admin panel ki "Voice Party room" screen: wallpaper + peeche wale items (agar set hon)
         ConfigScreenBackground("room")
         ConfigScreenElements("room", navController, "back")
-        if (AppConfigStore.element("rmSky").visible) NightSky()
+        // NightSky (taare + shehar) hata diya — ab sunset photo background hai
 
         Column(Modifier.fillMaxSize().windowInsetsPadding(roomInsets)) {
             // ---- Top: room name + user ID, ... , power ----

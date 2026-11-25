@@ -78,12 +78,24 @@ fun ProfilePageBody(
     onEditBio: () -> Unit
 ) {
     LaunchedEffect(Unit) { BackendClient.myProfileStats(); com.voiceludo.app.net.LeagueStore.refresh() }
+    // Apni profile par bhi OFFICIAL tag: server ke user_profile jawab se (official_user)
+    var isOfficial by remember(gameId) { mutableStateOf(false) }
+    DisposableEffect(gameId) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m ->
+            if (m is ServerMessage.UserProfileMsg && m.gameId == gameId) main.post { isOfficial = m.officialUser }
+        }
+        BackendClient.addListener(l)
+        if (gameId > 0) BackendClient.userProfile(gameId)
+        onDispose { BackendClient.removeListener(l) }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PfHeader(navController)
         Spacer(Modifier.height(8.dp))
         PfInfoCard(
             profile, gameId, frameId, avatarModel, avatarIsDefault, idCopied,
-            onCopyId, onEditPhoto, onEditName, onEditFlag, onEditGender, onEditBio
+            onCopyId, onEditPhoto, onEditName, onEditFlag, onEditGender, onEditBio,
+            official = isOfficial
         )
         PfLeagueCard()
         PfRoomCard(gameId, navController)
@@ -222,7 +234,8 @@ private fun PfRow(minHeight: Dp, onClick: () -> Unit, content: @Composable RowSc
 private fun PfInfoCard(
     profile: UserProfile, gameId: Long, frameId: String, avatarModel: Any, avatarIsDefault: Boolean,
     idCopied: Boolean, onCopyId: () -> Unit, onEditPhoto: () -> Unit, onEditName: () -> Unit,
-    onEditFlag: () -> Unit, onEditGender: () -> Unit, onEditBio: () -> Unit
+    onEditFlag: () -> Unit, onEditGender: () -> Unit, onEditBio: () -> Unit,
+    official: Boolean = false
 ) {
     PfCard {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -261,7 +274,14 @@ private fun PfInfoCard(
                         contentAlignment = Alignment.Center
                     ) { Text("\u270E", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black) }
                 }
-                Spacer(Modifier.height(18.dp))
+                // DP ke neeche OFFICIAL tag (sirf Official ID wale user ko)
+                if (official) {
+                    Spacer(Modifier.height(6.dp))
+                    OfficialLogo(height = 24.dp)
+                    Spacer(Modifier.height(10.dp))
+                } else {
+                    Spacer(Modifier.height(18.dp))
+                }
                 PfLevelRow()
             }
             PfDashV(Modifier.padding(vertical = 8.dp))
