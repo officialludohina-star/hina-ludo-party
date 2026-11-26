@@ -194,6 +194,59 @@ private const val YT_PAGE_HTML = """
   function ytApply(pos, play)    { cmd({ t: 'apply', pos: pos, play: !!play }); }
   function ytStop()              { cmd({ t: 'stop' }); }
   function ytGetTime()           { return ready ? player.getCurrentTime() : 0; }
+
+  // ---- Subtitles + audio language (sirf is phone ki apni screen; room mein kuch sync nahi hota) ----
+  var prefCap = '', audioList = [];
+  function ytTracks() {
+    if (!ready || !player) return;
+    var out = { ev: 'tracks', caps: [], cap: '', audio: [], audioCur: -1 };
+    try {
+      player.loadModule('captions');
+      var tl = player.getOption('captions', 'tracklist') || [];
+      for (var i = 0; i < tl.length; i++) {
+        var t = tl[i];
+        if (!t || !t.languageCode) continue;
+        out.caps.push({ code: String(t.languageCode), name: String(t.displayName || t.languageName || t.languageCode) });
+      }
+      var cur = player.getOption('captions', 'track');
+      out.cap = (cur && cur.languageCode) ? String(cur.languageCode) : '';
+      var has = false;
+      for (var j = 0; j < out.caps.length; j++) { if (out.caps[j].code === prefCap) has = true; }
+      if (prefCap && has && out.cap !== prefCap) {          // pichli video mein chuni hui language is video mein ho to wahi lagao
+        player.setOption('captions', 'track', { languageCode: prefCap });
+        out.cap = prefCap;
+      } else if (!prefCap && out.cap) {                      // user ne subtitle nahi maange: band rakho
+        player.setOption('captions', 'track', {});
+        out.cap = '';
+      }
+    } catch (e) {}
+    try {
+      // Audio language: YouTube ka official embed API ise nahi deta; jis player build mein ye functions hon wahin dikhega.
+      if (typeof player.getAvailableAudioTracks === 'function') {
+        audioList = player.getAvailableAudioTracks() || [];
+        var ac = (typeof player.getAudioTrack === 'function') ? player.getAudioTrack() : null;
+        for (var k = 0; k < audioList.length; k++) {
+          var a = audioList[k];
+          var nm = a && (a.displayName || a.languageName || a.name || a.id);
+          out.audio.push({ idx: k, name: String(nm || ('Audio ' + (k + 1))) });
+          if (ac && a && a.id !== undefined && a.id === ac.id) out.audioCur = k;
+        }
+      }
+    } catch (e) {}
+    send(out);
+  }
+  function ytSetCaption(code) {
+    if (!ready || !player) return;
+    prefCap = code || '';
+    try {
+      player.loadModule('captions');
+      if (prefCap) player.setOption('captions', 'track', { languageCode: prefCap });
+      else player.setOption('captions', 'track', {});
+    } catch (e) {}
+  }
+  function ytSetAudio(i) {
+    try { if (audioList[i] && typeof player.setAudioTrack === 'function') player.setAudioTrack(audioList[i]); } catch (e) {}
+  }
 </script>
 </head>
 <body>

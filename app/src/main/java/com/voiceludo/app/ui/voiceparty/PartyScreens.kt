@@ -104,6 +104,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
@@ -586,6 +588,51 @@ private fun giftReplyWatch(ctx: Context, onOk: () -> Unit) {
             Toast.makeText(ctx, "Server did not reply to the gift. The backend on Railway needs the latest update.", Toast.LENGTH_LONG).show()
         }
     }, 4000L)
+}
+
+// "Everyone": room ke har active bande ko ek-ek karke gift bhejta hai (server har gift ki price/balance khud check karta hai).
+// Ek ka jawab aane ke baad agla jata hai. Server error de (jaise balance kam) ya 4 sec jawab na aaye to ruk jata hai.
+private fun giftToEveryone(ctx: Context, giftId: String, count: Int, targets: List<Long>, onOk: () -> Unit) {
+    if (targets.isEmpty()) { toast(ctx, "There is no one else in the room"); return }
+    giftPending = true
+    val main = Handler(Looper.getMainLooper())
+    val me = BackendClient.gameId
+    var idx = 0
+    var sent = 0
+    var listener: ((ServerMessage) -> Unit)? = null
+    var timeout: Runnable? = null
+    fun finish(failed: Boolean) {
+        listener?.let { BackendClient.removeListener(it) }
+        timeout?.let { main.removeCallbacks(it) }
+        giftPending = false
+        if (!failed) onOk()
+        else Toast.makeText(
+            ctx,
+            if (sent == 0) "Gift could not be sent" else "Gift sent to $sent of ${targets.size} people, then stopped. Check your balance.",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+    fun sendNext() {
+        if (idx >= targets.size) { finish(false); return }
+        BackendClient.partyGift(giftId, count, targets[idx])
+        timeout?.let { main.removeCallbacks(it) }
+        val t = Runnable { finish(true) }
+        timeout = t
+        main.postDelayed(t, 4000L)
+    }
+    val l: (ServerMessage) -> Unit = { m ->
+        main.post {
+            if (giftPending) {
+                when {
+                    m is ServerMessage.PartyGift && m.gameId == me && idx < targets.size && m.toGameId == targets[idx] -> { sent++; idx++; sendNext() }
+                    m is ServerMessage.Err -> finish(true)
+                }
+            }
+        }
+    }
+    listener = l
+    BackendClient.addListener(l)
+    sendNext()
 }
 
 // ============================================================================
@@ -1257,6 +1304,9 @@ fun PartyRoomScreen(navController: NavController) {
     // sirf neeche ki "Say something" bar keyboard ke upar aaye (ime inset se). Room se bahar aate hi purani setting wapis.
     // Status/navigation bar hamesha hidden (immersive) hain, un ke aane-jaane se layout na hile isliye sirf cutout + keyboard use hota hai.
     val roomInsets = WindowInsets.displayCutout.union(WindowInsets.ime)
+    // Keyboard khula hai (user message likh raha hai) -> YouTube video ooper chali jati hai taake chat/message neeche se saaf dikhe
+    val imeUp = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    var seatsTopPx by remember { mutableStateOf(0f) }   // seats ka top (window Y): video itni ooper tak jati hai
     val roomActivity = LocalContext.current as? android.app.Activity
     DisposableEffect(Unit) {
         val win = roomActivity?.window
@@ -1453,6 +1503,37 @@ fun PartyRoomScreen(navController: NavController) {
         ConfigScreenElements("room", navController, "back")
         // NightSky (taare + shehar) hata diya — ab sunset photo background hai
 
+        // ---- Right side floating shortcuts (Official style) ----
+        // NOTE: Ye block jaan-boojh kar main room Column se PEHLE hai: Compose mein pehle likha hua neeche draw hota hai,
+        // isliye Messages / Music / YouTube icons YouTube video ke PEECHE rehte hain (video ke upar nahi aate).
+        // Chat list ke end padding (86dp) ki wajah se icons ke tap phir bhi seedhe un tak pahunchte hain.
+        Column(
+            Modifier.align(Alignment.BottomEnd).windowInsetsPadding(roomInsets)
+                .padding(end = 8.dp, bottom = 74.dp).width(62.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Game icon: Messages ke upar (pehle bottom bar mein tha)
+            CfgSlot("rmGame", 52.dp, 52.dp, navController, imageOverride = "", onTap = { toast(context, "Games coming soon") }) {
+                Image(painterResource(R.drawable.game_hand_shank), "Games", Modifier.size(52.dp), contentScale = ContentScale.Fit)
+            }
+            SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages", badge = FriendsStore.totalUnread(), bareRes = R.drawable.icon_message_box) {
+                // Social ka Messages (chat) box kholo. Room chhodna nahi: "Keep" jaisa — room aur awaz chalte rehte hain, back par wapas room
+                if (PartyStore.state != null) PartyStore.kept = true
+                SocialLaunch.messagesFirst = true
+                navController.safeNavigate("vp_social") { launchSingleTop = true }
+            }
+            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music", svgaAsset = "svga/icon_music.svga") {
+                when {
+                    mySeat < 0 -> toast(context, "Take a mic seat first to play music.")
+                    !VoiceEngine.hasPermission -> toast(context, "Allow microphone access first to play music in the room.")
+                    !MusicLibrary.hasPermission(context) -> audioPerm.launch(MusicLibrary.permissionName())
+                    else -> showMusic = true
+                }
+            }
+            SideShortcut("rmShort3", navController, "\u25B6\uFE0F", "YouTube", iconRes = R.drawable.yt_logo) { ytHost.ensure(); showYt = true }
+        }
+
         Column(Modifier.fillMaxSize().windowInsetsPadding(roomInsets)) {
             // ---- Top: room name + user ID, ... , power ----
             Row(
@@ -1563,6 +1644,7 @@ fun PartyRoomScreen(navController: NavController) {
                 }
             }
 
+            Spacer(Modifier.fillMaxWidth().height(0.dp).onGloballyPositioned { seatsTopPx = it.positionInRoot().y })
             // ---- 10 mic seats (2 line x 5). 6-10 room level kam ho to lock; tap par official error ----
             val seatsShown = st?.seatsShown ?: 10
             val teamMode = st?.teamMode == true && seatsShown >= 10
@@ -1632,7 +1714,9 @@ fun PartyRoomScreen(navController: NavController) {
                 host = ytHost,
                 canControl = st?.isOwner == true || st?.isAdmin == true,   // controls: owner/admin (server bhi yahi check karta hai)
                 isOwner = st?.isOwner == true,                              // Close (X): sirf owner
-                onPickVideo = { showYt = true }                             // Next ki list khatam -> YouTube chunne wala panel
+                onPickVideo = { showYt = true },                            // Next ki list khatam -> YouTube chunne wala panel
+                lifted = imeUp,                                             // message likhte waqt video ooper, baad mein wapis
+                liftTargetTopPx = seatsTopPx
             )
 
             // ---- Welcome + chat ----
@@ -1710,13 +1794,16 @@ fun PartyRoomScreen(navController: NavController) {
                         }
                         return@items
                     }
+                    // Lamba message: ek poori-chaudai ki patti (strip) mein saaf, line-by-line likha hua dikhe (chhota message pehle jaisa wrap-content)
+                    var multi by remember(idx) { mutableStateOf(false) }
                     val badged = line.royal > 0 || line.vip.isNotEmpty() || line.officialUser
                     if (badged) {
                         // VIP / Royal user: patti (strip) ke ANDAR, message ke aage — DP, phir VIP tag aur Royal crown (dono jo bhi lage hon),
                         // phir naam: message. Pehle DP/badge patti ke bahar neeche dikhte the.
                         val vipLower = line.vip.lowercase()
                         Row(
-                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66101030))
+                            modifier = (if (multi) Modifier.fillMaxWidth() else Modifier)
+                                .clip(RoundedCornerShape(10.dp)).background(Color(0x66101030))
                                 .padding(horizontal = 6.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1736,11 +1823,12 @@ fun PartyRoomScreen(navController: NavController) {
                             }
                             ChatBodyText(
                                 line, st?.users.orEmpty(), { u -> cardUser = u },
-                                Modifier.weight(1f, fill = false)
+                                Modifier.weight(1f, fill = multi),
+                                onMultiLine = { multi = it }
                             )
                         }
                     } else {
-                        PartyChatLineText(line, st?.users.orEmpty(), onMentionTap = { u -> cardUser = u })
+                        PartyChatLineText(line, st?.users.orEmpty(), onMentionTap = { u -> cardUser = u }, multi = multi, onMultiLine = { multi = it })
                     }
                 }
             }
@@ -1880,34 +1968,6 @@ fun PartyRoomScreen(navController: NavController) {
                     }
                 }
             }
-        }
-
-        // ---- Right side floating shortcuts (Official style) ----
-        Column(
-            Modifier.align(Alignment.BottomEnd).windowInsetsPadding(roomInsets)
-                .padding(end = 8.dp, bottom = 74.dp).width(62.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Game icon: Messages ke upar (pehle bottom bar mein tha)
-            CfgSlot("rmGame", 52.dp, 52.dp, navController, imageOverride = "", onTap = { toast(context, "Games coming soon") }) {
-                Image(painterResource(R.drawable.game_hand_shank), "Games", Modifier.size(52.dp), contentScale = ContentScale.Fit)
-            }
-            SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages", badge = FriendsStore.totalUnread(), bareRes = R.drawable.icon_message_box) {
-                // Social ka Messages (chat) box kholo. Room chhodna nahi: "Keep" jaisa — room aur awaz chalte rehte hain, back par wapas room
-                if (PartyStore.state != null) PartyStore.kept = true
-                SocialLaunch.messagesFirst = true
-                navController.safeNavigate("vp_social") { launchSingleTop = true }
-            }
-            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music", svgaAsset = "svga/icon_music.svga") {
-                when {
-                    mySeat < 0 -> toast(context, "Take a mic seat first to play music.")
-                    !VoiceEngine.hasPermission -> toast(context, "Allow microphone access first to play music in the room.")
-                    !MusicLibrary.hasPermission(context) -> audioPerm.launch(MusicLibrary.permissionName())
-                    else -> showMusic = true
-                }
-            }
-            SideShortcut("rmShort3", navController, "\u25B6\uFE0F", "YouTube", iconRes = R.drawable.yt_logo) { ytHost.ensure(); showYt = true }
         }
 
         // ---- Chat photo full screen: tap par band, pinch se zoom, double tap se reset ----
@@ -2094,11 +2154,26 @@ fun PartyRoomScreen(navController: NavController) {
                     (fromSeats + fromUsers).filter { it.gameId != 0L }.distinctBy { it.gameId }
                         .map { if (it.gameId == me) it.copy(name = "Me") else it }
                 },
+                // Everyone: room ke saare asal (bots nahi) log, apne aap ko chhod kar
+                everyoneCount = run {
+                    val s = PartyStore.state
+                    val me = BackendClient.gameId
+                    ((s?.seats ?: emptyList()).filter { it.taken }.map { it.gameId } + (s?.users ?: emptyList()).map { it.gameId })
+                        .filter { it != 0L && it != me && !isRoomBotId(it) }.distinct().size
+                },
                 onSend = { id, n, to ->
                     // Pichla gift abhi process ho raha ho to dobara na bhejo (double charge se bachne ke liye)
                     if (!giftPending) {
-                        BackendClient.partyGift(id, n, to)
-                        giftReplyWatch(context) { showGifts = false; giftTo = 0L }
+                        if (to == GIFT_EVERYONE) {
+                            val s = PartyStore.state
+                            val me = BackendClient.gameId
+                            val targets = ((s?.seats ?: emptyList()).filter { it.taken }.map { it.gameId } + (s?.users ?: emptyList()).map { it.gameId })
+                                .filter { it != 0L && it != me && !isRoomBotId(it) }.distinct()
+                            giftToEveryone(context, id, n, targets) { showGifts = false; giftTo = 0L }
+                        } else {
+                            BackendClient.partyGift(id, n, to)
+                            giftReplyWatch(context) { showGifts = false; giftTo = 0L }
+                        }
                     }
                 },
                 onDismiss = { showGifts = false; giftTo = 0L }
@@ -2759,11 +2834,16 @@ private fun PartyChatLineText(
     line: PartyChatLine,
     users: List<ServerMessage.PartyUser>,
     onMentionTap: (ServerMessage.PartyUser) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    multi: Boolean = false,
+    onMultiLine: (Boolean) -> Unit = {}
 ) {
+    // multi = message ek se zyada line ka hai -> patti poori chaudai leti hai (lambi patti), text uske andar barabar wrap hota hai
     ChatBodyText(
         line, users, onMentionTap,
-        modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66101030)).padding(horizontal = 10.dp, vertical = 6.dp)
+        (if (multi) modifier.fillMaxWidth() else modifier)
+            .clip(RoundedCornerShape(10.dp)).background(Color(0x66101030)).padding(horizontal = 10.dp, vertical = 6.dp),
+        onMultiLine = onMultiLine
     )
 }
 
@@ -2776,7 +2856,8 @@ private fun ChatBodyText(
     line: PartyChatLine,
     users: List<ServerMessage.PartyUser>,
     onMentionTap: (ServerMessage.PartyUser) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMultiLine: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -2817,7 +2898,8 @@ private fun ChatBodyText(
     Text(
         annotated,
         color = Color.White, fontSize = 13.sp,
-        onTextLayout = { layout = it },
+        lineHeight = 18.sp,   // lines ke beech saaf gap: upar-neeche chipkay hue na dikhein
+        onTextLayout = { layout = it; onMultiLine(it.lineCount > 1) },
         modifier = modifier.pointerInput(mentions, line.text) {
             detectTapGestures(
                 onLongPress = {

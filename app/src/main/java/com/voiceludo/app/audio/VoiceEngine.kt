@@ -33,7 +33,7 @@ import kotlin.math.abs
 
 // ============================================================================
 // Live voice chat — Opus. Bhejna: BackendClient.sendVoiceFrame -> VoiceSockets SPEAK socket (naya voice server, /ws/room/<id>/speak?token=..;
-// party aur game dono). Sunna: VoiceSockets LISTEN socket -> onIncoming(). Main /ws par ab awaz nahi. VoiceTransport.kt ab istemal nahi hota.
+// party aur game dono). Sunna: VoiceSockets LISTEN socket -> onIncoming(). Main /ws par ab awaz nahi.
 //
 //  App -> Server (SPEAK)  : BINARY, har 20 ms (DTX mein khamoshi par kuch nahi): [2 byte seq][opus]
 //  Server -> App (LISTEN) : BINARY: [1 byte bolne wale ka slot][2 byte seq][opus]

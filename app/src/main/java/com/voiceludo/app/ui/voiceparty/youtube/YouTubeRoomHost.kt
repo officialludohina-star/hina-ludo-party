@@ -7,14 +7,26 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -128,7 +140,11 @@ fun YouTubeInlinePlayer(
     modifier: Modifier = Modifier,
     canControl: Boolean = false,
     isOwner: Boolean = false,
-    onPickVideo: () -> Unit = {}
+    onPickVideo: () -> Unit = {},
+    // lifted = user message type kar raha hai (keyboard khula): video ooper chali jati hai (seats ke ooper tak) aur neeche ki jagah chat ko mil jati hai.
+    // Keyboard band hote hi video wapis apni jagah. liftTargetTopPx = ooper kahan tak jaye (window mein Y, px) — seats ka top.
+    lifted: Boolean = false,
+    liftTargetTopPx: Float = 0f
 ) {
     val c = host.controller ?: return
     val hasVideo = c.videoId != null
@@ -136,6 +152,7 @@ fun YouTubeInlinePlayer(
     var showControls by remember { mutableStateOf(false) }
     var touchTick by remember { mutableStateOf(0) }       // har action par badhta hai -> auto-hide timer dobara shuru
     var dragging by remember { mutableStateOf(false) }
+    var showLang by remember { mutableStateOf(false) }    // CC button -> subtitles / audio language list (sirf apni screen ke liye)
 
     // Video band ho jaye ya control ki ijazat chali jaye to overlay hata do
     LaunchedEffect(hasVideo, canControl) { if (!hasVideo || !canControl) showControls = false }
@@ -147,12 +164,23 @@ fun YouTubeInlinePlayer(
         }
     }
 
+    // 0f = apni jagah, 1f = poori ooper (layout ki height 0, video seats ke ooper draw hoti hai). WebView attach rehta hai, isliye video/awaz chalti rehti hai.
+    val lift by animateFloatAsState(if (lifted && hasVideo) 1f else 0f, tween(220), label = "ytLift")
+    var topPx by remember { mutableStateOf(0f) }
+
     Box(
         modifier = modifier
             .then(
                 if (hasVideo) Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 else Modifier.size(1.dp)
             )
+            .onGloballyPositioned { topPx = it.positionInRoot().y }
+            .layout { measurable, constraints ->
+                val p = measurable.measure(constraints)
+                val h = (p.height * (1f - lift)).toInt()
+                val up = ((topPx - liftTargetTopPx).coerceAtLeast(0f) * lift).toInt()
+                layout(p.width, h) { p.place(0, -up) }
+            }
     ) {
         // NOTE: yahan clip(RoundedCornerShape) jaan-boojh kar nahi hai. WebView ke upar rounded clip
         // hardware video ko kaala kar sakta hai.
@@ -212,7 +240,74 @@ fun YouTubeInlinePlayer(
                     modifier = Modifier.matchParentSize()
                 )
             }
+
+            // CC: sab users ke liye (owner ho ya guest). Subtitles / audio language sirf apni screen par badalti hai.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0x99000000))
+                    .clickable { showLang = true }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) { Text("CC", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp) }
+
+            if (showLang) YtLangDialog(c) { showLang = false }
         }
+    }
+}
+
+// Subtitles + audio language chunne ki list (YouTube jo languages us video ke liye deta hai wahi dikhti hain)
+@Composable
+private fun YtLangDialog(c: YouTubeSyncController, onDismiss: () -> Unit) {
+    LaunchedEffect(Unit) { c.refreshTracks() }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 440.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF1E1E26))
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp)
+        ) {
+            Text("Subtitles", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Spacer(Modifier.height(6.dp))
+            YtLangRow("Off", c.captionCurrent.isEmpty()) { c.setCaption(""); onDismiss() }
+            c.captionTracks.forEach { t ->
+                YtLangRow(t.name, t.key == c.captionCurrent) { c.setCaption(t.key); onDismiss() }
+            }
+            if (c.captionTracks.isEmpty()) {
+                Text("No subtitles available for this video", color = Color(0xFFB0B0B8), fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 6.dp))
+            }
+            if (c.audioTracks.size > 1) {
+                Spacer(Modifier.height(12.dp))
+                Text("Audio language", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                Spacer(Modifier.height(6.dp))
+                c.audioTracks.forEach { t ->
+                    val idx = t.key.toIntOrNull() ?: -1
+                    YtLangRow(t.name, idx == c.audioCurrent) { c.setAudio(idx); onDismiss() }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("This only changes your own screen.", color = Color(0xFF8A8A94), fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun YtLangRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = if (selected) Color(0xFFFF6A5E) else Color.White, fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Black else FontWeight.Normal, modifier = Modifier.weight(1f))
+        if (selected) Text("\u2713", color = Color(0xFFFF6A5E), fontWeight = FontWeight.Black, fontSize = 16.sp)
     }
 }
 

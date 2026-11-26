@@ -82,6 +82,6 @@ object VoiceSockets {
     }
 
     // true = frame SPEAK socket se chala gaya (ya jaan-boojh kar chhoda gaya); false = SPEAK socket abhi juda nahi.
-    // ~16 frame (~320 ms) se zyada peeche ho jayein to naye frame chhod do (ADPCM frame khud-mukammal hai, drop se awaaz nahi bigadti)
-    fun sendFrame(data: ByteArray): Boolean = speak.send(data, maxBacklogBytes = 16 * 170L)
+    // ~16 frame (~320 ms) se zyada peeche ho jayein to naye frame chhod do (Opus frame ~55-70 byte ka hota hai; receiver ka PLC/FEC gum frame sambhal leta hai)
+    fun sendFrame(data: ByteArray): Boolean = speak.send(data, maxBacklogBytes = 16 * 70L)
 }

@@ -33,6 +33,9 @@ import org.json.JSONObject
 //  6. Player init: YT.Player tabhi banta hai jab WebView ki size >= 200px ho (onWebViewSized -> ytInit).
 //                  12 sec mein player ready na ho to page ek baar reload; phir bhi na ho to screen par wajah likhi aati hai.
 // ============================================================================
+// Subtitle / audio language ki ek entry (key = language code, audio ke liye index)
+class YtTrack(val key: String, val name: String)
+
 class YouTubeSyncController(context: Context) {
 
     // ---- UI state (Compose recompose hota hai jab ye badlein) ----
@@ -44,6 +47,13 @@ class YouTubeSyncController(context: Context) {
     // Owner ke liye Prev / Next (sirf is phone par uski chalayi hui videos ki list; server ko iska pata nahi)
     var hasPrev by mutableStateOf(false); private set
     var hasNext by mutableStateOf(false); private set
+
+    // Subtitles / audio language: har user apni marzi se badalta hai (local, room mein sync nahi hota)
+    var captionTracks by mutableStateOf<List<YtTrack>>(emptyList()); private set
+    var captionCurrent by mutableStateOf(""); private set          // "" = subtitles off
+    var audioTracks by mutableStateOf<List<YtTrack>>(emptyList()); private set
+    var audioCurrent by mutableStateOf(-1); private set
+    private var trackRefreshTask: Runnable? = null
 
     // ---- Sync state ----
     var roomId: String? = null; private set
@@ -234,6 +244,7 @@ class YouTubeSyncController(context: Context) {
 
     private fun loadNow(id: String, autoplay: Boolean) {
         statusText = ""
+        clearTracks()
         videoId = id
         currentTime = 0.0
         runJs("ytLoad('$id', 0, $autoplay)")
@@ -271,6 +282,7 @@ class YouTubeSyncController(context: Context) {
 
     private fun applyStopped() {
         releaseRemoteLock()
+        clearTracks()
         runJs("ytStop()")
         videoId = null
         playing = false
@@ -301,12 +313,43 @@ class YouTubeSyncController(context: Context) {
 
     fun note(msg: String) { statusText = msg }
 
+    // ---- Subtitles / audio language (local) ----
+    fun refreshTracks() { runJs("ytTracks()") }
+
+    fun setCaption(code: String) {
+        val safe = code.filter { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }
+        captionCurrent = safe
+        runJs("ytSetCaption('$safe')")
+        main.postDelayed({ if (!destroyed) refreshTracks() }, 800)
+    }
+
+    fun setAudio(index: Int) {
+        if (index < 0) return
+        audioCurrent = index
+        runJs("ytSetAudio($index)")
+        main.postDelayed({ if (!destroyed) refreshTracks() }, 800)
+    }
+
+    private fun clearTracks() {
+        captionTracks = emptyList(); captionCurrent = ""
+        audioTracks = emptyList(); audioCurrent = -1
+    }
+
+    // Video chalne ke thodi der baad YouTube se available subtitle/audio languages poochho
+    private fun scheduleTrackRefresh() {
+        trackRefreshTask?.let { main.removeCallbacks(it) }
+        val r = Runnable { if (!destroyed) refreshTracks() }
+        trackRefreshTask = r
+        main.postDelayed(r, 2000)
+    }
+
     // ------------------------------------------------------------------
     // Internals
     // ------------------------------------------------------------------
     private fun applyRemote(vid: String, pos: Double, play: Boolean, load: Boolean) {
         beginRemoteLock()
         if (load) {
+            clearTracks()
             videoId = vid
             runJs("ytLoad('$vid', ${num(pos)}, $play)")
         } else {
@@ -346,6 +389,18 @@ class YouTubeSyncController(context: Context) {
                     dur = o.optDouble("duration", duration)
                 )
             }
+            "tracks" -> {
+                val caps = o.optJSONArray("caps")
+                captionTracks = (0 until (caps?.length() ?: 0)).mapNotNull { i ->
+                    caps?.optJSONObject(i)?.let { YtTrack(it.optString("code"), it.optString("name")) }
+                }.filter { it.key.isNotEmpty() }
+                captionCurrent = o.optString("cap", "")
+                val aud = o.optJSONArray("audio")
+                audioTracks = (0 until (aud?.length() ?: 0)).mapNotNull { i ->
+                    aud?.optJSONObject(i)?.let { YtTrack(it.optInt("idx", i).toString(), it.optString("name")) }
+                }
+                audioCurrent = o.optInt("audioCur", -1)
+            }
             "error" -> statusText = errorText(o.optInt("code"))
             "blocked" -> statusText = "Autoplay was blocked. Tap Play."
             "apifail" -> if (!playerReady) statusText = "Cannot reach YouTube. Check your internet connection."
@@ -369,6 +424,7 @@ class YouTubeSyncController(context: Context) {
         if (state == 1) {
             statusText = ""
             nudgeRepaint()
+            if (captionTracks.isEmpty() && audioTracks.isEmpty()) scheduleTrackRefresh()
         }
         if (isApplyingRemoteSync && (state == 1 || state == 2 || state == 5)) releaseRemoteLock()
         if (state == 0) statusText = "Video ended"

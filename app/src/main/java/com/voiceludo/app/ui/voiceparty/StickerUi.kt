@@ -105,6 +105,9 @@ data class GiftBannerEvent(val id: Long, val name: String, val toName: String, v
 // Gift kis ko bheja ja sakta hai (mic par baithe DUSRE log)
 data class GiftRecipient(val gameId: Long, val name: String, val avatar: String)
 
+// "Everyone" chunne par onSend ko yahi gameId milta hai: room ke saare active log (apne aap ko chhod kar) ko gift jata hai
+const val GIFT_EVERYONE = -1L
+
 // Server ki asli gift list + prices. Khali ho to neeche ki local list dikhti hai; katta HAMESHA server ke price par hai.
 val giftPrices = mutableStateMapOf<String, ServerMessage.PartyGiftInfo>()
 
@@ -296,13 +299,20 @@ private fun GiftCell(idx: Int, selected: Boolean, onClick: () -> Unit) {
 
 // ---- Neeche ka sheet: 4 gifts ek line mein (naam + price), upar-neeche scroll, neeche Send bar ----
 @Composable
-fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) -> Unit, onDismiss: () -> Unit, initialTo: Long = 0L) {
+fun StickerSheet(
+    recipients: List<GiftRecipient>, onSend: (String, Int, Long) -> Unit, onDismiss: () -> Unit, initialTo: Long = 0L,
+    everyoneCount: Int = 0   // room mein apne ilawa kitne log hain; 0 ho to "Everyone" option nahi dikhta
+) {
     BackHandler { onDismiss() }
     LaunchedEffect(Unit) { BackendClient.partyGifts() } // server se asli prices
     var sel by remember { mutableStateOf(-1) }
     var tab by remember { mutableStateOf(0) } // 0 Small, 1 Popular, 2 Big
     var toId by remember { mutableStateOf(initialTo) }
-    val to = if (recipients.any { it.gameId == toId }) toId else (recipients.firstOrNull()?.gameId ?: 0L)
+    val to = when {
+        toId == GIFT_EVERYONE && everyoneCount > 0 -> GIFT_EVERYONE
+        recipients.any { it.gameId == toId } -> toId
+        else -> recipients.firstOrNull()?.gameId ?: 0L
+    }
     var countIdx by remember { mutableStateOf(0) }
     val count = GIFT_COUNTS[countIdx]
     Box(Modifier.fillMaxSize()) {
@@ -382,6 +392,27 @@ fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) ->
                     Text("No one is in this room yet", color = Color(0xFF8E9AB8), fontSize = 12.sp)
                 } else {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // Sab se pehle "Everyone": room ke saare active logon ko (har ek ko gift, har ek ki price katti hai)
+                        if (everyoneCount > 0) item {
+                            val on = to == GIFT_EVERYONE
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.width(56.dp).clickable(
+                                    interactionSource = remember { MutableInteractionSource() }, indication = null
+                                ) { SoundManager.playClick(); toId = GIFT_EVERYONE }
+                            ) {
+                                Box(
+                                    Modifier.size(40.dp).clip(CircleShape)
+                                        .background(Color(0xFF2A3A63))
+                                        .border(2.dp, if (on) Color(0xFF2F9BFF) else Color.Transparent, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) { Text("\uD83D\uDC65", fontSize = 20.sp) }
+                                Text(
+                                    "Everyone", color = if (on) Color.White else Color(0xFFBBC6E0), fontSize = 10.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                                )
+                            }
+                        }
                         items(recipients.size) { k ->
                             val u = recipients[k]
                             val on = u.gameId == to
@@ -426,7 +457,8 @@ fun StickerSheet(recipients: List<GiftRecipient>, onSend: (String, Int, Long) ->
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(Modifier.width(8.dp))
-                        PriceTag(g.price * count, g.coin, 14.dp, 13)
+                        // Everyone: har bande ko gift jata hai, isliye total = price x quantity x logon ki ginti
+                        PriceTag(g.price * count * (if (to == GIFT_EVERYONE) everyoneCount.toLong() else 1L), g.coin, 14.dp, 13)
                     }
                 }
                 Row(
