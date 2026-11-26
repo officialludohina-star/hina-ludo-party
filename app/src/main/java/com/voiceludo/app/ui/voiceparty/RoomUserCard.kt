@@ -132,6 +132,7 @@ internal fun RoomUserCardSheet(
     val isSelf = user.gameId != 0L && user.gameId == me
     val iAmAdmin = st?.isAdmin == true
     val iAmOwner = st?.isOwner == true
+    val iAmOfficial = st?.isOfficial == true // Official: kisi bhi room mein owner jaisa (admin par bhi tools)
     // Apni card par role hamesha asli (is room mein meri haisiyat): Owner > Admin > Member > Guest
     val shownRole = if (isSelf) when {
         iAmOwner -> "owner"
@@ -139,7 +140,7 @@ internal fun RoomUserCardSheet(
         st?.isMember == true -> "member"
         else -> "guest"
     } else user.role
-    val canManage = iAmAdmin && !isSelf && user.role != "owner" && (user.role != "admin" || iAmOwner)
+    val canManage = iAmAdmin && !isSelf && user.role != "owner" && (user.role != "admin" || iAmOwner || iAmOfficial)
     var confirm by remember { mutableStateOf("") } // "" | kick2h | kick1y | ban | admin_add | admin_remove
     var showKickChoice by remember { mutableStateOf(false) }
     // Royal "Photo Enlarge": DP par tap se badi photo (Royal 1 se)
@@ -180,7 +181,7 @@ internal fun RoomUserCardSheet(
         }
         BackendClient.addListener(l)
         BackendClient.partyUserGifts(user.gameId)
-        BackendClient.partyUserCard(user.gameId)
+        BackendClient.partyUserCard(user.gameId, force = true) // cache se pehle dikhta hai, phir server ka taaza (Official / Crown turant)
         onDispose { BackendClient.removeListener(l) }
     }
     val maxCardH = (LocalConfiguration.current.screenHeightDp * 0.85f).dp

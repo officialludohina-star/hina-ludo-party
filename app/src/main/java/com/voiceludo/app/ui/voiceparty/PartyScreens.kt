@@ -252,6 +252,9 @@ object PartyStore {
     var closedReason by mutableStateOf<String?>(null)
     // "Keep" dabane par room chalta rehta hai (home par chhota bubble); true = room abhi band nahi karna
     var kept by mutableStateOf(false)
+    // Mera mic ON/OFF (mic icon). Room screen band hone (Keep) aur wapas aane par bhi yahi rehta hai; default OFF —
+    // mic tab hi chalta hai jab user khud ON kare. Room chhodne (reset / fullReset) par wapas OFF.
+    var userMicOn by mutableStateOf(false)
     // Room panel / settings ka data (server "party_info") — panel khulte hi BackendClient.partyInfo() se aata hai.
     var info by mutableStateOf<ServerMessage.PartyInfo?>(null)
         private set
@@ -300,6 +303,15 @@ object PartyStore {
                         }
                     }
                 }
+                // Seat khali hui ya uspar doosra banda baitha: us seat ka adhura/purana emoji hata do, warna naya
+                // baithne wale ki DP par purani GIF apne aap chal padti hai (overlay sirf baithe huye seat par hi hat-ta tha).
+                if (prevState != null && prevState.roomId == msg.roomId) {
+                    for (i in 0 until msg.seats.size) {
+                        val ns = msg.seats[i]
+                        val os = prevState.seats.getOrNull(i)
+                        if (!ns.taken || os == null || !os.taken || os.gameId != ns.gameId) emoji.remove(i)
+                    }
+                } else emoji.clear()
                 if (state?.roomId != msg.roomId) {
                     takeMic.clear()
                     val sameRoomSameUser = chatRoomId == msg.roomId && chatOwnerGameId == BackendClient.gameId
@@ -392,6 +404,7 @@ object PartyStore {
         notice = null
         closedReason = null
         kept = false
+        userMicOn = false
         chat.clear()
         stickerQueue.clear()
         emoji.clear()
@@ -415,6 +428,7 @@ object PartyStore {
         invite = null
         memberInvite = null
         notice = null
+        userMicOn = false
         // chat ko yahan saaf nahi karte — wapas usi room mein aane par purana record dikhta rahe
         stickerQueue.clear()
         emoji.clear()
@@ -1171,6 +1185,7 @@ fun PartyRoomScreen(navController: NavController) {
     var confirmExit by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         PartyStore.kept = false
+        PartyStore.emoji.clear() // purani GIF events replay na hon (Keep se wapas aane / naye join par)
         // Apna card (VIP / Royal / level) pehle se mangwa lo, taake DP par tap karte hi VIP tag foran dikhe
         BackendClient.gameId.takeIf { it != 0L }?.let { BackendClient.partyUserCard(it) }
     }
@@ -1196,7 +1211,7 @@ fun PartyRoomScreen(navController: NavController) {
     var seatActionIdx by remember { mutableStateOf(-1) }    // owner/admin ne khali seat par tap kiya -> Take / Lock / Invite popup
     var inviteSeatIdx by remember { mutableStateOf(-1) }    // "Invite to the mic" -> users ki list
     var micModeDlg by remember { mutableStateOf(false) }    // 3-dots menu > Mic Mode (5 / 10 mic)
-    var userMicOn by remember { mutableStateOf(true) }
+    val userMicOn = PartyStore.userMicOn // Keep karke wapas aane par bhi wahi state; default OFF (khud ON karo tab hi chalta hai)
     var dmWith by remember { mutableStateOf(0L) }            // user card se Message -> room ke andar hi DM chat
     var pendingSeat by remember { mutableStateOf(-1) }
     var leaving by remember { mutableStateOf(false) }
@@ -1748,7 +1763,7 @@ fun PartyRoomScreen(navController: NavController) {
                     Spacer(Modifier.width(4.dp))
                     CfgSlot("rmMic", 40.dp, 40.dp, navController,
                         imageOverride = if (userMicOn) AppConfigStore.element("rmMic").image else AppConfigStore.element("rmMicOff").image,
-                        onTap = { SoundManager.playClick(); userMicOn = !userMicOn }) {
+                        onTap = { SoundManager.playClick(); PartyStore.userMicOn = !PartyStore.userMicOn }) {
                         Image(
                             painter = painterResource(micRes),
                             contentDescription = if (userMicOn) "Mute mic" else "Unmute mic",
@@ -2419,7 +2434,7 @@ private fun MicSeat(
             // Mic par Royal crown: royalSize 22 -> 24dp (crown ab 26 ki jagah 28dp; VIP tag wahi 20dp)
             if (taken) DpBadgeRow(royal, vip, 20.dp, royalSize = 24.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
             // Mic emoji: seat ki DP ke bilkul upar GIF (2 baar), phir apne aap hat jati hai
-            if (taken && emoji != null) key(emoji.nonce) {
+            if (taken && emoji != null && System.nanoTime() - emoji.nonce < 20_000_000_000L) key(emoji.nonce) { // 20s se purana = stale, nahi chalta
                 SeatEmojiOverlay(emoji) { if (PartyStore.emoji[index]?.nonce == emoji.nonce) PartyStore.emoji.remove(index) }
             }
             // Royal 3/4/5 mic par baitha: uska take-mic SVGA seat ke center par ek baar chalta hai (sab ko nazar aata hai)

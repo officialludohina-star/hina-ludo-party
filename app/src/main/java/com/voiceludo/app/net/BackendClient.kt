@@ -342,7 +342,9 @@ sealed class ServerMessage {
         // Team Mode: 10 mic 2-2 ki jodi mein dikhte hain (backend team_mode)
         val teamMode: Boolean = false,
         // ROOM ki apni DP (owner ki profile DP se alag); khali = owner ki DP
-        val roomAvatar: String = ""
+        val roomAvatar: String = "",
+        // Mera account Official hai (backend is_official): room mein admin/guest/member sab ki profile par owner-jaise tools
+        val isOfficial: Boolean = false
     ) : ServerMessage()
     // Owner/admin ne mujhe mic par bulaya (backend party_invite)
     data class PartyInvite(val seat: Int, val name: String) : ServerMessage()
@@ -1619,7 +1621,8 @@ object BackendClient {
                         seats10Available = obj.optBoolean("seats10_available"), seatsOpen = obj.optInt("seats_open", 5),
                         seatsShown = obj.optInt("seats_shown", 10),
                         teamMode = obj.optBoolean("team_mode", false),
-                        roomAvatar = obj.optString("room_avatar")
+                        roomAvatar = obj.optString("room_avatar"),
+                        isOfficial = obj.optBoolean("is_official", false)
                     )
                 }
                 "party_invite" -> ServerMessage.PartyInvite(obj.optInt("seat", -1), obj.optString("name"))

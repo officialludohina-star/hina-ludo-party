@@ -86,7 +86,7 @@ fun ProfilePageBody(
             if (m is ServerMessage.UserProfileMsg && m.gameId == gameId) main.post { isOfficial = m.officialUser }
         }
         BackendClient.addListener(l)
-        if (gameId > 0) BackendClient.userProfile(gameId)
+        if (gameId > 0) BackendClient.userProfile(gameId, force = true) // Official / Crown / DP badle to 5 min ka intezar nahi
         onDispose { BackendClient.removeListener(l) }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -592,7 +592,7 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
             }
         }
         BackendClient.addListener(l)
-        BackendClient.userProfile(gameId)
+        BackendClient.userProfile(gameId, force = true)
         BackendClient.partyUserGifts(gameId)
         onDispose { BackendClient.removeListener(l) }
     }

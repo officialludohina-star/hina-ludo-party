@@ -60,6 +60,7 @@ object GiftVideoQueue {
 
     private const val MAX_QUEUE = 20
     private const val CACHE_MAX_BYTES = 800L * 1024 * 1024
+    private const val EXT_MAX_BYTES = 80L * 1024 * 1024 // admin ke link wali ek video ki max size
     private const val MIN_FREE_BYTES = 300L * 1024 * 1024 // phone mein itni jagah na ho to bulk download nahi
 
     private val queue = ArrayDeque<Item>()
@@ -80,12 +81,21 @@ object GiftVideoQueue {
     private fun dir(ctx: Context): File = File(ctx.filesDir, "giftvideos").apply { mkdirs() }
 
     // "/gv/s017/1732199999.mp4" -> "gv_s017_1732199999.mp4";  "/gs/s017/173.mp3" -> "gs_s017_173.mp3"
-    private fun nameOf(path: String): String = path.trimStart('/').replace('/', '_')
+    // Admin ne video LINK (https://...) lagaya ho to file ka naam link se banta hai: "gl_h<hash>.mp4" (link badle to nayi file)
+    private fun nameOf(path: String): String {
+        if (path.startsWith("https://")) {
+            val h = java.security.MessageDigest.getInstance("SHA-1").digest(path.toByteArray())
+                .joinToString("") { "%02x".format(it) }.take(16)
+            val ext = if (path.substringBefore('?').lowercase().endsWith(".webm")) "webm" else "mp4"
+            return "gl_h$h.$ext"
+        }
+        return path.trimStart('/').replace('/', '_')
+    }
 
     private fun isMedia(n: String): Boolean =
         n.endsWith(".mp4") || n.endsWith(".webm") || n.endsWith(".mp3") || n.endsWith(".ogg") || n.endsWith(".wav") || n.endsWith(".m4a")
 
-    private fun okPath(p: String): Boolean = p.startsWith("/gv/") || p.startsWith("/gs/")
+    private fun okPath(p: String): Boolean = p.startsWith("/gv/") || p.startsWith("/gs/") || p.startsWith("https://")
 
     // Room screen khulte hi true, band hote hi false (queue saaf). Main thread par bulao.
     fun setActive(ctx: Context, on: Boolean) {
@@ -161,7 +171,7 @@ object GiftVideoQueue {
     // true = video phone mein hai aur queue mein lag gayi; false = abhi nahi hai (download shuru) ya room screen band hai.
     fun enqueue(animPath: String, soundPath: String, vol: Int, count: Int, animMax: Int): Boolean {
         val ctx = appCtx ?: return false
-        if (!active || !animPath.startsWith("/gv/")) return false
+        if (!active || !(animPath.startsWith("/gv/") || animPath.startsWith("https://"))) return false
         // Sound ho to wo bhi phone mein honi chahiye; abhi nahi hai to download shuru, is baar sirf video
         var sf: File? = null
         if (soundPath.startsWith("/gs/")) {
@@ -230,7 +240,8 @@ object GiftVideoQueue {
         val mine = synchronized(downloading) { downloading.add(dest.name) }
         if (!mine) return
         try {
-            val conn = URL(HTTP_BASE + path).openConnection() as HttpURLConnection
+            val external = path.startsWith("https://")
+            val conn = URL(if (external) path else HTTP_BASE + path).openConnection() as HttpURLConnection
             conn.connectTimeout = 15000
             conn.readTimeout = 30000
             if (conn.responseCode != 200) {
@@ -238,6 +249,11 @@ object GiftVideoQueue {
                 return
             }
             val total = conn.contentLengthLong
+            // Admin ke link wali video bahut badi ho to phone ka net / jagah na khaye: EXT_MAX_BYTES se badi chhod do
+            if (external && total > EXT_MAX_BYTES) {
+                conn.disconnect()
+                return
+            }
             val tmp = File(dest.parentFile, dest.name + ".part")
             conn.inputStream.use { input ->
                 tmp.outputStream().use { out ->
