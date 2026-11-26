@@ -351,6 +351,7 @@ class MainActivity : ComponentActivity() {
                             composable("vp_league") { com.voiceludo.app.ui.voiceparty.LeagueScreen(navController) }
                             composable("vp_events") { EventsScreen(navController) }
                             composable("vp_shop") { ShopScreen(navController) }
+                            composable("vp_store") { com.voiceludo.app.ui.voiceparty.StoreScreen(navController) }
                             composable("vp_royal") { RoyalLevelScreen(navController) }
                             // Dost ke saath private chat (Game Friends / Messages / profile ka "Message" button)
                             composable("vp_dm/{gameId}") { entry ->

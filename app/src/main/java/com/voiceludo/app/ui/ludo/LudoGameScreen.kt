@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.input.ImeAction
 import com.voiceludo.app.R
 import com.voiceludo.app.audio.VoiceEngine
@@ -155,6 +156,8 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     val micStates = remember { mutableStateMapOf<LudoColor, Boolean>() }
     val bubbleSeq = remember { intArrayOf(0) }
     var showChatInput by remember { mutableStateOf(false) }
+    // Neeche wale face button par tap -> tayyar messages ka panel (Hello, Good luck ...). Khula ho to button "X" ban jata hai.
+    var showQuick by remember { mutableStateOf(false) }
     val appCtx = LocalContext.current
     val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         VoiceEngine.onPermissionResult(appCtx, granted)
@@ -539,14 +542,10 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         }) else null,
                         speaking = if (isSelf) VoiceEngine.SELF_SLOT in VoiceEngine.speaking
                                    else color.ordinal in VoiceEngine.speaking,
-                        // Chat icon sirf apni profile par; tap par message likhne ki bar khulti hai.
-                        onChatClick = if (isSelf) ({
-                            SoundManager.playClick()
-                            showChatInput = !showChatInput
-                        }) else null,
+                        onChatClick = null,
                         chatBubble = chatBubbles[color]?.text,
                         bubbleShift = if (spec.alignEnd) (-30).dp else 30.dp,
-                        showMic = isSelf || (GameTuning.showOppMic && !(GameTuning.turnHideMic && color == state.currentColor && !state.gameOver.value)),
+                        showMic = !isSelf && (GameTuning.showOppMic && !(GameTuning.turnHideMic && color == state.currentColor && !state.gameOver.value)),
                         micKey = gp + "Mic" + cornerKey,
                         nameKey = gp + "Name" + cornerKey,
                         chatKey = gp + "Chat",
@@ -656,6 +655,12 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     if (color != state.currentColor) {
                         Box(modifier = Modifier.size(50.dp)) { diamondBadge() }
                     } else {
+                        // Jab sirf bache hue NUMBER chalne hon (token chunna / token chal raha ho / turn poori ho chuki
+                        // aur agle ko jane wali ho) to dice aur green arrow dono chhup jate hain; sirf jama hue numbers
+                        // (SavedRollsRow) aur diamond dikhte hain. Dice ghoomte waqt (reroll) wapis nazar aata hai.
+                        val hideDice = !state.isRolling.value && !state.gameOver.value &&
+                            (state.movable.isNotEmpty() || state.isMoving.value ||
+                                (state.holdPass.value && state.savedRolls.isEmpty()))
                         Box {
                             // Jis player ki abhi bari hai uske dice-box ke oopar ek green
                             // arrow bounce karta hai (HTML jaisa) — taake turn kiski hai
@@ -664,17 +669,19 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                             // players (jo abhi sirf dekh rahe hain) ko yeh arrow nazar
                             // NA aaye, chahe unhe pata ho ke kiski baari hai (dice-box
                             // aur token-glow se to sabko pata chal hi jata hai).
-                            if (!state.gameOver.value && isSelf) {
+                            if (!state.gameOver.value && isSelf && !hideDice) {
                                 // Panel se hilane layak (Screens > Game board > "Turn ka arrow")
                                 Box(Modifier.align(Alignment.TopCenter).cfgElement(gp + "Arrow" + cornerKey)) {
                                     TurnArrow()
                                 }
                             }
+                            Box(Modifier.graphicsLayer { alpha = if (hideDice) 0f else 1f }) {
                             PlayerDiceBox(
                                 // Har player apna alag stored dice-value dikhata hai (HTML jaisa) —
                                 // rolling-gif sirf usi color ke box mein chalti hai jiski abhi turn hai.
                                 diceValue = state.diceByColor[color] ?: 1,
                                 rolling = state.isRolling.value,
+                                golden = state.goldenRollColor.value == color,
                                 isClickable = isSelf,
                                 // BUG FIX: pehle yahan ek galat extra check tha
                                 // "state.currentIdx.value == 0" — jiski wajah se dice
@@ -690,6 +697,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                                     !state.rollRequested.value && !state.holdPass.value,
                                 onClick = { scope.launch { state.rollDice() } }
                             )
+                            }
                             // Jama hue numbers ab profile ke neeche dice ki tasveer ke taur par dikhte hain
                             // (SavedRollsRow) — sab players ko, taake opponent ko pata chale kitne number aaye.
                             // Diamond extra-roll: icon apni bari mein HAMESHA nazar aata hai (gayab nahi hota).
@@ -908,6 +916,126 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
             )
         }
 
+        // ==== Neeche ki bar: mic / face (tayyar messages) / chat — screenshot jaisi, dice ke neeche ====
+        // Reference screenshot 720px chaudai par bani hai, isliye har size `u` (= screenW/720) se scale hota hai.
+        if (colorList.contains(myColor) && !state.gameOver.value) {
+            val u = screenW / 720f
+            val btnW = 107 * u
+            val btnH = 56 * u
+            val gap = 22 * u
+            val sideX = 14 * u
+            val bottomPad = screenH * 0.04f
+            val quickMsgs = listOf(
+                "Hello", "Hehehe", "Oops",
+                "Good luck", "Nice move", "Play fast",
+                "Bravo", "I will eat you", "Welcome",
+                "Good game", "Sorry mate!", "Thanks"
+            )
+            val sendQuick: (String) -> Unit = { t ->
+                BackendClient.sendChat(t)
+                chatBubbles[myColor] = ChatBubble(++bubbleSeq[0], t)
+                showQuick = false
+            }
+
+            // Tayyar messages ka panel (stickers baad mein add honge) — bar ke bilkul oopar, neeche se face/X ki taraf ishara
+            if (showQuick) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 12 * u, bottom = bottomPad + btnH + 2 * u)
+                        .width(648 * u)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18 * u))
+                            .background(Color(0xFF8F95DB))
+                            .border(2.dp, Color(0xFFB9BDEE), RoundedCornerShape(18 * u))
+                            .padding(14 * u),
+                        verticalArrangement = Arrangement.spacedBy(14 * u)
+                    ) {
+                        quickMsgs.chunked(3).forEach { rowMsgs ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(22 * u)) {
+                                rowMsgs.forEach { m ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(62 * u)
+                                            .clip(RoundedCornerShape(12 * u))
+                                            .background(Color(0xFF6C73BE))
+                                            .border(1.dp, Color(0xFF565CA3), RoundedCornerShape(12 * u))
+                                            .clickable { SoundManager.playClick(); sendQuick(m) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            m, color = Color.White, fontWeight = FontWeight.Black,
+                                            fontSize = (21 * u.value).sp, maxLines = 1, textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Neeche ki taraf chhota teer — face/X button ki taraf
+                    Canvas(
+                        modifier = Modifier
+                            .padding(start = (sideX + btnW + gap + btnW / 2) - 12 * u - 12 * u)
+                            .size(width = 24 * u, height = 14 * u)
+                    ) {
+                        val path = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2f, size.height); close()
+                        }
+                        drawPath(path, Color(0xFF8F95DB))
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = sideX, bottom = bottomPad),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 1) Mic: on = peela mic, off = bhoora kata hua mic. Tap par on/off.
+                Image(
+                    painter = painterResource(if (VoiceEngine.micEffective) R.drawable.ludo_btn_mic else R.drawable.ludo_btn_mute),
+                    contentDescription = if (VoiceEngine.micEffective) "mic on" else "mic off",
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.size(width = btnW, height = btnH).clickable {
+                        SoundManager.playClick()
+                        if (!VoiceEngine.hasPermission) {
+                            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            BackendClient.sendMicState(VoiceEngine.toggleMic())
+                        }
+                    }
+                )
+                // 2) Face: tayyar messages ka panel kholta hai; khula ho to X (band karo)
+                Image(
+                    painter = painterResource(if (showQuick) R.drawable.ludo_btn_close else R.drawable.ludo_btn_face),
+                    contentDescription = if (showQuick) "close" else "quick messages",
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.size(width = btnW, height = btnH).clickable {
+                        SoundManager.playClick()
+                        showQuick = !showQuick
+                        if (showQuick) showChatInput = false
+                    }
+                )
+                // 3) Chat: apna message likhne ki bar kholta hai
+                Image(
+                    painter = painterResource(R.drawable.ludo_btn_chat),
+                    contentDescription = "chat",
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.size(width = btnW, height = btnH).clickable {
+                        SoundManager.playClick()
+                        showChatInput = true
+                        showQuick = false
+                    }
+                )
+            }
+        }
+
         // ==== In-game chat input ====
         // Likhte hi Send karo — server foran room ke doosre players ko bhej deta hai aur un ki
         // screen par aap ki profile ke neeche bubble aa jata hai.
@@ -937,9 +1065,13 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
-                    painter = painterResource(R.drawable.ic_voice_chat),
-                    contentDescription = "chat",
-                    modifier = Modifier.size(28.dp)
+                    painter = painterResource(R.drawable.ludo_btn_close),
+                    contentDescription = "close",
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.size(width = 54.dp, height = 29.dp).clickable {
+                        SoundManager.playClick()
+                        showChatInput = false
+                    }
                 )
                 TextField(
                     value = chatText,
@@ -1251,7 +1383,7 @@ private fun BoxScope.TurnArrow() {
 // face/roll images ab sab admin panel (Game tab) se aate hain — yeh ek hi composable chaaron
 // players ke dice ke liye chalta hai, isliye panel mein ek dice badlo to sab ke badal jate hain.
 @Composable
-private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean, enabled: Boolean, golden: Boolean = false, onClick: () -> Unit) {
     val radius = GameTuning.diceRadiusDp.dp
     val shape = RoundedCornerShape(radius)
     val bgImg = GameTuning.diceBgImage()
@@ -1295,6 +1427,16 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
         val imgMod = Modifier
             .fillMaxSize()
             .graphicsLayer(scaleX = zoom, scaleY = zoom, rotationZ = rot.value)
+            // Golden Dice ka 6: dice yellow se bhara dikhta hai (safed -> peela, kale nuqte wahi rehte hain)
+            .then(
+                if (golden && !rolling) Modifier
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Color(0xFFFFC400), blendMode = androidx.compose.ui.graphics.BlendMode.Modulate)
+                    }
+                else Modifier
+            )
         if (face.startsWith("file:///android_asset")) {
             AsyncImage(model = face, contentDescription = "dice", contentScale = ContentScale.Fit, modifier = imgMod)
         } else {

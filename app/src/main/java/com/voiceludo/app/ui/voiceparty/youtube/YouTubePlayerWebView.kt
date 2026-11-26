@@ -221,19 +221,40 @@ private const val YT_PAGE_HTML = """
       }
     } catch (e) {}
     try {
-      // Audio language: YouTube ka official embed API ise nahi deta; jis player build mein ye functions hon wahin dikhega.
-      if (typeof player.getAvailableAudioTracks === 'function') {
-        audioList = player.getAvailableAudioTracks() || [];
-        var ac = (typeof player.getAudioTrack === 'function') ? player.getAudioTrack() : null;
+      // Audio language (dubbed / multi-language audio): YouTube jab video mein ye deta hai tab hi list aati hai.
+      // Alag-alag player builds mein function ka naam / shape thora alag hota hai, isliye sab try karte hain.
+      var lf = null, fnames = ['getAvailableAudioTracks', 'getAudioTracks'];
+      for (var f = 0; f < fnames.length && !lf; f++) { if (typeof player[fnames[f]] === 'function') lf = fnames[f]; }
+      if (lf) {
+        var raw = player[lf]() || [];
+        audioList = (raw && raw.length !== undefined) ? raw : [];
+        var ac = null;
+        try { if (typeof player.getAudioTrack === 'function') ac = player.getAudioTrack(); } catch (e2) {}
+        var acId = ac && (ac.id !== undefined ? ac.id : ac);
         for (var k = 0; k < audioList.length; k++) {
           var a = audioList[k];
-          var nm = a && (a.displayName || a.languageName || a.name || a.id);
-          out.audio.push({ idx: k, name: String(nm || ('Audio ' + (k + 1))) });
-          if (ac && a && a.id !== undefined && a.id === ac.id) out.audioCur = k;
+          var aid = (a && typeof a === 'object') ? a.id : a;
+          out.audio.push({ idx: k, name: audioName(a, k) });
+          if (acId !== null && acId !== undefined && aid !== undefined && String(aid) === String(acId)) out.audioCur = k;
         }
+        out.audioApi = true;
       }
     } catch (e) {}
     send(out);
+  }
+  // Audio track ka naam: pehle jo naam mile, warna id (jaise "hi.4") se language ka naam banao
+  function audioName(a, k) {
+    var nm = '';
+    if (a && typeof a === 'object') {
+      nm = a.displayName || a.languageName || a.label || a.title || a.name || '';
+      if (!nm) {
+        var id = String(a.id || '');
+        var code = (a.languageCode || id.split(/[.\-_]/)[0] || '').toLowerCase();
+        try { if (code && typeof Intl !== 'undefined' && Intl.DisplayNames) nm = new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || ''; } catch (e) {}
+        if (!nm) nm = id;
+      }
+    } else if (a) { nm = String(a); }
+    return nm || ('Audio ' + (k + 1));
   }
   function ytSetCaption(code) {
     if (!ready || !player) return;
@@ -245,7 +266,11 @@ private const val YT_PAGE_HTML = """
     } catch (e) {}
   }
   function ytSetAudio(i) {
-    try { if (audioList[i] && typeof player.setAudioTrack === 'function') player.setAudioTrack(audioList[i]); } catch (e) {}
+    try {
+      var t = audioList[i];
+      if (t === undefined || !player) return;
+      if (typeof player.setAudioTrack === 'function') player.setAudioTrack(t);
+    } catch (e) {}
   }
 </script>
 </head>

@@ -54,6 +54,7 @@ class YouTubeSyncController(context: Context) {
     var audioTracks by mutableStateOf<List<YtTrack>>(emptyList()); private set
     var audioCurrent by mutableStateOf(-1); private set
     private var trackRefreshTask: Runnable? = null
+    private var trackTries = 0   // audio languages aksar video chalne ke kuch second baad aati hain: kuch dafa dobara poochho
 
     // ---- Sync state ----
     var roomId: String? = null; private set
@@ -333,14 +334,17 @@ class YouTubeSyncController(context: Context) {
     private fun clearTracks() {
         captionTracks = emptyList(); captionCurrent = ""
         audioTracks = emptyList(); audioCurrent = -1
+        trackTries = 0
     }
 
     // Video chalne ke thodi der baad YouTube se available subtitle/audio languages poochho
     private fun scheduleTrackRefresh() {
         trackRefreshTask?.let { main.removeCallbacks(it) }
-        val r = Runnable { if (!destroyed) refreshTracks() }
+        if (trackTries >= 5) return
+        trackTries++
+        val r = Runnable { if (!destroyed) { refreshTracks(); if (audioTracks.size < 2) scheduleTrackRefresh() } }
         trackRefreshTask = r
-        main.postDelayed(r, 2000)
+        main.postDelayed(r, 2000L * trackTries)
     }
 
     // ------------------------------------------------------------------
@@ -424,7 +428,7 @@ class YouTubeSyncController(context: Context) {
         if (state == 1) {
             statusText = ""
             nudgeRepaint()
-            if (captionTracks.isEmpty() && audioTracks.isEmpty()) scheduleTrackRefresh()
+            if (audioTracks.size < 2) scheduleTrackRefresh()
         }
         if (isApplyingRemoteSync && (state == 1 || state == 2 || state == 5)) releaseRemoteLock()
         if (state == 0) statusText = "Video ended"

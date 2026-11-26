@@ -152,7 +152,8 @@ fun YouTubeInlinePlayer(
     var showControls by remember { mutableStateOf(false) }
     var touchTick by remember { mutableStateOf(0) }       // har action par badhta hai -> auto-hide timer dobara shuru
     var dragging by remember { mutableStateOf(false) }
-    var showLang by remember { mutableStateOf(false) }    // CC button -> subtitles / audio language list (sirf apni screen ke liye)
+    var showLang by remember { mutableStateOf(false) }
+    var showAudio by remember { mutableStateOf(false) }   // AUDIO button -> sirf audio language list    // CC button -> subtitles / audio language list (sirf apni screen ke liye)
 
     // Video band ho jaye ya control ki ijazat chali jaye to overlay hata do
     LaunchedEffect(hasVideo, canControl) { if (!hasVideo || !canControl) showControls = false }
@@ -241,17 +242,31 @@ fun YouTubeInlinePlayer(
                 )
             }
 
-            // CC: sab users ke liye (owner ho ya guest). Subtitles / audio language sirf apni screen par badalti hai.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0x99000000))
-                    .clickable { showLang = true }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) { Text("CC", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp) }
+            // CC (subtitles) + AUDIO (dubbed audio language): sab users ke liye. Sirf apni screen par badalta hai.
+            // AUDIO button tab aata hai jab YouTube is video ke liye 2 ya zyada audio languages de.
+            Row(
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0x99000000))
+                        .clickable { showLang = true }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) { Text("CC", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp) }
+                if (c.audioTracks.size > 1) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0x99000000))
+                            .clickable { showAudio = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) { Text("AUDIO", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp) }
+                }
+            }
 
+            if (showAudio) YtLangDialog(c, audioOnly = true) { showAudio = false }
             if (showLang) YtLangDialog(c) { showLang = false }
         }
     }
@@ -259,7 +274,7 @@ fun YouTubeInlinePlayer(
 
 // Subtitles + audio language chunne ki list (YouTube jo languages us video ke liye deta hai wahi dikhti hain)
 @Composable
-private fun YtLangDialog(c: YouTubeSyncController, onDismiss: () -> Unit) {
+private fun YtLangDialog(c: YouTubeSyncController, audioOnly: Boolean = false, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { c.refreshTracks() }
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -271,18 +286,20 @@ private fun YtLangDialog(c: YouTubeSyncController, onDismiss: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(14.dp)
         ) {
-            Text("Subtitles", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
-            Spacer(Modifier.height(6.dp))
-            YtLangRow("Off", c.captionCurrent.isEmpty()) { c.setCaption(""); onDismiss() }
-            c.captionTracks.forEach { t ->
-                YtLangRow(t.name, t.key == c.captionCurrent) { c.setCaption(t.key); onDismiss() }
-            }
-            if (c.captionTracks.isEmpty()) {
-                Text("No subtitles available for this video", color = Color(0xFFB0B0B8), fontSize = 12.sp,
-                    modifier = Modifier.padding(vertical = 6.dp))
+            if (!audioOnly) {
+                Text("Subtitles", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                Spacer(Modifier.height(6.dp))
+                YtLangRow("Off", c.captionCurrent.isEmpty()) { c.setCaption(""); onDismiss() }
+                c.captionTracks.forEach { t ->
+                    YtLangRow(t.name, t.key == c.captionCurrent) { c.setCaption(t.key); onDismiss() }
+                }
+                if (c.captionTracks.isEmpty()) {
+                    Text("No subtitles available for this video", color = Color(0xFFB0B0B8), fontSize = 12.sp,
+                        modifier = Modifier.padding(vertical = 6.dp))
+                }
             }
             if (c.audioTracks.size > 1) {
-                Spacer(Modifier.height(12.dp))
+                if (!audioOnly) Spacer(Modifier.height(12.dp))
                 Text("Audio language", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
                 Spacer(Modifier.height(6.dp))
                 c.audioTracks.forEach { t ->

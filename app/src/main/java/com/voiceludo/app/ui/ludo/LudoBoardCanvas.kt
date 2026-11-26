@@ -707,7 +707,8 @@ fun LudoBoardCanvas(
                         // Rocket: token cell-by-cell chalta hai, har step pichle se tez
                         // (state.rocketStepMs har step par chhota hota hai).
                         isRocketFire -> (state.rocketStepMs.value * WALK_TWEEN_OVERLAP).toInt()
-                        isGliding -> GameTuning.arrowMs
+                        // Arrow jump: token gayab hone ke dauran seedha nayi jagah par snap hota hai (glide nahi)
+                        isGliding -> 1
                         // Normal chalna (seedhi barabar speed): tween thoda lamba, taake har cell par ruk-ruk na ho.
                         state.isMoving.value && GameTuning.tokenEase === LinearEasing &&
                             GameTuning.tokenGlideMs >= GameTuning.tokenStepMs ->
@@ -776,9 +777,15 @@ fun LudoBoardCanvas(
                         }
                     }
 
+                    // Arrow jump: tail cell par chhota hoke gayab (vanish), wapsi par foran (0ms) normal — pop-in alag chalta hai
+                    val vanish by animateFloatAsState(
+                        targetValue = if (state.arrowVanishToken.value == id) 0f else 1f,
+                        animationSpec = tween(if (state.arrowVanishToken.value == id) 140 else 0, easing = FastOutSlowInEasing),
+                        label = "arrowVanish"
+                    )
                     BoxTokenWithGlow(
-                        popScale = popScale.value,
-                        popAlpha = popAlpha.value,
+                        popScale = popScale.value * vanish,
+                        popAlpha = popAlpha.value * vanish,
                         tokenSizeDp = animSize,
                         animX = { animXState.value },
                         animY = { animYState.value },

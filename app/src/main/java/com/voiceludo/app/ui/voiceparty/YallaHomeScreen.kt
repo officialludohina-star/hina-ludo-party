@@ -180,7 +180,9 @@ fun YallaHomeScreen(navController: NavController) {
                 TopBar(
                     onAvatarClick = { tap("avatar") { navController.safeNavigate("vp_profile_edit") { launchSingleTop = true } } },
                     onSettingsClick = { tap("settings") { showSettingsDialog = true } },
-                    onShopClick = { tap("shop") { ShopStore.tab = 0; navController.safeNavigate("vp_shop") { launchSingleTop = true } } },
+                    // Cart button HAMESHA shelf screen (vp_store) kholta hai — admin panel ka "Tap par kaam" (openShop = diamond/VIP shop) yahan nahi chalta.
+                    // Diamond khareedna / VIP: shelf screen ke "+" se, ya coin/gem pill se.
+                    onShopClick = { if (AppConfigStore.element("shop").visible) navController.safeNavigate("vp_store") { launchSingleTop = true } },
                     onCoinClick = { tap("coinPill") { ShopStore.tab = 0; navController.safeNavigate("vp_shop") { launchSingleTop = true } } },
                     onGemClick = { tap("gemPill") { ShopStore.tab = 1; navController.safeNavigate("vp_shop") { launchSingleTop = true } } }
                 )

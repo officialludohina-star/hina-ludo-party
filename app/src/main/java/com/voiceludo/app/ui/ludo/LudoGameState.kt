@@ -78,6 +78,9 @@ class LudoGameState(
     // steps ke bajaye) — taake beech mein kahin bhi token "gayab" (flicker/
     // disappear) na ho, seedha ek hi silsile mein A se B tak nazar aaye.
     var arrowGlidingToken = mutableStateOf<String?>(null)
+    // Arrow jump mein token arrow ki pichli cell par (chhota hoke) gayab hota hai — is key ke liye
+    // LudoBoardCanvas token ko scale/alpha 0 kar deta hai; phir aage wali cell par achanak pop-in hota hai.
+    var arrowVanishToken = mutableStateOf<String?>(null)
     // Jab token Magic Rocket cell trigger kare, is "$color_$idx" key ko set
     // karte hain. Token usi waqt se apni final jagah tak smooth glide karta
     // hai (udta/gayab nahi hota) aur uske gird aag ki ring (FireRing) jalti
@@ -90,6 +93,11 @@ class LudoGameState(
     // Jin colors ne is match mein kabhi Golden Dice uthaya hai, unki list —
     // profile ke pass hamesha ke liye ek chhota badge dikhane ke liye.
     val goldenDiceHolders = mutableStateListOf<LudoColor>()
+    // Jin colors ka Golden-Dice wala pakka 6 aa chuka hai (ab sirf unki baari poori hone ka intezar) —
+    // baari badalte hi in ka badge (goldenDiceHolders) bhi hat jata hai.
+    private val goldenRolled = mutableStateListOf<LudoColor>()
+    // Jis color ke dice par abhi Golden-Dice ka 6 dikh raha hai (dice yellow bhara dikhta hai); agla roll shuru hote hi hat jata hai.
+    var goldenRollColor = mutableStateOf<LudoColor?>(null)
     // Har dafa Golden Dice uthein, yeh color set hota hai taake LudoGameScreen
     // ek "udaan" (board se profile tak udh kar jane wali) animation chalaye.
     // Counter isliye hai taake SAME color dobara uthaye to bhi dobara trigger ho.
@@ -284,6 +292,7 @@ class LudoGameState(
                     rollRequested.value = false
                     holdPass.value = false
                     isRolling.value = true
+                    if (goldenRollColor.value == c) goldenRollColor.value = null
                     // Apni tap wali roll ki awaz tap par hi baj chuki hoti hai (rollDice()/buyExtraRoll()),
                     // taake server round-trip ka intezar na karna pade. Lekin DUSRE player ki roll (ya
                     // meri auto/timeout roll, jisme tap hua hi nahi) par koi awaz nahi aati thi — yahan bajti hai.
@@ -293,6 +302,10 @@ class LudoGameState(
                     delay(GameTuning.diceRollMs.toLong())
                     isRolling.value = false
                     diceByColor[c] = e.value
+                    if (e.golden) {
+                        goldenRollColor.value = c
+                        if (c !in goldenRolled) goldenRolled.add(c)
+                    }
                     diceRolled.value = true
                     if (e.rerollMs > 0) rerollWindowMs.value = e.rerollMs.toLong()
                     if (c == myColor) rerollShownAt.value = android.os.SystemClock.elapsedRealtime()
@@ -337,6 +350,12 @@ class LudoGameState(
                         rollRequested.value = false
                         holdPass.value = false
                         currentIdx.value = players.indexOf(c).coerceAtLeast(0)
+                        // Golden-Dice wala player apni baari chal chuka: yellow dice aur profile ka badge dono hat jayen
+                        goldenRolled.filter { it != c }.forEach { gc ->
+                            goldenRolled.remove(gc)
+                            goldenDiceHolders.remove(gc)
+                            if (goldenRollColor.value == gc) goldenRollColor.value = null
+                        }
                         moveColor.value = null
                         movable.clear()
                         rollChoice.value = null
@@ -360,6 +379,28 @@ class LudoGameState(
         // Safety sync — chahe koi field upar miss ho gayi ho, yahan hamesha
         // server ki asal truth se poori tarah match ho jati hai.
         syncFromSnapshot(finalSnapshot)
+    }
+
+    // Arrow jump: token arrow ki pichli (tail) cell par poora pohanch kar wahin se gayab ho jata hai, aur
+    // jis cell par jana hai wahan achanak nikal padta hai (beech mein glide nahi hota).
+    private suspend fun arrowTeleport(key: String, to: Int, setPos: (Int) -> Unit) {
+        arrowGlidingToken.value = key          // position tween band: token seedha (snap) apni nayi jagah par jata hai
+        try {
+            delay(50)                           // pichli step ki tween poori ho jaye (token tail cell par poora aa jaye)
+            SoundManager.playFirework()         // firework.mp3 — jump shuru hone par
+            arrowVanishToken.value = key        // tail cell par chhota hoke gayab
+            delay(150)
+            setPos(to)                          // gayab hone ke dauran nayi cell par (nazar nahi aata)
+            delay(60)
+            poppingToken.value = key            // aage wali cell par achanak pop-in
+            delay(40)
+            arrowVanishToken.value = null
+            delay(GameTuning.tokenPopMs.toLong() + 120)
+        } finally {
+            arrowVanishToken.value = null
+            poppingToken.value = null
+            arrowGlidingToken.value = null
+        }
     }
 
     // Magic Rocket ki harkat (3 hisse):
@@ -458,13 +499,7 @@ class LudoGameState(
                         SoundManager.playTokenMove()
                         delay(GameTuning.tokenStepMs.toLong())
                     }
-                    arrowGlidingToken.value = key
-                    // firework.mp3 — arrow ki tail cell par pohanchte hi (jump
-                    // shuru hone se theek pehle), exact us waqt.
-                    SoundManager.playFirework()
-                    setPos(e.to)
-                    delay(GameTuning.arrowMs.toLong())
-                    arrowGlidingToken.value = null
+                    arrowTeleport(key, e.to, ::setPos)
                 } else if (e.rocketBonus) {
                     // Magic Rocket: token ke gird aag ki ring jalti hai, token cell-by-cell
                     // chalta hai aur har step ke sath tez hota jata hai; final jagah par ruk jata hai.
@@ -495,12 +530,7 @@ class LudoGameState(
                 SoundManager.playTokenMove()
                 delay(GameTuning.tokenStepMs.toLong())
             }
-            arrowGlidingToken.value = key
-            // firework.mp3 — arrow ki tail cell par pohanchte hi.
-            SoundManager.playFirework()
-            setPos(e.to)
-            delay(GameTuning.arrowMs.toLong())
-            arrowGlidingToken.value = null
+            arrowTeleport(key, e.to, ::setPos)
         } else if (e.rocketBonus) {
             // Magic Rocket: token ke gird aag ki ring (LudoBoardCanvas mein
             // rocketFireToken dekh kar) jalti hai, token cell-by-cell chalta hai aur har

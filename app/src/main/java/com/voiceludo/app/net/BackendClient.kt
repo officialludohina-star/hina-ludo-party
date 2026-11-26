@@ -72,6 +72,8 @@ data class GameEvent(
     // rocketBonus — true jab is move par Magic Rocket cell trigger hui ho
     // (magicBonus sirf Golden Dice ke liye hai).
     val rocketBonus: Boolean = false,
+    // golden — dice event par: yeh roll Golden Dice ka pakka 6 hai (player ne Golden Dice uthaya tha)
+    val golden: Boolean = false,
     val reachedHome: Boolean = false,
     val movable: List<Int> = emptyList(),
     val winner: String? = null,
@@ -1423,6 +1425,7 @@ object BackendClient {
                 arrowAt = e.optInt("arrowAt"),
                 magicBonus = e.optBoolean("magicBonus"),
                 rocketBonus = e.optBoolean("rocketBonus"),
+                golden = e.optBoolean("golden"),
                 rerollMs = e.optInt("rerollMs", 0),
                 reachedHome = e.optBoolean("reachedHome"),
                 movable = jsonArrayToIntList(e.optJSONArray("movable")),
