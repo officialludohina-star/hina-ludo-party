@@ -40,7 +40,7 @@ import kotlin.math.abs
 //                           slot: 0=RED 1=GREEN 2=YELLOW 3=BLUE (game) / 0..9 (party seats)
 //
 // Codec: Opus 16 kHz mono, 20 ms frame, ~22 kbps, in-band FEC + DTX (OpusCodec.kt) — ADPCM (~66 kbps) se ~3 guna halka.
-// Receive: har seat ka apna decoder + jitter buffer (60–100 ms, max 200 ms) + AudioTrack.
+// Receive: har seat ka apna decoder + jitter buffer (80–120 ms, max 400 ms) + AudioTrack.
 // ============================================================================
 object VoiceEngine {
     private const val TAG = "VoiceEngine"
@@ -485,9 +485,11 @@ object VoiceEngine {
     }
 
     // Jitter buffer (20 ms ke frames mein). Net achha ho to kam delay; awaaz atakne lage to khud badhta hai, phir shaant hone par ghatta hai.
-    private const val JITTER_MIN = 3        // 60 ms
-    private const val JITTER_START = 4      // 80 ms
-    private const val JITTER_MAX = 10       // 200 ms — isse zyada kabhi jama nahi hota (purane frame hata diye jate hain)
+    // Awaaz kat-kat kar aa rahi thi: mobile net par packet atak kar ek saath aate hain, 200 ms ka buffer unhe sambhal nahi pata tha
+    // (bahut jama hone par purane frame phenk diye jate the = awaaz mein kaat). Ab buffer bada: thora delay, lekin kaat kam.
+    private const val JITTER_MIN = 4        // 80 ms
+    private const val JITTER_START = 6      // 120 ms
+    private const val JITTER_MAX = 20       // 400 ms — isse zyada kabhi jama nahi hota (purane frame hata diye jate hain)
     private const val MAX_PLC = 3           // itne frame tak gum ho to PLC/FEC; isse bade gap par seedha aage barh jao
     private const val PLC_FILL_MS = 40L     // packet late ho to itni der PLC se bharo, phir chup (track khud khali hota hai)
     private const val IDLE_PAUSE_MS = 250L  // itni der packet na aaye to track pause (naye bolne par dobara prebuffer)
@@ -539,7 +541,7 @@ object VoiceEngine {
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build()
                 )
-                .setBufferSizeInBytes(maxOf(minBuf, FRAME_SAMPLES * 2 * 6))
+                .setBufferSizeInBytes(maxOf(minBuf, FRAME_SAMPLES * 2 * 8)) // 160 ms: sasti phones par device-level underrun kam
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
             setPreferred(currentOut?.takeIf { !isBluetooth(it.type) || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO })

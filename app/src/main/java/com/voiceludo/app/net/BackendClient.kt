@@ -344,7 +344,9 @@ sealed class ServerMessage {
         // ROOM ki apni DP (owner ki profile DP se alag); khali = owner ki DP
         val roomAvatar: String = "",
         // Mera account Official hai (backend is_official): room mein admin/guest/member sab ki profile par owner-jaise tools
-        val isOfficial: Boolean = false
+        val isOfficial: Boolean = false,
+        // Room ki lagi hui theme ki photo ka link (backend room_theme); khali = default background
+        val roomTheme: String = ""
     ) : ServerMessage()
     // Owner/admin ne mujhe mic par bulaya (backend party_invite)
     data class PartyInvite(val seat: Int, val name: String) : ServerMessage()
@@ -399,6 +401,9 @@ sealed class ServerMessage {
     // Server ki asli gift list + prices (app inhi ko dikhati hai)
     data class PartyGiftInfo(val id: String, val name: String, val price: Long, val coins: Boolean, val anim: String = "", val snd: String = "")
     data class PartyGifts(val gifts: List<PartyGiftInfo>, val tabSmallMax: Int = 999, val tabBigMin: Int = 6000) : ServerMessage()
+    // Room Themes (backend party_theme.go): price server se, owned = unlock ho chuki, canManage = owner (kharid / laga sakta hai)
+    data class PartyThemeInfo(val id: String, val name: String, val price: Long, val image: String, val owned: Boolean)
+    data class PartyThemes(val themes: List<PartyThemeInfo>, val current: String, val canManage: Boolean) : ServerMessage()
     // Kisi user ko ab tak mile gifts (profile card ke "Gifts" section ke liye)
     data class ReceivedGift(val id: String, val name: String, val count: Long)
     data class PartyUserGifts(val gameId: Long, val total: Long, val gifts: List<ReceivedGift>) : ServerMessage()
@@ -994,6 +999,10 @@ object BackendClient {
     fun partyUpgrade(tier: Int) {
         send(JSONObject().put("type", "party_upgrade").put("count", tier))
     }
+    // Room Themes: list mangao / kharido (diamonds server katta hai) / lagao ("" = default background)
+    fun partyThemes() { send(JSONObject().put("type", "party_themes")) }
+    fun partyThemeBuy(id: String) { send(JSONObject().put("type", "party_theme_buy").put("text", id)) }
+    fun partyThemeSet(id: String) { send(JSONObject().put("type", "party_theme_set").put("text", id)) }
     // Events screen: state mangao / reward lo (daily | chest | level | vip_buy | vip_bonus | task:<id>)
     // Shop: packs / VIP ki list, order dena, apne orders
     fun shopGet() {
@@ -1622,6 +1631,7 @@ object BackendClient {
                         seatsShown = obj.optInt("seats_shown", 10),
                         teamMode = obj.optBoolean("team_mode", false),
                         roomAvatar = obj.optString("room_avatar"),
+                        roomTheme = obj.optString("room_theme"),
                         isOfficial = obj.optBoolean("is_official", false)
                     )
                 }
@@ -1716,6 +1726,17 @@ object BackendClient {
                         }
                     }
                     ServerMessage.PartyGifts(list, obj.optInt("tab_small_max", 999), obj.optInt("tab_big_min", 6000))
+                }
+                "party_themes" -> {
+                    val arr = obj.optJSONArray("themes")
+                    val list = ArrayList<ServerMessage.PartyThemeInfo>()
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val t = arr.optJSONObject(i) ?: continue
+                            list.add(ServerMessage.PartyThemeInfo(t.optString("id"), t.optString("name"), t.optLong("price"), t.optString("image"), t.optBoolean("owned")))
+                        }
+                    }
+                    ServerMessage.PartyThemes(list, obj.optString("current"), obj.optBoolean("can_manage"))
                 }
                 "party_user_gifts" -> {
                     val arr = obj.optJSONArray("gifts")

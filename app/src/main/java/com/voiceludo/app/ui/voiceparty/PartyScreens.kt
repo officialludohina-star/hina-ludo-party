@@ -1223,6 +1223,7 @@ fun PartyRoomScreen(navController: NavController) {
         if (mentionTick > 0) { delay(200); try { chatFocus.requestFocus() } catch (_: Throwable) { } }
     }
     var showUpgrade by remember { mutableStateOf(false) }   // Crown icon / "..." menu -> Upgrade Room
+    var showThemes by remember { mutableStateOf(false) }    // "..." menu -> Theme (Room Themes)
     var showPanel by remember { mutableStateOf(false) }     // DP tap -> Profile / Members / Moments
     var showSettings by remember { mutableStateOf(false) }  // panel ya Members ke gear se -> Settings
     var giftTo by remember { mutableStateOf(0L) }            // chat ke return-gift icon se: sheet mein pehle se select hone wala banda (0 = koi nahi)
@@ -1372,6 +1373,13 @@ fun PartyRoomScreen(navController: NavController) {
             PartyStore.reset()
         }
     }
+    // Seat par baithte hi mic chalu (pehle baithne par mic band rehta tha). Mute karna ho to mic button se.
+    // Keep karke wapas aane par (pehle se seat par) user ka mute badla nahi jata.
+    var wasSeated by remember { mutableStateOf(mySeat >= 0) }
+    LaunchedEffect(mySeat >= 0) {
+        if (mySeat >= 0 && !wasSeated) PartyStore.userMicOn = true
+        wasSeated = mySeat >= 0
+    }
     // Mic sirf tab chalta hai jab seat par ho aur user ne mute na kiya ho
     LaunchedEffect(mySeat, userMicOn) {
         VoiceEngine.setMic(mySeat >= 0 && userMicOn)
@@ -1431,6 +1439,17 @@ fun PartyRoomScreen(navController: NavController) {
         Box(Modifier.fillMaxSize().background(Color(0x33000000)))
         // Admin panel ki "Voice Party room" screen: wallpaper + peeche wale items (agar set hon)
         ConfigScreenBackground("room")
+        // Owner ki lagayi hui Room Theme: poori screen par (admin wallpaper / default se upar, items ke neeche)
+        val themeBg = st?.roomTheme.orEmpty()
+        if (themeBg.isNotBlank()) {
+            AsyncImage(
+                model = if (themeBg.startsWith("/")) HTTP_BASE + themeBg else themeBg,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(Modifier.fillMaxSize().background(Color(0x33000000)))
+        }
         ConfigScreenElements("room", navController, "back")
         // NightSky (taare + shehar) hata diya — ab sunset photo background hai
 
@@ -1557,7 +1576,7 @@ fun PartyRoomScreen(navController: NavController) {
                         MicSeat(
                             index = i, name = seat?.name ?: "", avatar = seat?.avatar ?: "",
                             taken = seat?.taken == true, mine = isMe, speaking = isSpeaking,
-                            muted = (isMe && !userMicOn) || (seat?.muted == true), locked = locked,
+                            muted = isMe && !userMicOn, locked = locked, // doosron ka mute icon nahi dikhta (sirf apna)
                             music = (seat?.music == true) || (isMe && VoiceEngine.musicOn),
                             royal = seat?.royal ?: 0, vip = seat?.vip ?: "", official = seat?.officialUser ?: false,
                             frame = com.voiceludo.app.net.FrameStore.frameOf(seat?.gameId ?: 0L),
@@ -1953,6 +1972,7 @@ fun PartyRoomScreen(navController: NavController) {
 
         // ---- Room panel + Settings (DP par tap) ----
         if (showUpgrade) RoomUpgradeOverlay { showUpgrade = false }
+        if (showThemes) RoomThemeOverlay { showThemes = false }
         if (showShare && st != null) {
             RoomShareDialog(st.roomId, st.name, st.roomAvatar.ifBlank { st.ownerAvatar }, st.ownerGameId) { showShare = false }
         }
@@ -1963,7 +1983,7 @@ fun PartyRoomScreen(navController: NavController) {
                 isAdmin = st?.isAdmin == true,
                 onDismiss = { showInfo = false },
                 onShare = { showShare = true },
-                onTheme = { toast(context, "Room themes are coming soon") },
+                onTheme = { if (st?.isOwner == true || st?.isAdmin == true) showThemes = true else toast(context, "Only the room owner or admins can open themes") },
                 onRoomLock = { toast(context, "Room lock is coming soon") },
                 onMicMode = {
                     if (st?.isOwner == true) micModeDlg = true else toast(context, "Only the room owner can change this")

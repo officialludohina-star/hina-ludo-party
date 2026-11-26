@@ -198,7 +198,7 @@ internal fun RoomMenuSheet(
             Spacer(Modifier.height(12.dp))
             // Jo kaam sirf owner/admin kar sakta hai, woh item unhe hi dikhta hai (guest ko nahi)
             val items = listOfNotNull(
-                if (isOwner) Triple(R.drawable.rm_menu_theme, "Theme", onTheme) else null,
+                if (isOwner || isAdmin) Triple(R.drawable.rm_menu_theme, "Theme", onTheme) else null,
                 if (isOwner) Triple(R.drawable.rm_menu_roomlock, "Room Lock", onRoomLock) else null,
                 if (isOwner) Triple(R.drawable.rm_menu_micmode, "Mic Mode", onMicMode) else null,
                 if (isAdmin) Triple(R.drawable.rm_menu_cleanup, "Message Cleanup", onCleanup) else null,
