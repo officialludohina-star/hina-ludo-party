@@ -674,14 +674,6 @@ object BackendClient {
                 parse(text)?.let { notify(it) }
             }
 
-            // Server ke BINARY messages = doosre players ki live awaz (voice.go):
-            // [1 byte: bolne wale ka slot][payload]. Yeh seedha VoiceEngine ko jata hai.
-            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                if (gen != socketGen) return
-                lastRxAt = System.currentTimeMillis()
-                com.voiceludo.app.audio.VoiceEngine.onIncoming(bytes.toByteArray())
-            }
-
             // Server ne close frame bheja — jawab dena zaroori hai, warna onClosed kabhi nahi aata aur socket "zinda" dikhta rehta.
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000, null)
@@ -835,14 +827,9 @@ object BackendClient {
     // Live voice: mic ka ek frame (binary). Sirf tab bhejta hai jab connection login ho chuka ho
     // aur game room mein hon; warna chupchap drop (server bhi room ke bahar ki awaz drop karta hai).
     fun sendVoiceFrame(data: ByteArray) {
-        // Party room: naya SPEAK socket (seat ki permission server har frame par check karta hai).
-        if (VoiceSockets.sendFrame(data)) return
-        // Game room mein ya party room ki mic seat par baithe hon to hi awaz jati hai.
-        if (!authed || !(inGame || (inParty && partySeated))) return
-        val sk = socket ?: return
-        // Net atka ho to purani awaaz jama na karo (baad mein ek saath late pahunchti hai) — ~320 ms se zyada peeche ho to frame chhod do
-        if (sk.queueSize() > 16 * 170L) return
-        sk.send(data.toByteString())
+        // Party aur game dono: awaz sirf voice server ke SPEAK socket se jati hai (room / seat / mic ki ijazat woh khud check karta hai).
+        // Socket juda na ho to frame chupchap drop — main /ws par ab awaz nahi bheji jati.
+        VoiceSockets.sendFrame(data)
     }
 
     // In-game chat: text server ko jata hai, wahan se foran room ke doosre players ko.
@@ -1151,6 +1138,7 @@ object BackendClient {
     fun leaveRoom() {
         inGame = false
         currentMatch = null
+        VoiceSockets.leaveRoom()
         ClientCache.onGameFinished() // wins / XP / league coins badal chuke
         send(JSONObject().put("type", "leave"))
     }
@@ -1482,6 +1470,7 @@ object BackendClient {
                     if (errText.startsWith("no active game") || errText.startsWith("this game is no longer")) {
                         inGame = false
                         currentMatch = null
+                        VoiceSockets.leaveRoom()
                         authToken?.let { t -> socket?.send(JSONObject().put("type", "loginWithToken").put("auth_token", t).toString()) }
                     }
                     ServerMessage.Err(errText)
@@ -1498,6 +1487,7 @@ object BackendClient {
                     if (obj.has("coins")) { coins = obj.optLong("coins"); coinsText = obj.optString("coinsText") }
                     val snap = parseSnapshot(obj.optJSONObject("state")) ?: return null
                     inGame = true
+                    obj.optString("room_id").takeIf { it.isNotBlank() }?.let { VoiceSockets.onGameRoom(it) }
                     val m = ServerMessage.Matched(
                         roomId = obj.optString("room_id"),
                         color = obj.optString("color"),
@@ -1521,6 +1511,7 @@ object BackendClient {
                     inGame = true
                     authed = true
                     flushPending()
+                    obj.optString("room_id").takeIf { it.isNotBlank() }?.let { VoiceSockets.onGameRoom(it) }
                     val rsm = ServerMessage.Resumed(
                         roomId = obj.optString("room_id"),
                         color = obj.optString("color"),

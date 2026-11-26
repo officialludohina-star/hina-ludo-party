@@ -10,8 +10,13 @@ import java.util.concurrent.TimeUnit
 //   LISTEN  wss://<host>/ws/room/<roomID>/listen?token=...   sirf sunna (room mein aate hi chalu)
 //   SPEAK   wss://<host>/ws/room/<roomID>/speak?token=...    sirf bolna (sirf mic seat par baithte hi)
 // Dono ReconnectingSocket hain: net jaye/aaye to khud foran reconnect. Seat chhodte hi SPEAK band.
-// Game (Ludo) rooms ki awaz abhi purane main /ws par hi hai.
+// Game (Ludo) rooms ki awaz bhi ab yahin se guzarti hai (room id = game ka room_id) — main /ws par ab koi awaz nahi.
+// Awaz ka host main backend se ALAG hai (naya voice server); woh main se sirf API ke zariye poochta hai (verify-user).
 // ============================================================================
+
+// Naya voice server (Railway par alag service). Deploy ke baad apna domain yahan likho — poore app mein sirf yahi ek jagah.
+// Format: "wss://<voice-host>" (aakhir mein / nahi, /ws bhi nahi).
+private const val VOICE_WS_BASE = "wss://voiceservergame-production.up.railway.app
 object VoiceSockets {
     private val client = OkHttpClient.Builder()
         .pingInterval(4, TimeUnit.SECONDS)      // pong na aaye to ~4-8 sec mein socket dead -> foran reconnect
@@ -25,7 +30,7 @@ object VoiceSockets {
     private fun url(mode: String): String? {
         val rid = roomId ?: return null
         val token = BackendClient.authToken ?: return null
-        val base = HTTP_BASE.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
+        val base = VOICE_WS_BASE.trimEnd('/')
         return "$base/ws/room/${Uri.encode(rid)}/$mode?token=${Uri.encode(token)}"
     }
 
@@ -43,6 +48,18 @@ object VoiceSockets {
         }
         listen.start()
         if (mySeat >= 0) speak.start() else speak.stop()
+    }
+
+    // Game (Ludo) room: matched / resumed aate hi — sunna aur bolna dono chalu (mic ki ijazat voice server khud check karta hai).
+    @Synchronized
+    fun onGameRoom(room: String) {
+        if (roomId != room) {
+            listen.stop()
+            speak.stop()
+            roomId = room
+        }
+        listen.start()
+        speak.start()
     }
 
     @Synchronized
@@ -64,7 +81,7 @@ object VoiceSockets {
         speak.kickIfDown()
     }
 
-    // true = frame SPEAK socket se chala gaya (purane /ws wale raste par bhejne ki zaroorat nahi).
+    // true = frame SPEAK socket se chala gaya (ya jaan-boojh kar chhoda gaya); false = SPEAK socket abhi juda nahi.
     // ~16 frame (~320 ms) se zyada peeche ho jayein to naye frame chhod do (ADPCM frame khud-mukammal hai, drop se awaaz nahi bigadti)
     fun sendFrame(data: ByteArray): Boolean = speak.send(data, maxBacklogBytes = 16 * 170L)
 }

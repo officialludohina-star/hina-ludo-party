@@ -32,8 +32,8 @@ import java.util.TreeMap
 import kotlin.math.abs
 
 // ============================================================================
-// Live voice chat — Opus. Bhejna: BackendClient.sendVoiceFrame (party room: SPEAK socket /ws/room/<id>/speak?token=..,
-// game: main /ws). Sunna: VoiceSockets (LISTEN socket) / main /ws -> onIncoming(). VoiceTransport.kt ab istemal nahi hota.
+// Live voice chat — Opus. Bhejna: BackendClient.sendVoiceFrame -> VoiceSockets SPEAK socket (naya voice server, /ws/room/<id>/speak?token=..;
+// party aur game dono). Sunna: VoiceSockets LISTEN socket -> onIncoming(). Main /ws par ab awaz nahi. VoiceTransport.kt ab istemal nahi hota.
 //
 //  App -> Server (SPEAK)  : BINARY, har 20 ms (DTX mein khamoshi par kuch nahi): [2 byte seq][opus]
 //  Server -> App (LISTEN) : BINARY: [1 byte bolne wale ka slot][2 byte seq][opus]
@@ -110,8 +110,8 @@ object VoiceEngine {
             routeAudio(app)
             main.post(sweeper)
         }
-        // Sockets yahan nahi kholte: party room ke LISTEN/SPEAK sockets (room id + token ke sath) VoiceSockets /
-        // BackendClient khud chalate hain (party_state aate hi), game ki awaz main /ws par hai.
+        // Sockets yahan nahi kholte: LISTEN/SPEAK sockets (room id + token ke sath) VoiceSockets / BackendClient khud chalate hain
+        // (party: party_state aate hi, game: matched/resumed aate hi) — dono naye voice server par.
         if (hasPermission) startCapture()
         // Foreground service: app background/screen off hone par bhi mic aur awaz chalti rahe.
         VoiceService.ensureRunning(app)
@@ -424,15 +424,14 @@ object VoiceEngine {
     // ------------------------------------------------------------------
     // Playback (LISTEN socket -> speaker)
     // ------------------------------------------------------------------
-    // Mic ka ek Opus frame server ko: party room mein SPEAK socket (seat par ho to), warna main /ws.
+    // Mic ka ek Opus frame voice server ko (SPEAK socket; party mein seat par ho to, game mein hamesha).
     private fun sendOut(frame: ByteString) {
         try { BackendClient.sendVoiceFrame(frame.toByteArray()) } catch (e: Throwable) {
             Log.w(TAG, "send failed: ${e.message}")
         }
     }
 
-    // Server se aane wala voice frame [1 byte slot][2 byte seq][opus] — party LISTEN socket (VoiceSockets) aur
-    // game ka main /ws (BackendClient) dono yahin dete hain.
+    // Server se aane wala voice frame [1 byte slot][2 byte seq][opus] — LISTEN socket (VoiceSockets), party aur game dono.
     fun onIncoming(data: ByteArray) = onListenFrame(data)
 
     // LISTEN socket ka frame: [1 byte slot][2 byte seq][opus].
