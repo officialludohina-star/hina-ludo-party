@@ -1078,57 +1078,6 @@ private fun PlayerProfileBox(
                         .offset(x = if (alignEnd) (-13).dp else 13.dp)
                 )
             }
-            if (showMic) {
-                // Mic icon (on/off) — har player ki profile ke saath. Apni par tap karne se on/off.
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = 7.dp, y = 7.dp)
-                        .then(if (micKey.isNotEmpty()) Modifier.cfgElement(micKey) else Modifier)
-                        .size(30.dp)
-                        .then(
-                            if (onMicClick != null) Modifier.clickable(
-                                enabled = micKey.isEmpty() || AppConfigStore.element(micKey).visible
-                            ) { onMicClick() } else Modifier
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Panel (Game tab) se mic ki apni image lagi ho to wohi, warna app ki
-                    val micImg = GameTuning.micImage(micOn)
-                    if (micImg.isNotBlank()) {
-                        RemoteArt(micImg, Modifier.size(22.dp), ContentScale.Fit)
-                    } else {
-                        Image(
-                            painter = painterResource(if (micOn) R.drawable.ic_voice_mic_on else R.drawable.ic_voice_mic_off),
-                            contentDescription = if (micOn) "mic on" else "mic off",
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
-            // Chat icon — sirf apni profile par
-            if (onChatClick != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .offset(x = (-9).dp, y = (-7).dp)
-                        .then(if (chatKey.isNotEmpty()) Modifier.cfgElement(chatKey) else Modifier)
-                        .size(30.dp)
-                        .clickable(enabled = chatKey.isEmpty() || AppConfigStore.element(chatKey).visible) { onChatClick() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    val chatImg = GameTuning.chatImage()
-                    if (chatImg.isNotBlank()) {
-                        RemoteArt(chatImg, Modifier.size(22.dp), ContentScale.Fit)
-                    } else {
-                        Image(
-                            painter = painterResource(R.drawable.ic_voice_chat),
-                            contentDescription = "chat",
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
             if (rank != null) {
                 AsyncImage(
                     model = RANK_BADGE_IMG[rank],
@@ -1183,6 +1132,61 @@ private fun PlayerProfileBox(
                     .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 4.dp, vertical = 1.dp)
             )
+        }
+        // Chat aur mic icons ab DP par nahi, naam ke NEECHE ek line mein (pehle se bade). Chat sirf apni profile par.
+        if (showMic || onChatClick != null) {
+            Row(
+                modifier = Modifier.padding(top = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onChatClick != null) {
+                    Box(
+                        modifier = Modifier
+                            .then(if (chatKey.isNotEmpty()) Modifier.cfgElement(chatKey) else Modifier)
+                            .size(32.dp)
+                            .clickable(enabled = chatKey.isEmpty() || AppConfigStore.element(chatKey).visible) { onChatClick() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val chatImg = GameTuning.chatImage()
+                        if (chatImg.isNotBlank()) {
+                            RemoteArt(chatImg, Modifier.size(28.dp), ContentScale.Fit)
+                        } else {
+                            Image(
+                                painter = painterResource(R.drawable.ic_voice_chat),
+                                contentDescription = "chat",
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                }
+                if (showMic) {
+                    // Mic icon (on/off) — Apni par tap karne se on/off.
+                    Box(
+                        modifier = Modifier
+                            .then(if (micKey.isNotEmpty()) Modifier.cfgElement(micKey) else Modifier)
+                            .size(32.dp)
+                            .then(
+                                if (onMicClick != null) Modifier.clickable(
+                                    enabled = micKey.isEmpty() || AppConfigStore.element(micKey).visible
+                                ) { onMicClick() } else Modifier
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Panel (Game tab) se mic ki apni image lagi ho to wohi, warna app ki
+                        val micImg = GameTuning.micImage(micOn)
+                        if (micImg.isNotBlank()) {
+                            RemoteArt(micImg, Modifier.size(28.dp), ContentScale.Fit)
+                        } else {
+                            Image(
+                                painter = painterResource(if (micOn) R.drawable.ic_voice_mic_on else R.drawable.ic_voice_mic_off),
+                                contentDescription = if (micOn) "mic on" else "mic off",
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
         // Chat bubble — naam ke neeche (zero-height box mein, taake layout na hile)
         if (chatBubble != null) {

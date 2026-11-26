@@ -3,18 +3,18 @@ package com.voiceludo.app.ui.ludo
 import androidx.compose.runtime.mutableStateOf
 
 // ==== Rocket tuning ====
-// Magic Rocket par token cell-by-cell chalta hai aur har step ke sath tez hota jata hai,
-// us dauran uske gird aag ki ring (FireRing) jalti hai. Numbers yahan ek jagah.
+// Magic Rocket par token pehle rocket cell tak normal chalta hai, rocket par poora pohanch kar
+// ruk-ta hai, phir uske gird aag ki ring (FireRing) jalti hai aur token aage step-by-step jata hai.
+// Yeh sab values yahin app mein fixed hain — admin panel se control nahi hoti.
 object RocketTuning {
-    // Pehle step ka waqt (ms) — shuru mein token itni speed se chalta hai.
-    val startStepMs = mutableStateOf(230)
+    // Rocket se aage har step ka waqt (ms) — barabar speed (na bohot tez, na bohot dheema).
+    val flyStepMs = mutableStateOf(130)
 
-    // Har agla step pichle step ke waqt ka itna guna hota hai (0.80 = har step 20% tez).
-    // 1.0 karo to speed barabar rahegi; jitna chhota number, utni tezi se speed badhegi.
-    val accel = mutableStateOf(0.80f)
+    // Token rocket par pohanch kar poori tarah baith jaye, uske liye chhota wait (ms) — phir aag jalti hai.
+    val settleMs = mutableStateOf(70)
 
-    // Sab se tez step ka waqt (ms) — isse zyada tez nahi hoga.
-    val minStepMs = mutableStateOf(55)
+    // Aag jalne ke baad token ke aage badhne se pehle ka chhota wait (ms) — aag saaf dikhe.
+    val fireLeadMs = mutableStateOf(280)
 
     // Harkat shuru hone se theek pehle ka chhota "frame gap" (ms) — taake Compose
     // purani jagah ko theek se register kar le, warna kabhi kabhi seedha final jagah

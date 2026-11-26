@@ -458,7 +458,7 @@ fun StickerSheet(
                         )
                         Spacer(Modifier.width(8.dp))
                         // Everyone: har bande ko gift jata hai, isliye total = price x quantity x logon ki ginti
-                        PriceTag(g.price * count * (if (to == GIFT_EVERYONE) everyoneCount.toLong() else 1L), g.coin, 14.dp, 13)
+                        PriceTag(g.price * count * (if (to == GIFT_EVERYONE) everyoneCount else 1), g.coin, 14.dp, 13)
                     }
                 }
                 Row(

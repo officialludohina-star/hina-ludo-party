@@ -86,7 +86,7 @@ class LudoGameState(
     // Rocket ke dauran token ke ek step ka waqt (ms) — har step ke sath kam hota hai (token
     // tez hota jata hai). LudoBoardCanvas isi se position-tween chalata hai, taake
     // token ki harkat aur step ka delay hamesha sync rahein.
-    var rocketStepMs = mutableStateOf(RocketTuning.startStepMs.value)
+    var rocketStepMs = mutableStateOf(RocketTuning.flyStepMs.value)
     // Jin colors ne is match mein kabhi Golden Dice uthaya hai, unki list —
     // profile ke pass hamesha ke liye ek chhota badge dikhane ke liye.
     val goldenDiceHolders = mutableStateListOf<LudoColor>()
@@ -362,30 +362,48 @@ class LudoGameState(
         syncFromSnapshot(finalSnapshot)
     }
 
-    // Magic Rocket ki harkat: token `from` se `to` tak cell-by-cell chalta hai, har step pehle se
-    // tez (step ka waqt RocketTuning.accel se ghatta hai, RocketTuning.minStepMs se kam nahi).
-    // Poore safar mein aag ki ring jalti rehti hai; last step ke ruk jane par bujh jati hai.
-    private suspend fun rocketRun(key: String, from: Int, to: Int, setPos: (Int) -> Unit) {
-        rocketFireToken.value = key
+    // Magic Rocket ki harkat (3 hisse):
+    //  1) token `from` se rocket cell tak normal step-by-step chalta hai (aag nahi),
+    //  2) rocket cell par POORA pohanchne ke baad hi aag ki ring jalti hai (+ rocket ki awaz),
+    //  3) phir wahan se `to` tak step-by-step, barabar (na bohot tez na bohot dheema) speed se.
+    // Rocket cell kaun si hai: dice ki value se (from + dice), warna raste mein pehli rocket cell.
+    private fun rocketCellPos(color: LudoColor, from: Int, to: Int, useDice: Boolean): Int {
+        val lo = from + 1
+        if (to < lo) return from
+        val dice = diceByColor[color] ?: 0
+        val byDice = from + dice
+        fun isRocket(p: Int) = p in 0..50 && globalCellOf(color, p) in magicRocketCells
+        if (useDice && dice in 1..6 && byDice in lo..to && isRocket(byDice)) return byDice
+        for (p in lo..to) if (isRocket(p)) return p
+        return from
+    }
+
+    private suspend fun rocketRun(key: String, color: LudoColor, from: Int, to: Int, fromYard: Boolean, setPos: (Int) -> Unit) {
         try {
-            var stepMs = RocketTuning.startStepMs.value.toFloat()
-            val minMs = RocketTuning.minStepMs.value.toFloat()
+            val rocketAt = rocketCellPos(color, from, to, useDice = !fromYard)
+            val walkMs = GameTuning.tokenStepMs.toLong()
+            val flyMs = RocketTuning.flyStepMs.value
             delay(RocketTuning.preGapMs.value.toLong())
-            if (to <= from) {
-                setPos(to)
-                rocketStepMs.value = stepMs.toInt()
-                delay(stepMs.toLong())
-                return
-            }
+            // 1) rocket tak normal chalna
             var pos = from
-            var lastMs = stepMs.toInt()
+            while (pos < rocketAt) {
+                pos += 1
+                rocketStepMs.value = walkMs.toInt()
+                setPos(pos)
+                SoundManager.playTokenMove()
+                delay(walkMs)
+            }
+            // 2) token rocket par poora baith jaye (tween khatam), phir aag + awaz
+            delay(RocketTuning.settleMs.value.toLong())
+            rocketFireToken.value = key
+            SoundManager.playRocket()
+            delay(RocketTuning.fireLeadMs.value.toLong())
+            // 3) rocket se aage step-by-step, barabar speed
             while (pos < to) {
                 pos += 1
-                lastMs = stepMs.coerceAtLeast(minMs).toInt()
-                rocketStepMs.value = lastMs          // pehle tween ka waqt, phir position
+                rocketStepMs.value = flyMs
                 setPos(pos)
-                delay(lastMs.toLong())
-                stepMs *= RocketTuning.accel.value   // agla step aur tez
+                delay(flyMs.toLong())
             }
         } finally {
             rocketFireToken.value = null
@@ -450,8 +468,7 @@ class LudoGameState(
                 } else if (e.rocketBonus) {
                     // Magic Rocket: token ke gird aag ki ring jalti hai, token cell-by-cell
                     // chalta hai aur har step ke sath tez hota jata hai; final jagah par ruk jata hai.
-                    SoundManager.playRocket()
-                    rocketRun(key, 0, e.to, ::setPos)
+                    rocketRun(key, color, 0, e.to, true, ::setPos)
                 } else {
                     var pos = 0
                     while (pos < e.to) {
@@ -489,8 +506,7 @@ class LudoGameState(
             // rocketFireToken dekh kar) jalti hai, token cell-by-cell chalta hai aur har
             // step ke sath tez hota jata hai. Token na gayab hota hai, na hawa mein uthta hai.
             val key = "${color}_${e.tokenIndex}"
-            SoundManager.playRocket()
-            rocketRun(key, e.from, e.to, ::setPos)
+            rocketRun(key, color, e.from, e.to, false, ::setPos)
         } else {
             // Normal move: har cell ek-ek karke, saaf step-step chal ke.
             var pos = e.from

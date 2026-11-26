@@ -21,10 +21,9 @@ object GameTuning {
 
     val diceRollMs: Int get() = v("t_dice_roll_ms", 260, 100, 3000)     // dice ghoomne ka waqt
     val diceAfterMs: Int get() = v("t_dice_after_ms", 150, 0, 2000)     // dice ruknay ke baad pause
-    val tokenStepMs: Int get() = v("t_token_step_ms", 220, 60, 1000)    // token ek cell chalne ka waqt
-    // Ek step ki slide. Default = step ke barabar (token ruke bina lagatar chalta hai); chhota rakho to
-    // har cell par thori ruk ke chalta hai.
-    val tokenGlideMs: Int get() = minOf((num("t_token_glide_ms")?.coerceIn(60, 800)) ?: tokenStepMs, tokenStepMs)
+    // Token ki chaal ab admin panel se control nahi hoti — app mein fixed hai (pehle se thori tez, barabar speed).
+    val tokenStepMs: Int get() = 160                                    // token ek cell chalne ka waqt
+    val tokenGlideMs: Int get() = tokenStepMs                           // ek step ki slide = step ke barabar (ruk-ruk kar nahi)
     val tokenOutMs: Int get() = v("t_token_out_ms", 140, 60, 1000)      // yard se nikalna
     val arrowMs: Int get() = v("t_arrow_ms", 480, 100, 2000)            // arrow jump
     val killMs: Int get() = v("t_kill_ms", 1200, 200, 4000)             // kill flash
@@ -108,12 +107,8 @@ object GameTuning {
     val arrowAfterMs: Int get() = v("t_arrow_after_ms", 160, 0, 1500)       // arrow jump ke baad choti ruk
     // 0 = smooth (shuru/aakhir mein dheema), 1 = seedhi barabar speed, 2 = aakhir mein dheema, 3 = shuru mein dheema
     // Default seedhi barabar speed (har step shuru/aakhir mein dheema hota tha to token "hilta hilta" lagta tha).
-    val tokenEase: Easing get() = when (num("t_token_ease") ?: 1) {
-        0 -> FastOutSlowInEasing
-        2 -> LinearOutSlowInEasing
-        3 -> FastOutLinearInEasing
-        else -> LinearEasing
-    }
+    // Token ki chaal hamesha seedhi barabar speed (admin panel se control nahi).
+    val tokenEase: Easing get() = LinearEasing
     // 1 = token chalte waqt har cell ke beech se seedha guzre (doosre tokens wale cell ke kone/size
     // ke hisaab se idhar-udhar na hile). Ruk jaye tab apni stack-jagah mein aa jata hai.
     val moveStraight: Boolean get() = v("t_move_straight", 1, 0, 1) == 1

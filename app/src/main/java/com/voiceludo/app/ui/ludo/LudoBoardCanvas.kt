@@ -323,7 +323,7 @@ private fun BoxTokenWithGlow(
         if (showFire) {
             FireRing(
                 active = fireOn,
-                modifier = Modifier.requiredSize(tokenSizeDp * 0.62f * FIRE_CANVAS_FACTOR)
+                modifier = Modifier.requiredSize(tokenSizeDp * 0.58f * FIRE_CANVAS_FACTOR)
             )
         }
         // Token chalte waqt uske gird animation (glow / ring) aur ruk jane par ripple
