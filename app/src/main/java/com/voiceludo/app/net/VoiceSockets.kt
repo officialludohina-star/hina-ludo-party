@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 
 // Naya voice server (Railway par alag service). Deploy ke baad apna domain yahan likho — poore app mein sirf yahi ek jagah.
 // Format: "wss://<voice-host>" (aakhir mein / nahi, /ws bhi nahi).
-private const val VOICE_WS_BASE = "wss://voiceservergame-production.up.railway.app
+private const val VOICE_WS_BASE = "wss://voiceservergame-production.up.railway.app"
 object VoiceSockets {
     private val client = OkHttpClient.Builder()
         .pingInterval(4, TimeUnit.SECONDS)      // pong na aaye to ~4-8 sec mein socket dead -> foran reconnect
