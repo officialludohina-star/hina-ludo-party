@@ -249,10 +249,10 @@ private fun SrRoomImage(url: String, size: Dp) {
 // ----------------------------------------------------------------------------
 // Room join (Search aur Profile dono mein same) — room ban/join hote hi room screen khulti hai
 // ----------------------------------------------------------------------------
-private class SrRoomJoiner(val joining: Boolean, val join: (String) -> Unit)
+internal class SrRoomJoiner(val joining: Boolean, val join: (String) -> Unit)
 
 @Composable
-private fun rememberRoomJoiner(navController: NavController): SrRoomJoiner {
+internal fun rememberRoomJoiner(navController: NavController): SrRoomJoiner {
     val context = LocalContext.current
     PartyStore.ensure()
     var joining by remember { mutableStateOf(false) }
@@ -281,6 +281,8 @@ private fun rememberRoomJoiner(navController: NavController): SrRoomJoiner {
                     joining = false
                     srToast(context, m.message)
                 }
+            } else if (m is ServerMessage.PartyPasswordRequired || m is ServerMessage.PartyPasswordWrong) main.post {
+                joining = false // locked room: password dialog khulti hai (RoomPasswordHost)
             }
         }
         BackendClient.addListener(l)
@@ -540,7 +542,7 @@ fun SearchScreen(navController: NavController) {
                                 }
                                 SrSignalIcon(20.dp, Color(0xFF1FB6A0))
                                 Spacer(Modifier.width(6.dp))
-                                Text("${room.members}", color = SrTealDark, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                                Text(room.membersLabel(), color = SrTealDark, fontSize = 20.sp, fontWeight = FontWeight.Black)
                             }
                         }
                     } else {
@@ -826,7 +828,7 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
                                 )
                                 SrPersonIcon(20.dp, Color(0xFF3FBF9A))
                                 Spacer(Modifier.width(4.dp))
-                                Text("${room.members}", color = SrTealText, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                                Text(room.membersLabel(), color = SrTealText, fontSize = 18.sp, fontWeight = FontWeight.Black)
                             }
                         }
                     }

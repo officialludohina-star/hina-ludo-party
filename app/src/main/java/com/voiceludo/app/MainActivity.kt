@@ -275,13 +275,17 @@ class MainActivity : ComponentActivity() {
                         while (!ready() && waited < 300_000L) { kotlinx.coroutines.delay(300); waited += 300 }
                         if (!ready()) { com.voiceludo.app.net.RoomLink.pending = null; return@LaunchedEffect }
                         var failMsg: String? = null
-                        val errL: (ServerMessage) -> Unit = { m -> if (m is ServerMessage.Err) failMsg = m.message }
+                        var pwAsked = false // locked room: password dialog (RoomPasswordHost) sambhalti hai
+                        val errL: (ServerMessage) -> Unit = { m ->
+                            if (m is ServerMessage.Err) failMsg = m.message
+                            else if (m is ServerMessage.PartyPasswordRequired || m is ServerMessage.PartyPasswordWrong) pwAsked = true
+                        }
                         BackendClient.addListener(errL)
                         try {
                             if (com.voiceludo.app.ui.voiceparty.PartyStore.state?.roomId != rid) {
                                 BackendClient.partyJoin(rid)
                                 var w = 0L
-                                while (com.voiceludo.app.ui.voiceparty.PartyStore.state?.roomId != rid && failMsg == null && w < 15_000L) {
+                                while (com.voiceludo.app.ui.voiceparty.PartyStore.state?.roomId != rid && failMsg == null && !pwAsked && w < 15_000L) {
                                     kotlinx.coroutines.delay(200); w += 200
                                 }
                             }
@@ -290,7 +294,7 @@ class MainActivity : ComponentActivity() {
                         }
                         if (com.voiceludo.app.ui.voiceparty.PartyStore.state?.roomId == rid) {
                             navController.safeNavigate("vp_party_room") { launchSingleTop = true }
-                        } else {
+                        } else if (!pwAsked) {
                             android.widget.Toast.makeText(context, failMsg ?: "Could not open the room", android.widget.Toast.LENGTH_SHORT).show()
                         }
                         com.voiceludo.app.net.RoomLink.pending = null
@@ -394,6 +398,9 @@ class MainActivity : ComponentActivity() {
                         // Poori app ke upar (har route ke upar) — internet/server connection
                         // chali jaye to sabse pehle yeh nazar aata hai.
                         ConnectionStatusOverlay(modifier = Modifier.align(Alignment.TopCenter))
+
+                        // Locked room mein jaate waqt "Input Password" (4 digit) — kisi bhi screen se join ho, yahin khulta hai
+                        com.voiceludo.app.ui.voiceparty.RoomPasswordHost(navController)
 
                         // VIP approve hote hi bonus ka popup (kisi bhi screen par)
                         VipActivatedPopup()

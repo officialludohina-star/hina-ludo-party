@@ -250,22 +250,26 @@ private fun PfInfoCard(
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                // Frame + DP ek hi dabbe ke andar (frame DP se bahar faila kar neeche ke tags par nahi chadhta)
+                val ownHasFrame = frameId.isNotBlank() && frameId != FrameCatalog.CLASSIC
+                val ownSlot = if (ownHasFrame) 80.dp else 68.dp
+                val ownDp = if (ownHasFrame) frameFitPhoto(frameId, ownSlot, ownSlot) else 54.dp
+                Box(Modifier.size(ownSlot), contentAlignment = Alignment.Center) {
                     Box(
-                        Modifier.size(54.dp).clip(CircleShape).background(Color(0xFF0D2818))
+                        Modifier.size(ownDp).clip(CircleShape).background(Color(0xFF0D2818))
                             .then(if (frameId == FrameCatalog.CLASSIC) Modifier.border(2.5.dp, Color(0xFF2BB08C), CircleShape) else Modifier)
                             .clickable { SoundManager.playClick(); onEditPhoto() },
                         contentAlignment = Alignment.Center
                     ) {
                         AsyncImage(
                             model = avatarModel, contentDescription = "avatar",
-                            modifier = Modifier.size(if (avatarIsDefault) 38.dp else 54.dp).clip(CircleShape),
+                            modifier = Modifier.size(if (avatarIsDefault) ownDp * 0.7f else ownDp).clip(CircleShape),
                             contentScale = if (avatarIsDefault) ContentScale.Fit else ContentScale.Crop
                         )
                     }
-                    if (frameId != FrameCatalog.CLASSIC) {
-                        FrameOverlay(frameId, 54.dp)
-                        Box(Modifier.size(54.dp).clip(CircleShape).clickable { SoundManager.playClick(); onEditPhoto() })
+                    if (ownHasFrame) {
+                        FrameOverlay(frameId, ownDp)
+                        Box(Modifier.size(ownDp).clip(CircleShape).clickable { SoundManager.playClick(); onEditPhoto() })
                     }
                     Box(
                         Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
@@ -448,6 +452,7 @@ private fun PfRoomCard(gameId: Long, navController: NavController) {
         val l: (ServerMessage) -> Unit = { m ->
             when (m) {
                 is ServerMessage.PartyRooms -> main.post { myRoom = m.myRoom }
+                is ServerMessage.PartyPasswordRequired, is ServerMessage.PartyPasswordWrong -> main.post { entering = false }
                 is ServerMessage.PartyUserGifts -> {
                     if (m.gameId == gameId) main.post { gifts = m.gifts }
                 }
@@ -643,14 +648,19 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                                 else Image(painterResource(R.drawable.pf_idcopy), "Copy ID", Modifier.size(16.dp, 16.dp))
                             }
                             Spacer(Modifier.height(16.dp))
-                            Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                            // Frame laga ho to FRAME + DP dono ek hi dabbe (80dp) ke andar: frame ka poora size dabbe ke barabar,
+                            // DP frame ki gol jagah mein. Frame DP se bahar faila kar neeche ke tags / ID / divider par nahi chadhta.
+                            val hasFrame = frame.isNotBlank() && frame != FrameCatalog.CLASSIC
+                            val dpSlot = if (hasFrame) 80.dp else 68.dp
+                            val dpSize = if (hasFrame) frameFitPhoto(frame, dpSlot, dpSlot) else 54.dp
+                            Box(Modifier.size(dpSlot), contentAlignment = Alignment.Center) {
                                 Box(
-                                    Modifier.size(54.dp).clip(CircleShape).background(Color(0xFF0D2818))
+                                    Modifier.size(dpSize).clip(CircleShape).background(Color(0xFF0D2818))
                                         .then(if (frame.isBlank()) Modifier.border(2.5.dp, Color(0xFF2BB08C), CircleShape) else Modifier)
-                                ) { AvatarImage(avatar, 54.dp) }
-                                if (frame.isNotBlank()) FrameOverlay(frame, 54.dp)
+                                ) { AvatarImage(avatar, dpSize) }
+                                if (hasFrame) FrameOverlay(frame, dpSize)
                                 Box(
-                                    Modifier.size(54.dp).clip(CircleShape).clickable(
+                                    Modifier.size(dpSize).clip(CircleShape).clickable(
                                         interactionSource = remember { MutableInteractionSource() }, indication = null
                                     ) { royalEnlargeTap(context, avatar) { enlargeUrl = it } }
                                 )

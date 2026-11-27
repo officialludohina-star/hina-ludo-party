@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -157,7 +158,41 @@ fun SocialScreen(navController: NavController) {
     // Screen khulte hi dost + requests taza karo (naye push FriendsStore khud pakadta hai).
     LaunchedEffect(Unit) {
         FriendsStore.ensure(context)
-        BackendClient.requestFriendList()
+        BackendClient.requestFriendList(force = true) // In Room / Watch status khulte hi taaza
+    }
+    // Game Friends tab khula ho to dost ka "In Room" / "Watch" status har ~15 sec taza hota rahe (screen band = polling band)
+    LaunchedEffect(tab) {
+        while (tab == "Game Friends") {
+            kotlinx.coroutines.delay(15_000)
+            BackendClient.requestFriendList(force = true)
+        }
+    }
+    // "In Room" dabane par dost ke room mein seedha (Search ke "Joining room" wale helper se)
+    val roomJoiner = rememberRoomJoiner(navController)
+    // "Watch" dabane par: server dost ki game ka "watching" bheje to game screen (sirf dekhne ke liye) khulti hai;
+    // error aaye (dost game khatam kar chuka, dost nahi, waghera) to toast. 8 sec mein jawab na aaye to intezaar band.
+    var watchWaiting by remember { mutableStateOf(false) }
+    LaunchedEffect(watchWaiting) {
+        if (watchWaiting) {
+            kotlinx.coroutines.delay(8_000)
+            watchWaiting = false
+        }
+    }
+    DisposableEffect(Unit) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val watchListener: (ServerMessage) -> Unit = { m ->
+            main.post {
+                if (m is ServerMessage.Matched && m.spectator) {
+                    watchWaiting = false
+                    navController.safeNavigate("ludo_game/${m.mode.uppercase()}/${m.players.size}/${m.state.magicOn}/0") { launchSingleTop = true }
+                } else if (m is ServerMessage.Err && watchWaiting) {
+                    watchWaiting = false
+                    Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        BackendClient.addListener(watchListener)
+        onDispose { BackendClient.removeListener(watchListener) }
     }
     androidx.activity.compose.BackHandler(enabled = showRequests) { showRequests = false }
     val openChat: (Long) -> Unit = { gid ->
@@ -254,7 +289,11 @@ fun SocialScreen(navController: NavController) {
                         onOpenProfile = openProfile
                     )
                     tab == "Recent" -> SoEmpty(cfgLabel("socEmptyRecent", "No records"), "socEmptyRecent")
-                    tab == "Game Friends" -> SoFriends(onOpenChat = openChat, onOpenProfile = openProfile)
+                    tab == "Game Friends" -> SoFriends(
+                        onOpenChat = openChat, onOpenProfile = openProfile,
+                        onEnterRoom = { rid -> SoundManager.playClick(); roomJoiner.join(rid) },
+                        onWatch = { f -> SoundManager.playClick(); if (!watchWaiting) { watchWaiting = true; BackendClient.watchFriendGame(f.gameId, f.watchId) } }
+                    )
                     else -> SoEmpty(com.voiceludo.app.ui.common.cfgLabel("socEmptyFriends", "No friends"), "socEmptyFriends")
                 }
             }
@@ -282,6 +321,7 @@ fun SocialScreen(navController: NavController) {
         }
         // Admin ke extra icon / image / text / button (Screens > Social)
         com.voiceludo.app.ui.common.ConfigScreenElements("social", navController)
+        if (roomJoiner.joining) com.voiceludo.app.ui.common.LoadingOverlay("Joining room...")
     }
 }
 
@@ -298,7 +338,10 @@ private fun SoEmpty(text: String, key: String) {
 }
 
 @Composable
-private fun SoFriends(onOpenChat: (Long) -> Unit, onOpenProfile: (ServerMessage.FriendItem) -> Unit) {
+private fun SoFriends(
+    onOpenChat: (Long) -> Unit, onOpenProfile: (ServerMessage.FriendItem) -> Unit,
+    onEnterRoom: (String) -> Unit, onWatch: (ServerMessage.FriendItem) -> Unit
+) {
     val list = FriendsStore.friends
     if (list.isEmpty()) {
         SoEmpty(if (FriendsStore.loaded) cfgLabel("socEmptyGame", "No friends") else cfgLabel("socLoading", "Loading..."), if (FriendsStore.loaded) "socEmptyGame" else "socLoading")
@@ -316,7 +359,17 @@ private fun SoFriends(onOpenChat: (Long) -> Unit, onOpenProfile: (ServerMessage.
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             SoBadge(FriendsStore.unreadOf(f.gameId))
                             Spacer(Modifier.width(6.dp))
-                            SoSmallBtn("Message", SoAcceptBg, SoAcceptFg) { onOpenChat(f.gameId) }
+                            // Dost kisi room ke andar ho to hi "In Room" (tap = seedha usi room mein) — room mein nahi to kuch nahi
+                            if (f.roomId.isNotBlank()) {
+                                SoImgBtn(R.drawable.so_btn_inroom, 120, 76, "In Room") { onEnterRoom(f.roomId) }
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            // Dost Ludo game khel raha ho to hi "Watch" (tap = uska game dekhne)
+                            if (f.inGame && f.watchId.isNotBlank()) {
+                                SoImgBtn(R.drawable.so_btn_watch, 120, 76, "Watch") { onWatch(f) }
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            SoImgBtn(R.drawable.so_btn_message, 122, 78, "Message") { onOpenChat(f.gameId) }
                         }
                     }
                 }
@@ -366,6 +419,18 @@ private fun SoSmallBtn(label: String, bg: Color, fg: Color, onClick: () -> Unit)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) { Text(label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1) }
+}
+
+// Screenshot se kata hua button (Message peela / In Room, Watch hara) — image mein hi likha hua hai, size px/2.2 dp
+@Composable
+private fun SoImgBtn(res: Int, wPx: Int, hPx: Int, desc: String, onClick: () -> Unit) {
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(res),
+        contentDescription = desc,
+        modifier = Modifier.size((wPx / 2.2f).dp, (hPx / 2.2f).dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { SoundManager.playClick(); onClick() }
+    )
 }
 
 @Composable

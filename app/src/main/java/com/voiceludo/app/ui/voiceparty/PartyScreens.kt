@@ -257,6 +257,24 @@ object PartyStore {
     // Mera mic ON/OFF (mic icon). Room screen band hone (Keep) aur wapas aane par bhi yahi rehta hai; default OFF —
     // mic tab hi chalta hai jab user khud ON kare. Room chhodne (reset / fullReset) par wapas OFF.
     var userMicOn by mutableStateOf(false)
+    // MIC AUTO-ON BUG FIX: mic sirf tab ON hota hai jab user KHUD seat par baithe (seat par tap / mic invite accept).
+    // Net lag, background se wapas aana, reconnect ya auto-rejoin par seat wapas mile to mic HAMESHA MUTE rehta hai.
+    @Volatile private var seatIntentAt = 0L
+    fun markSeatByUser() { seatIntentAt = System.currentTimeMillis() }
+    fun consumeSeatIntent(): Boolean {
+        val ok = seatIntentAt > 0L && System.currentTimeMillis() - seatIntentAt < 10_000L
+        seatIntentAt = 0L
+        return ok
+    }
+    // Mic foran band (UI state + asli audio capture dono)
+    fun forceMicOff() {
+        userMicOn = false
+        com.voiceludo.app.audio.VoiceEngine.setMic(false)
+    }
+    init {
+        // BackendClient jab bhi net/background ke baad room mein auto-rejoin kare -> mic MUTE
+        BackendClient.onPartyRejoin = { forceMicOff() }
+    }
     // Room panel / settings ka data (server "party_info") — panel khulte hi BackendClient.partyInfo() se aata hai.
     var info by mutableStateOf<ServerMessage.PartyInfo?>(null)
         private set
@@ -295,6 +313,12 @@ object PartyStore {
             is ServerMessage.PartyState -> {
                 // Koi Royal 3/4/5 user naya mic par baitha? (pehla snapshot / room badalna skip — sirf asli baithna)
                 val prevState = state
+                // Room mein naye sire se aaye (pehla snapshot) -> mic band; user khud seat par baithe tab hi ON
+                if (prevState == null || prevState.roomId != msg.roomId) forceMicOff()
+                // Ek room se doosre room mein gaye (Keep karke ya seedha): purane room ka local music bhi band — naye room mein na chale
+                if (prevState != null && prevState.roomId != msg.roomId) {
+                    runCatching { com.voiceludo.app.audio.RoomMusicPlayer.stop() }
+                }
                 if (prevState != null && prevState.roomId == msg.roomId) {
                     msg.seats.forEachIndexed { i, s ->
                         if (s.taken && s.royal >= 3) {
@@ -386,9 +410,11 @@ object PartyStore {
                 notice?.let { closedReason = it; notice = null }
                 state = null
                 info = null
+                forceMicOff()
             }
             // Reconnect + auto-rejoin chal raha ho to room se bahar nahi phenkte (BackendClient.partyRejoin).
             is ServerMessage.ConnectionClosed -> if (state != null && !BackendClient.partyRejoin) {
+                forceMicOff()
                 state = null
                 closedReason = "Connection lost. Please try again."
             }
@@ -676,6 +702,8 @@ fun PartyLobbyScreen(navController: NavController) {
                     loading = null
                     toast(context, m.message)
                 }
+            } else if (m is ServerMessage.PartyPasswordRequired || m is ServerMessage.PartyPasswordWrong) main.post {
+                loading = null // locked room: password dialog (RoomPasswordHost) khulti hai, sahi password par woh khud room kholti hai
             }
         }
         BackendClient.addListener(l)
@@ -962,7 +990,7 @@ private fun RoomTile(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
             ) {
                 BarsIcon(13.dp, Color(0xFF20D4C8))
                 Spacer(Modifier.width(4.dp))
-                Text("${r.members}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(r.membersLabel(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
         Column(
@@ -1088,7 +1116,7 @@ private fun RoomRow(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
             }
             com.voiceludo.app.ui.common.CfgIcon("plbRowMembers", 18.dp, 18.dp) { PersonIcon(18.dp, LbRowSub) }
             Spacer(Modifier.width(4.dp))
-            Text("${r.members}", color = LbRowName, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(r.membersLabel(), color = LbRowName, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1260,6 +1288,7 @@ fun PartyRoomScreen(navController: NavController) {
     var seatActionIdx by remember { mutableStateOf(-1) }    // owner/admin ne khali seat par tap kiya -> Take / Lock / Invite popup
     var inviteSeatIdx by remember { mutableStateOf(-1) }    // "Invite to the mic" -> users ki list
     var micModeDlg by remember { mutableStateOf(false) }    // 3-dots menu > Mic Mode (5 / 10 mic)
+    var showRoomLock by remember { mutableStateOf(false) }  // 3-dots menu > Room Lock (owner)
     val userMicOn = PartyStore.userMicOn // Keep karke wapas aane par bhi wahi state; default OFF (khud ON karo tab hi chalta hai)
     var dmWith by remember { mutableStateOf(0L) }            // user card se Message -> room ke andar hi DM chat
     var pendingSeat by remember { mutableStateOf(-1) }
@@ -1286,6 +1315,8 @@ fun PartyRoomScreen(navController: NavController) {
     var showYt by remember { mutableStateOf(false) }        // YouTube icon -> co-watch panel (room sync)
     // YouTube player room ke saath jeeta hai (panel band hone par bhi chalta rehta hai); video 10 mic ke neeche dikhti hai
     val ytHost = rememberYouTubeRoomHost(st?.roomId)
+    // Isi screen par room badle (jaise invite se) to purane room ka YouTube panel khula na reh jaye
+    LaunchedEffect(st?.roomId) { showYt = false }
     // Room mein aate hi "Loading..." popup (admin: Screens > Room: Loading popup). Kam az kam ~1 sec, room ka data aate hi band.
     // Keep kiye hue room mein wapas aana (bubble / lobby / search se): room pehle se chal raha hai, isliye na Loading popup,
     // na dobara "entered the room" patti. Sirf naye join par (reentry = false) pehle jaisa chalta hai.
@@ -1332,7 +1363,7 @@ fun PartyRoomScreen(navController: NavController) {
         VoiceEngine.onPermissionResult(appCtx, granted)
         VoiceEngine.setMic(false) // seat milne tak mic band; seat milte hi neeche wala effect chalu kar dega
         if (granted) {
-            if (pendingSeat >= 0) BackendClient.partySeat(pendingSeat)
+            if (pendingSeat >= 0) { PartyStore.markSeatByUser(); BackendClient.partySeat(pendingSeat) }
         } else {
             toast(context, "Mic permission do taake aap bol saken")
         }
@@ -1425,11 +1456,12 @@ fun PartyRoomScreen(navController: NavController) {
             PartyStore.reset()
         }
     }
-    // Seat par baithte hi mic chalu (pehle baithne par mic band rehta tha). Mute karna ho to mic button se.
+    // Seat par KHUD baithne par mic chalu (tap / mic invite accept). Mute karna ho to mic button se.
+    // Net lag / background / reconnect / auto-rejoin se seat wapas mile to mic ON NAHI hota — hamesha MUTE.
     // Keep karke wapas aane par (pehle se seat par) user ka mute badla nahi jata.
     var wasSeated by remember { mutableStateOf(mySeat >= 0) }
     LaunchedEffect(mySeat >= 0) {
-        if (mySeat >= 0 && !wasSeated) PartyStore.userMicOn = true
+        if (mySeat >= 0 && !wasSeated) PartyStore.userMicOn = PartyStore.consumeSeatIntent()
         wasSeated = mySeat >= 0
     }
     // Mic sirf tab chalta hai jab seat par ho aur user ne mute na kiya ho
@@ -1682,7 +1714,7 @@ fun PartyRoomScreen(navController: NavController) {
                                 st?.isAdmin == true -> seatActionIdx = i
                                 ownerLocked -> toast(context, "This mic is locked by the room owner.")
                                 else -> {
-                                    if (VoiceEngine.hasPermission) BackendClient.partySeat(i)
+                                    if (VoiceEngine.hasPermission) { PartyStore.markSeatByUser(); BackendClient.partySeat(i) }
                                     else { pendingSeat = i; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
                                 }
                             }
@@ -1715,7 +1747,8 @@ fun PartyRoomScreen(navController: NavController) {
             YouTubeInlinePlayer(
                 host = ytHost,
                 canControl = st?.isOwner == true || st?.isAdmin == true,   // controls: owner/admin (server bhi yahi check karta hai)
-                isOwner = st?.isOwner == true,                              // Close (X): sirf owner
+                isOwner = st?.isOwner == true,                              // Close (X): owner
+                isOfficial = st?.isOfficial == true,                        // Close (X): Official ID bhi (kisi bhi room mein)
                 onPickVideo = { showYt = true },                            // Next ki list khatam -> YouTube chunne wala panel
                 lifted = imeUp,                                             // message likhte waqt video ooper, baad mein wapis
                 liftTargetTopPx = seatsTopPx
@@ -2035,6 +2068,7 @@ fun PartyRoomScreen(navController: NavController) {
         // ---- Room panel + Settings (DP par tap) ----
         if (showUpgrade) RoomUpgradeOverlay { showUpgrade = false }
         if (showThemes) RoomThemeOverlay { showThemes = false }
+        if (showRoomLock) RoomLockOverlay { showRoomLock = false }
         if (showShare && st != null) {
             RoomShareDialog(st.roomId, st.name, st.roomAvatar.ifBlank { st.ownerAvatar }, st.ownerGameId) { showShare = false }
         }
@@ -2046,7 +2080,7 @@ fun PartyRoomScreen(navController: NavController) {
                 onDismiss = { showInfo = false },
                 onShare = { showShare = true },
                 onTheme = { if (st?.isOwner == true || st?.isAdmin == true) showThemes = true else toast(context, "Only the room owner or admins can open themes") },
-                onRoomLock = { toast(context, "Room lock is coming soon") },
+                onRoomLock = { if (st?.isOwner == true) showRoomLock = true else toast(context, "Only the room owner can use Room Lock") },
                 onMicMode = {
                     if (st?.isOwner == true) micModeDlg = true else toast(context, "Only the room owner can change this")
                 },
@@ -2064,7 +2098,7 @@ fun PartyRoomScreen(navController: NavController) {
                 ownerLocked = isOwnerLockedSeat,
                 onTake = {
                     seatActionIdx = -1
-                    if (VoiceEngine.hasPermission) BackendClient.partySeat(idx)
+                    if (VoiceEngine.hasPermission) { PartyStore.markSeatByUser(); BackendClient.partySeat(idx) }
                     else { pendingSeat = idx; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
                 },
                 onLockToggle = { seatActionIdx = -1; BackendClient.partySeatLock(idx, !isOwnerLockedSeat) },
@@ -2236,7 +2270,7 @@ fun PartyRoomScreen(navController: NavController) {
             { PartyStore.invite = null }
         ) {
             PartyStore.invite = null
-            if (VoiceEngine.hasPermission) BackendClient.partySeat(inv.seat)
+            if (VoiceEngine.hasPermission) { PartyStore.markSeatByUser(); BackendClient.partySeat(inv.seat) }
             else { pendingSeat = inv.seat; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
         }
     }

@@ -19,12 +19,12 @@ object GameTuning {
     private fun num(key: String): Int? = AppConfigStore.setting(key, "").trim().toIntOrNull()
     private fun v(key: String, def: Int, min: Int, max: Int): Int = (num(key) ?: def).coerceIn(min, max)
 
-    val diceRollMs: Int get() = v("t_dice_roll_ms", 190, 100, 3000)     // dice ghoomne ka waqt
-    val diceAfterMs: Int get() = v("t_dice_after_ms", 100, 0, 2000)     // dice ruknay ke baad pause
+    val diceRollMs: Int get() = v("t_dice_roll_ms", 620, 100, 3000)     // dice ghoomne ka waqt (video: ~620ms tumble)
+    val diceAfterMs: Int get() = v("t_dice_after_ms", 0, 0, 2000)       // dice ruknay ke baad pause (video: number foran dikhta hai)
     // Token ki chaal ab admin panel se control nahi hoti — app mein fixed hai (pehle se thori tez, barabar speed).
     val tokenStepMs: Int get() = 160                                    // token ek cell chalne ka waqt
     val tokenGlideMs: Int get() = tokenStepMs                           // ek step ki slide = step ke barabar (ruk-ruk kar nahi)
-    val tokenOutMs: Int get() = v("t_token_out_ms", 140, 60, 1000)      // yard se nikalna
+    val tokenOutMs: Int get() = v("t_token_out_ms", 420, 60, 1000)      // yard se nikalna (smooth glide, poora waqt)
     val arrowMs: Int get() = v("t_arrow_ms", 480, 100, 2000)            // arrow jump
     val killMs: Int get() = v("t_kill_ms", 1200, 200, 4000)             // kill flash
 

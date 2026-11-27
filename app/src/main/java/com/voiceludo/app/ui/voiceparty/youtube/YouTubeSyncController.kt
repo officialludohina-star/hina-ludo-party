@@ -160,16 +160,18 @@ class YouTubeSyncController(context: Context) {
     // ------------------------------------------------------------------
     fun setRoom(id: String?) {
         if (id == roomId) return
+        val hadRoom = roomId != null
         roomId = id
         lastAppliedSeq = 0L
         known = null
         rollback = null
         releaseRemoteLock()
-        if (id == null) {
-            videoId = null
-            playing = false
-            runJs("ytStop()")
-        }
+        // Room badla ya chhoda: purane room ki video yahan na chale (na awaz aaye), aur uski Prev/Next history bhi na rahe.
+        // Naye room ki video (agar chal rahi ho) server ka snapshot (sync) laa kar load kar deta hai.
+        history.clear()
+        historyIdx = -1
+        updateNav()
+        if (hadRoom || id == null) applyStopped()
     }
 
     fun destroy() {

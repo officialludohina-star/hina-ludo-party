@@ -371,9 +371,14 @@ fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifi
         }
         return
     }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (hasVip) VipTag(t, vipSize)
-        if (hasRoyal) RoyalCrown(royal, royalSize)
-        if (official) OfficialLogo(height = vipSize * 0.8f)
+    // Official ke saath Royal / VIP hon to teeno ek row mein bina kate fit hon (profile column ~138dp): sab thode chhote + barabar gap.
+    val withOthers = official && (hasVip || hasRoyal)
+    val vs = if (withOthers) minOf(vipSize, 26.dp) else vipSize
+    val rs = if (withOthers) minOf(royalSize, 26.dp) else royalSize
+    val oh = if (withOthers) 20.dp else vipSize * 0.8f
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (withOthers) 5.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (hasVip) VipTag(t, vs)
+        if (hasRoyal) RoyalCrown(royal, rs)
+        if (official) OfficialLogo(height = oh)
     }
 }

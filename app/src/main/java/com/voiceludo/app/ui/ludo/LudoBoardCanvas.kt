@@ -212,7 +212,9 @@ private fun BoxTokenWithGlow(
     // Stack mein kai movable token hon to sirf sab se upar wala glow kare
     showGlow: Boolean = true,
     // Is color ka koi token ghar (yard) se bahar nikla hua hai? Nahi to white light nahi chalti.
-    hasTokenOut: Boolean = true
+    hasTokenOut: Boolean = true,
+    // Yard (ghar) mein khade token ko bounce nahi karna — wo apni jagah par jama rehta hai
+    bounceOn: Boolean = true
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "tokenGlow")
     val glowScale by infiniteTransition.animateFloat(
@@ -252,7 +254,7 @@ private fun BoxTokenWithGlow(
         animationSpec = tween(140, easing = LinearEasing),
         label = "bounceMix"
     )
-    val bounceDy = -(tokenSizeDp * (GameTuning.tokenBouncePct / 100f)) * bounceT * bounceMix
+    val bounceDy = if (bounceOn) -(tokenSizeDp * (GameTuning.tokenBouncePct / 100f)) * bounceT * bounceMix else 0.dp
 
     // Fire ring: token ruk jane ke baad ring ko halka sa fade-out ka waqt dene ke liye
     // thori der composition mein rakhte hain (FireRing khud chingariyan bujha deti hai).
@@ -756,12 +758,21 @@ fun LudoBoardCanvas(
                     // taake token achanak (teleport jaisa) nazar aane ke bajaye
                     // saaf tarah "namudar" hota dikhe.
                     val isPopping = state.poppingToken.value == id
-                    val popScale = remember { Animatable(1f) }
+                    // Yard se nikalte waqt token apni yard wali jagah se start cell tak poore
+                    // tokenOutMs mein smooth glide karta hai (pehle sirf 100ms ka pop-in tha).
+                    // openT: 0 = yard slot, 1 = start cell. Size bhi yard-size se normal size tak.
+                    val yardSizeDp = cellDp * (YARD_TOKEN_SIZE_PCT / 100f)
+                    val (yardPx, yardPy) = COLOR_META.getValue(t.color).yard[t.idx]
+                    val yardX = boardSizeDp * ((BOARD_INSET_PCT + (yardPx / 100f) * BOARD_SPAN_PCT + YARD_ADJUST) / 100f) - rawTokenSizeDp / 2
+                    val yardY = boardSizeDp * ((BOARD_INSET_PCT + (yardPy / 100f) * BOARD_SPAN_PCT + YARD_ADJUST) / 100f) - rawTokenSizeDp / 2
+                    val openFromScale = yardSizeDp / rawTokenSizeDp
+                    val openT = remember { Animatable(if (isPopping) 0f else 1f) }
+                    val popScale = remember { Animatable(if (isPopping) openFromScale else 1f) }
                     val popAlpha = remember { Animatable(1f) }
                     LaunchedEffect(isPopping) {
                         if (isPopping) {
-                            popScale.snapTo(0.2f)
-                            popAlpha.snapTo(0.2f)
+                            openT.snapTo(0f)
+                            popScale.snapTo(openFromScale)
                             try {
                                 // User ne kaha token yard se nikalte hi FORAN nazar aana
                                 // chahiye — pehle scale+alpha ek ke baad ek (sequentially,
@@ -770,8 +781,8 @@ fun LudoBoardCanvas(
                                 // teleport jaisa achanak nahi, lekin lagbhag turant nazar
                                 // aata hai.
                                 coroutineScope {
-                                    launch { popScale.animateTo(1f, tween(GameTuning.tokenPopMs, easing = FastOutSlowInEasing)) }
-                                    launch { popAlpha.animateTo(1f, tween(GameTuning.tokenPopMs * 8 / 10, easing = FastOutSlowInEasing)) }
+                                    launch { openT.animateTo(1f, tween(GameTuning.tokenOutMs, easing = FastOutSlowInEasing)) }
+                                    launch { popScale.animateTo(1f, tween(GameTuning.tokenOutMs, easing = FastOutSlowInEasing)) }
                                 }
                             } finally {
                                 // SAFETY NET: agar yeh coroutine beech mein hi cancel ho
@@ -783,6 +794,7 @@ fun LudoBoardCanvas(
                                 // aur token hamesha ke liye halka/ghost jaisa (jaisa
                                 // screenshot mein dikha) reh jata — yehi asal bug tha.
                                 withContext(NonCancellable) {
+                                    openT.snapTo(1f)
                                     popScale.snapTo(1f)
                                     popAlpha.snapTo(1f)
                                 }
@@ -800,8 +812,8 @@ fun LudoBoardCanvas(
                         popScale = popScale.value * vanish,
                         popAlpha = popAlpha.value * vanish,
                         tokenSizeDp = animSize,
-                        animX = { animXState.value },
-                        animY = { animYState.value },
+                        animX = { yardX + (animXState.value - yardX) * openT.value },
+                        animY = { yardY + (animYState.value - yardY) * openT.value },
                         isMovable = isMovable,
                         showGlow = total <= 1 || topMovableOfCell[t.cellKey] == "${t.color}_${t.idx}",
                         hasTokenOut = state.tokens.getValue(t.color).any { it in 0..55 },
@@ -863,7 +875,9 @@ fun LudoBoardCanvas(
                         animX = { animXState.value },
                         animY = { animYState.value },
                         isMovable = isMovable,
-                        hasTokenOut = state.tokens.getValue(color).any { it in 0..55 },
+                        // Yard token ko khulne layak ho (6 aaya) to white circle hamesha dikhe
+                        hasTokenOut = true,
+                        bounceOn = false,
                         isCurrentTurn = isCurrentTurnYard,
                         tokenColor = color,
                         imageUrl = TOKEN_IMG[color],

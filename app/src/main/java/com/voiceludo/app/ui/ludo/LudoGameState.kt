@@ -39,7 +39,9 @@ class LudoGameState(
     val magicOn: Boolean,
     // Is device par jo actual insaan khel raha hai uska color — bekend ke "matched"
     // message se milta hai. Sirf isi color ke tokens/dice is device se control hote hain.
-    val myColor: LudoColor
+    val myColor: LudoColor,
+    // true = dost ki game sirf dekh rahe hain (Social > Watch): roll / move / extra-roll kuch nahi chalta
+    val spectator: Boolean = false
 ) {
     private val scope = CoroutineScope(Dispatchers.Main)
 
@@ -662,7 +664,7 @@ class LudoGameState(
     private var lastLocalRollSoundAt = 0L
 
     fun buyExtraRoll() {
-        if (gameOver.value || currentColor != myColor) return
+        if (spectator || gameOver.value || currentColor != myColor) return
         // Turant (server ke jawab ka intezar kiye bagair) — tap karte hi awaz.
         lastLocalRollSoundAt = android.os.SystemClock.elapsedRealtime()
         SoundManager.playExtraDice()
@@ -673,7 +675,7 @@ class LudoGameState(
     // ---- UI se call hone wale actions — sab kuch seedha bekend ko bhej dete hain ----
 
     fun rollDice() {
-        if (gameOver.value || movable.isNotEmpty() || currentColor != myColor || rollRequested.value || holdPass.value) return
+        if (spectator || gameOver.value || movable.isNotEmpty() || currentColor != myColor || rollRequested.value || holdPass.value) return
         rollRequested.value = true
         // Turant (server ke jawab ka intezar kiye bagair) — tap karte hi awaz,
         // pehle yeh "dice" event ke server se wapis aane tak ruk jati thi jo
@@ -685,7 +687,7 @@ class LudoGameState(
 
     // ---- UI se call hota hai jab self kisi movable token par tap kare ----
     fun tapToken(tokenIdx: Int) {
-        if (currentColor != myColor || tokenIdx !in movable || isMoving.value) return
+        if (spectator || currentColor != myColor || tokenIdx !in movable || isMoving.value) return
         rollChoice.value = null // pichle token ka adha-khula number popup band
         val legalIdxs = legalRollsForToken(tokenOwner, tokenIdx)
         if (legalIdxs.isEmpty()) return

@@ -98,21 +98,42 @@ class YouTubeRoomHost(appCtx: Context) {
                 }
             }
             is ServerMessage.Err -> controller?.onServerError(msg.message)
+            // Room Keep karke (ya chhod kar) doosre room mein gaye: host ko foran naya room batao, warna room screen khulne tak
+            // purane room ki video chalti rehti hai aur naye room ka yt snapshot (room id alag) drop ho jata hai.
+            is ServerMessage.PartyState -> if (!destroyed && msg.roomId != roomId) setRoom(msg.roomId)
             else -> Unit
         }
     }
 
     init { BackendClient.addListener(listener) }
 
+    // Controller (player WebView) kis room ke liye bana tha. Room badalte hi purana player poora khatam (neeche dropController).
+    private var controllerRoom: String? = null
+
     fun setRoom(id: String?) {
+        if (id == roomId) return
         roomId = id
+        // A room se B room (Keep karke / left karke / invite se): A ka player, uski awaz, history, state — kuch bhi B mein na jaye.
+        // Sirf stopVideo() par bharosa nahi: purana WebView hi hata ke B ke liye naya player banta hai (video aaye tab).
+        if (id != null && controller != null && controllerRoom != null && controllerRoom != id) dropController()
+        if (controller != null && id != null && controllerRoom == null) controllerRoom = id
         controller?.setRoom(id)
+    }
+
+    private fun dropController() {
+        val c = controller ?: return
+        controller = null
+        controllerRoom = null
+        (c.webView.parent as? ViewGroup)?.removeView(c.webView)
+        c.setRoom(null)   // video rok do + history saaf
+        c.destroy()
     }
 
     fun ensure(): YouTubeSyncController {
         controller?.let { return it }
         val c = YouTubeSyncController(ctx)
         c.setRoom(roomId)
+        controllerRoom = roomId
         c.send = { type, vid, pos, autoplay ->
             roomId?.let { BackendClient.sendYt(type, it, vid, pos, autoplay) }
         }
@@ -135,7 +156,7 @@ class YouTubeRoomHost(appCtx: Context) {
         parkActivity = if (activity != null) WeakReference(activity) else null
         val c = controller ?: return
         // AndroidView ke dispose ke BAAD lagao (pehle lagane par "already has a parent" ho sakta hai)
-        main.post { if (!destroyed && !uiVisible) attachParked(c.webView) }
+        main.post { if (!destroyed && !uiVisible && controller === c) attachParked(c.webView) }
     }
 
     private fun attachParked(wv: WebView) {
@@ -168,6 +189,7 @@ class YouTubeRoomHost(appCtx: Context) {
             c.destroy()
         }
         controller = null
+        controllerRoom = null
         parkActivity = null
     }
 }
@@ -237,6 +259,8 @@ fun YouTubeInlinePlayer(
     modifier: Modifier = Modifier,
     canControl: Boolean = false,
     isOwner: Boolean = false,
+    // Official ID: kisi bhi room mein sirf Close (X) dikhta hai (baaki controls nahi). Server bhi officials ko hi ijazat deta hai.
+    isOfficial: Boolean = false,
     onPickVideo: () -> Unit = {},
     // lifted = user message type kar raha hai (keyboard khula): video ooper chali jati hai (seats ke ooper tak) aur neeche ki jagah chat ko mil jati hai.
     // Keyboard band hote hi video wapis apni jagah. liftTargetTopPx = ooper kahan tak jaye (window mein Y, px) — seats ka top.
@@ -253,7 +277,8 @@ fun YouTubeInlinePlayer(
     var showAudio by remember { mutableStateOf(false) }   // AUDIO button -> sirf audio language list    // CC button -> subtitles / audio language list (sirf apni screen ke liye)
 
     // Video band ho jaye ya control ki ijazat chali jaye to overlay hata do
-    LaunchedEffect(hasVideo, canControl) { if (!hasVideo || !canControl) showControls = false }
+    val canClose = isOwner || isOfficial
+    LaunchedEffect(hasVideo, canControl, canClose) { if (!hasVideo || !(canControl || canClose)) showControls = false }
     // 4 sec baad controls khud chhup jate hain (seek bar kheenchte waqt nahi)
     LaunchedEffect(showControls, touchTick, dragging) {
         if (showControls && !dragging) {
@@ -307,7 +332,7 @@ fun YouTubeInlinePlayer(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
-                        if (canControl) {
+                        if (canControl || canClose) {
                             showControls = !showControls
                             touchTick++
                         }
@@ -327,10 +352,11 @@ fun YouTubeInlinePlayer(
                 )
             }
 
-            if (canControl && showControls) {
+            if ((canControl || canClose) && showControls) {
                 YtControlsOverlay(
                     c = c,
-                    isOwner = isOwner,
+                    isOwner = canClose,
+                    fullControls = canControl,
                     onTouch = { touchTick++ },
                     onDragging = { dragging = it },
                     onPickVideo = onPickVideo,
@@ -428,7 +454,8 @@ private fun YtLangRow(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun YtControlsOverlay(
     c: YouTubeSyncController,
-    isOwner: Boolean,
+    isOwner: Boolean,          // Close (X) dikhana hai (owner ya official)
+    fullControls: Boolean = true,   // false = sirf Close (official jo owner/admin nahi)
     onTouch: () -> Unit,
     onDragging: (Boolean) -> Unit,
     onPickVideo: () -> Unit,
@@ -457,7 +484,7 @@ private fun YtControlsOverlay(
         }
 
         // Beech ki line: Prev, -10s, Play/Pause, +10s, Next
-        Row(
+        if (fullControls) Row(
             modifier = Modifier.align(Alignment.Center),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -489,7 +516,7 @@ private fun YtControlsOverlay(
         var dragPos by remember { mutableStateOf<Float?>(null) }
         val dur = c.duration.toFloat().coerceAtLeast(1f)
         val shown = (dragPos ?: c.currentTime.toFloat()).coerceIn(0f, dur)
-        Row(
+        if (fullControls) Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()

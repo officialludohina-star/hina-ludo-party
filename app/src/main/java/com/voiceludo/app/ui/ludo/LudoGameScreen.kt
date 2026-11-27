@@ -109,7 +109,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     val myColor = remember(matched) { LudoColor.valueOf(matched.color) }
     val state = remember(matched) {
         // magic: hamesha SERVER ki state se (route ka argument nahi) — warna ek phone par rocket/dice nazar nahi aate
-        LudoGameState(ludoMode, colorList, matched.state.magicOn, myColor).apply {
+        LudoGameState(ludoMode, colorList, matched.state.magicOn, myColor, matched.spectator).apply {
             applyInitialSnapshot(matched.state)
             applyInitialProfiles(matched.profiles)
         }
@@ -124,7 +124,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     // (opponent ke liye nahi, taake unnecessary shor na ho).
     LaunchedEffect(state.turnTimerKey.value) {
         val total = state.turnTimerSeconds.value
-        if (state.turnTimerColor.value != myColor) return@LaunchedEffect
+        if (matched.spectator || state.turnTimerColor.value != myColor) return@LaunchedEffect
         val waitBefore = (total - 3).coerceAtLeast(0)
         delay(waitBefore * 1000L)
         repeat(3) {
@@ -165,12 +165,16 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
         BackendClient.sendMicState(VoiceEngine.micEffective)
     }
     DisposableEffect(matched) {
-        VoiceEngine.start(appCtx)
-        if (!VoiceEngine.hasPermission) micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        onDispose { VoiceEngine.stop() }
+        // Dost ki game dekhne wale ko mic / permission nahi chahiye
+        if (!matched.spectator) {
+            VoiceEngine.start(appCtx)
+            if (!VoiceEngine.hasPermission) micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+        onDispose { if (!matched.spectator) VoiceEngine.stop() }
     }
     // Game shuru hote hi apna mic status doosron ko bata do (thori der baad, taake un ka screen ready ho)
     LaunchedEffect(matched) {
+        if (matched.spectator) return@LaunchedEffect
         delay(1500)
         BackendClient.sendMicState(VoiceEngine.micEffective)
     }
@@ -213,7 +217,19 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 is ServerMessage.Err -> state.rollRequested.value = false
                 // Apna khud ka connection toota — "Reconnecting…" overlay + 30s countdown
                 // shuru; BackendClient khud reconnect hote hi "resume" bhej dega.
-                is ServerMessage.ConnectionClosed -> state.onConnectionLost()
+                is ServerMessage.ConnectionClosed -> {
+                    // Dekhne wale ka socket toota to server ne dekhna band kar diya — seedha wapis
+                    if (matched.spectator) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { navController.safePop() }
+                    } else state.onConnectionLost()
+                }
+                // Dost ki game khatam / sab player chale gaye (sirf dekhne walon ko aata hai)
+                is ServerMessage.WatchEnd -> if (matched.spectator) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        android.widget.Toast.makeText(appCtx, msg.message.ifBlank { "This game has ended." }, android.widget.Toast.LENGTH_SHORT).show()
+                        navController.safePop()
+                    }
+                }
                 // Bekend ne poora room/game state wapis de diya — seedha usi se sync
                 // kar lete hain, koi dobara navigate/re-match nahi karna.
                 is ServerMessage.Resumed -> {
@@ -247,7 +263,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
             // server auto-play karta hai. Sirf user ke jaan-boojh kar nikalne (Exit/back) par leave.
             val act = appCtx as? android.app.Activity
             val systemTeardown = act != null && (act.isChangingConfigurations || act.isFinishing || act.isDestroyed)
-            if (!systemTeardown) BackendClient.leaveRoom()
+            if (!systemTeardown) { if (matched.spectator) BackendClient.watchLeave() else BackendClient.leaveRoom() }
         }
     }
 
@@ -475,7 +491,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
 
         colorList.forEachIndexed { i, color ->
             val pos = positions[i]
-            val isSelf = color == state.myColor
+            val isSelf = color == state.myColor && !state.spectator // dekhne wale ke liye koi seat "self" nahi
             // Server se aaya asal naam/DP (matched.profiles / opponentProfile) —
             // agar kisi wajah se abhi tak na aaya ho (naya opponent, race condition)
             // to fallback "Aap"/"Player N" dikhata hai jaisa pehle tha.
@@ -602,31 +618,28 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                                 ) {
                                     // Gol "reload" arrow ring (panel mein g_rerollRing se badal sakte hain)
                                     // Window chalne tak (2.5 sec) ring lagatar ghoomti hai; khatam hote hi ruk jati hai.
-                                    val spin by rememberInfiniteTransition(label = "rerollSpin").animateFloat(
-                                        initialValue = 0f,
-                                        targetValue = 360f,
-                                        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
-                                        label = "rerollSpinAngle"
-                                    )
                                     RemoteArt(
                                         GameTuning.rerollRingImage(),
-                                        Modifier.fillMaxSize().graphicsLayer { rotationZ = if (rerollActive) spin else 0f },
+                                        Modifier.fillMaxSize(), // video mein arrow wali white ring ghoomti nahi, jami rehti hai
                                         ContentScale.Fit,
                                         "reroll ring"
                                     )
                                     // Dice aane ke baad ka waqt (window) ring ke upar neeli line se ghat'ta hai
                                     Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val sw = 2.5.dp.toPx()
-                                        val inset = size.minDimension * 0.07f
-                                        drawArc(
-                                            color = Color(0xFF6EC3FF),
-                                            startAngle = -90f,
-                                            sweepAngle = 360f * rerollLeft,
-                                            useCenter = false,
-                                            topLeft = Offset(inset, inset),
-                                            size = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2),
-                                            style = Stroke(width = sw, cap = StrokeCap.Round)
-                                        )
+                                        // Video jaisa: ring ke andar green pie, 12 baje se shuru hoke window ke
+                                        // waqt mein ghat'ti jati hai (bacha hua waqt = bacha hua green).
+                                        if (rerollLeft > 0f) {
+                                            val inset = size.minDimension * 0.13f
+                                            drawArc(
+                                                color = Color(0xE65CDE62),
+                                                startAngle = -90f + 360f * (1f - rerollLeft),
+                                                sweepAngle = 360f * rerollLeft,
+                                                useCenter = true,
+                                                topLeft = Offset(inset, inset),
+                                                size = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2),
+                                                style = androidx.compose.ui.graphics.drawscope.Fill
+                                            )
+                                        }
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         // Upar: extra roll ki cost, ya (limit khatam) "Lack"
@@ -793,7 +806,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     Spacer(Modifier.height(4.dp))
                     Text(winNames.joinToString(" & "), color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
                 }
-                if (winnerC != null) {
+                if (winnerC != null && !matched.spectator) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         if (teamWin) "+${formatCoins(totalPool / 2)} coins each" else "+${matched.poolText.ifBlank { formatCoins(totalPool) }} coins won",
@@ -812,7 +825,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     )
                 }
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { SoundManager.playClick(); navController.safePop() }) { Text("Back to Mode Select") }
+                Button(onClick = { SoundManager.playClick(); navController.safePop() }) { Text(if (matched.spectator) "Close" else "Back to Mode Select") }
             }
         }
 
@@ -921,13 +934,14 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
 
         // ==== Neeche ki bar: mic / face (tayyar messages) / chat — screenshot jaisi, dice ke neeche ====
         // Reference screenshot 720px chaudai par bani hai, isliye har size `u` (= screenW/720) se scale hota hai.
-        if (colorList.contains(myColor) && !state.gameOver.value) {
+        if (colorList.contains(myColor) && !state.gameOver.value && !matched.spectator) {
             val u = screenW / 720f
             val btnW = 107 * u
             val btnH = 56 * u
             val gap = 22 * u
             val sideX = 14 * u
-            val bottomPad = screenH * 0.04f
+            // Video (Yalla Ludo) mein buttons ka neeche se faasla 104px / 1616px = 6.44%
+            val bottomPad = screenH * 0.0644f
             val quickMsgs = listOf(
                 "Hello", "Hehehe", "Oops",
                 "Good luck", "Nice move", "Play fast",
