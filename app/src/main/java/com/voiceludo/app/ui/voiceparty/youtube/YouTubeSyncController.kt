@@ -314,6 +314,15 @@ class YouTubeSyncController(context: Context) {
 
     fun note(msg: String) { statusText = msg }
 
+    // WebView window se hat kar wapas lagi (Keep ke baad room mein wapas): agar room ki video chal rahi thi to dobara play (seek nahi).
+    fun resyncAfterReattach() {
+        val k = known ?: return
+        if (destroyed || !k.playing || videoId == null) return
+        main.postDelayed({
+            if (!destroyed && playerReady && !playing && (duration <= 0.0 || duration - currentTime > 2.0)) runJs("ytApply(-1, true)")
+        }, 600)
+    }
+
     // ---- Subtitles / audio language (local) ----
     fun refreshTracks() { runJs("ytTracks()") }
 

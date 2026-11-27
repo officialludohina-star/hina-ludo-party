@@ -1,7 +1,16 @@
 package com.voiceludo.app.ui.voiceparty.youtube
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.os.Handler
+import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.widget.FrameLayout
+import java.lang.ref.WeakReference
+import com.voiceludo.app.ui.voiceparty.PartyStore
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,9 +77,32 @@ import com.voiceludo.app.net.ServerMessage
 //   ... mic seats ke neeche:  YouTubeInlinePlayer(ytHost)
 //   ... panel:  YouTubeRoomPanel(controller = ytHost.ensure(), ...)
 // ============================================================================
-class YouTubeRoomHost(private val ctx: Context) {
+class YouTubeRoomHost(appCtx: Context) {
+    private val ctx: Context = appCtx.applicationContext
     var controller by mutableStateOf<YouTubeSyncController?>(null); private set
     private var roomId: String? = null
+    private var destroyed = false
+    private val main = Handler(Looper.getMainLooper())
+
+    // Room screen band (Keep) hone par WebView isi Activity ki window mein (screen ke bahar) laga rehta hai.
+    private var uiVisible = false
+    private var parkActivity: WeakReference<Activity>? = null
+
+    // Server ke yt_* events host KHUD sunta hai (room screen band / Keep hone par bhi), taake video sync mein rahe.
+    private val listener: ServerListener = { msg ->
+        when (msg) {
+            is ServerMessage.YouTube -> {
+                val rid = roomId
+                if (!destroyed && rid != null && msg.ev.roomId == rid) {
+                    ensure().onRemote(msg.ev, BackendClient.gameId)
+                }
+            }
+            is ServerMessage.Err -> controller?.onServerError(msg.message)
+            else -> Unit
+        }
+    }
+
+    init { BackendClient.addListener(listener) }
 
     fun setRoom(id: String?) {
         roomId = id
@@ -85,42 +117,107 @@ class YouTubeRoomHost(private val ctx: Context) {
             roomId?.let { BackendClient.sendYt(type, it, vid, pos, autoplay) }
         }
         controller = c
+        // Room Keep mein ho (screen band) aur ab video aayi: WebView ko foran window mein lagao, warna player start nahi hota
+        if (!uiVisible && parkActivity?.get() != null) attachParked(c.webView)
         return c
     }
 
-    fun destroy() {
-        controller?.setRoom(null)
-        controller?.destroy()
-        controller = null
+    // Room screen dikh rahi hai: WebView ab YouTubeInlinePlayer (AndroidView) ka hai
+    fun uiShown() {
+        uiVisible = true
+        parkActivity = null
     }
+
+    // Room screen band hui lekin room Keep hai: WebView Activity ki window mein (screen ke bahar) laga do.
+    // Detached WebView mein video/awaz band ho jati hai; window mein laga rahe to chalti rehti hai.
+    fun park(activity: Activity?) {
+        uiVisible = false
+        parkActivity = if (activity != null) WeakReference(activity) else null
+        val c = controller ?: return
+        // AndroidView ke dispose ke BAAD lagao (pehle lagane par "already has a parent" ho sakta hai)
+        main.post { if (!destroyed && !uiVisible) attachParked(c.webView) }
+    }
+
+    private fun attachParked(wv: WebView) {
+        val act = parkActivity?.get() ?: return
+        val decor = act.window?.decorView as? ViewGroup ?: return
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        wv.visibility = View.VISIBLE
+        // Size kam az kam player jitni (480x270): chhoti WebView mein player start hi nahi hota. Screen ke bahar, kisi ko dikhta nahi.
+        wv.translationX = -10000f
+        decor.addView(wv, FrameLayout.LayoutParams(480, 270))
+        wv.onResume()
+    }
+
+    // Room screen wapas aayi / video screen bani: WebView window se nikal kar AndroidView ko do
+    fun takeWebView(c: YouTubeSyncController): WebView {
+        val wv = c.webView
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        wv.translationX = 0f
+        c.resyncAfterReattach()   // window se nikal kar wapas lagane par kuch phones par video ruk jati hai: room ka state dobara lagao
+        return wv
+    }
+
+    fun destroy() {
+        if (destroyed) return
+        destroyed = true
+        BackendClient.removeListener(listener)
+        controller?.let { c ->
+            (c.webView.parent as? ViewGroup)?.removeView(c.webView)
+            c.setRoom(null)
+            c.destroy()
+        }
+        controller = null
+        parkActivity = null
+    }
+}
+
+// Process-level: room Keep hone par room screen jaati hai lekin YouTube host zinda rehta hai.
+// Destroy tab hota hai jab room sach mein chhoda jaye (PartyStore.reset / fullReset, Exit, bubble ka X, Activity destroy).
+object YouTubeRoomHostHolder {
+    private var host: YouTubeRoomHost? = null
+
+    fun obtain(ctx: Context): YouTubeRoomHost {
+        host?.let { return it }
+        val h = YouTubeRoomHost(ctx)
+        host = h
+        return h
+    }
+
+    fun destroy() {
+        val h = host ?: return
+        host = null
+        if (Looper.myLooper() == Looper.getMainLooper()) h.destroy()
+        else Handler(Looper.getMainLooper()).post { h.destroy() }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
 fun rememberYouTubeRoomHost(roomId: String?): YouTubeRoomHost {
     val ctx = LocalContext.current
-    val host = remember { YouTubeRoomHost(ctx) }
+    val host = remember { YouTubeRoomHostHolder.obtain(ctx) }
 
     DisposableEffect(roomId) {
         host.setRoom(roomId)
-        val listener: ServerListener = { msg ->
-            when (msg) {
-                is ServerMessage.YouTube -> {
-                    if (roomId != null && msg.ev.roomId == roomId) {
-                        host.ensure().onRemote(msg.ev, BackendClient.gameId)
-                    }
-                }
-                is ServerMessage.Err -> {
-                    host.controller?.onServerError(msg.message)
-                }
-                else -> Unit
-            }
-        }
-        BackendClient.addListener(listener)
-        onDispose { BackendClient.removeListener(listener) }
+        onDispose { }
     }
 
-    // Room screen chhodte waqt player WebView band
-    DisposableEffect(Unit) { onDispose { host.destroy() } }
+    // Room screen jab tak dikh rahi hai WebView uska; chhodte waqt:
+    //  - Keep  -> host aur WebView zinda (video + awaz chalti rehti hai, bubble se wapas aane par wahi video)
+    //  - Exit / room band -> sab destroy
+    DisposableEffect(Unit) {
+        host.uiShown()
+        onDispose {
+            if (PartyStore.kept && PartyStore.state != null) host.park(ctx.findActivity())
+            else YouTubeRoomHostHolder.destroy()
+        }
+    }
 
     return host
 }
@@ -186,7 +283,7 @@ fun YouTubeInlinePlayer(
         // NOTE: yahan clip(RoundedCornerShape) jaan-boojh kar nahi hai. WebView ke upar rounded clip
         // hardware video ko kaala kar sakta hai.
         AndroidView(
-            factory = { c.webView },
+            factory = { host.takeWebView(c) },
             // Dikhne wali video ke waqt WebView ko pakka "visible + resumed" rakho (detached/paused WebView mein tasveer nahi banti)
             update = { v ->
                 if (hasVideo) {

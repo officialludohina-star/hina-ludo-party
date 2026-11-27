@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
+import android.view.View
 import android.util.Log
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
@@ -64,6 +65,12 @@ internal fun ytBaseUrl(context: Context): String = "https://" + context.packageN
 private const val H264_ONLY_JS = """
 (function () {
   try {
+    // BACKGROUND PLAYBACK: app background / screen off / room Keep par page "hidden" na lage, taake YouTube khud pause na kare
+    try {
+      Object.defineProperty(document, 'hidden', { get: function () { return false; }, configurable: true });
+      Object.defineProperty(document, 'visibilityState', { get: function () { return 'visible'; }, configurable: true });
+      document.addEventListener('visibilitychange', function (e) { e.stopImmediatePropagation(); }, true);
+    } catch (e0) {}
     var bad = /vp0?9|vp0?8|av01|av1/i;
     var ms = window.MediaSource || window.WebKitMediaSource;
     if (ms && ms.isTypeSupported) {
@@ -293,6 +300,13 @@ private class YtWebView(context: Context, private val onSized: (Int, Int) -> Uni
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         onSized(w, h)
+    }
+
+    // BACKGROUND PLAYBACK: app home / app-switch / screen off par window GONE/INVISIBLE hoti hai aur WebView video+awaz rok deta hai.
+    // Yahan wo signal WebView tak jane hi nahi dete -> YouTube room mein chalta rehta hai (VoiceService foreground service process zinda rakhti hai).
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        if (visibility == View.GONE || visibility == View.INVISIBLE) return
+        super.onWindowVisibilityChanged(visibility)
     }
 }
 

@@ -54,6 +54,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -128,13 +132,12 @@ private val CENTER_ARROW_SPOTS = listOf(
     ArrowSpot(32.0f, 52.0f, 15.0f, 180f)
 )
 
-// Quick/Master mode ke 4 block-cell icons (panel se test kiya hua final: size +8,
-// left/right -4, up/down 0 — ab permanent bake, panel hata diya gaya hai)
-private val BLOCK_ICON_SPOTS = listOf(
-    ArrowSpot(38.6f, -1f, 23f, 0f),
-    ArrowSpot(-1f, 39.6f, 22f, 271f),
-    ArrowSpot(78.2f, 38.6f, 23f, 89f),
-    ArrowSpot(38.6f, 79.2f, 23f, 0f)
+// BLOCK nishan ka color = us color ke ghar ka color (yellow thoda gehra, safed par saaf dikhe)
+private val BLOCK_SIGN_COLOR: Map<LudoColor, Color> = mapOf(
+    LudoColor.GREEN to Color(0xFF2FBF5A),
+    LudoColor.YELLOW to Color(0xFFF5B800),
+    LudoColor.BLUE to Color(0xFF2A8AFF),
+    LudoColor.RED to Color(0xFFFF4A4A)
 )
 
 // Ek path token (ring ya stretch par) ka poora record — render se pehle group/stack
@@ -481,21 +484,31 @@ fun LudoBoardCanvas(
                 }
         }
 
-        // Quick/Master mode: block-cell icons
+        // Quick/Master mode: har color ke ghar ke andar, home stretch ke PEHLE cell par "BLOCK" ka nishan
+        // (gate se ek step aage). Nishan ka color usi color ka hai jiska ghar hai.
+        // Jis color ne koi token KILL kar liya, uska block hat jata hai (state.killedOnce).
         if (state.mode == LudoMode.QUICK || state.mode == LudoMode.MASTER) {
-            BLOCK_ICON_SPOTS.forEach { spot ->
-                val iconSize = boardSizeDp * (spot.widthPct / 100f)
-                AsyncImage(
-                    model = QUICK_BLOCK_ICON,
-                    contentDescription = "block",
-                    modifier = Modifier
-                        .size(iconSize)
-                        .offset(
-                            x = boardSizeDp * (spot.leftPct / 100f),
-                            y = boardSizeDp * (spot.topPct / 100f)
-                        )
-                        .graphicsLayer(rotationZ = spot.rotateDeg)
-                )
+            state.players.forEach { color ->
+                if (color in state.killedOnce) return@forEach
+                val rc = COLOR_META.getValue(color).stretch.first()
+                val signColor = BLOCK_SIGN_COLOR.getValue(color)
+                val signDp = cellDp * 0.86f
+                val x = boardSizeDp * (BOARD_INSET_PCT / 100f) + cellDp * rc.col + (cellDp - signDp) / 2
+                val y = boardSizeDp * (BOARD_INSET_PCT / 100f) + cellDp * rc.row + (cellDp - signDp) / 2
+                Canvas(Modifier.size(signDp).offset(x = x, y = y)) {
+                    val w = size.width
+                    val ring = w * 0.13f
+                    val r = (w - ring) / 2f
+                    val c = Offset(w / 2f, w / 2f)
+                    drawCircle(Color(0xE6FFFFFF), radius = r)                                   // safed andar
+                    drawCircle(signColor, radius = r, style = Stroke(width = ring))             // ghar ke color ki ring
+                    val d = r * 0.70f                                                           // tirchi patti (block sign)
+                    drawLine(
+                        signColor,
+                        Offset(c.x - d, c.y - d), Offset(c.x + d, c.y + d),
+                        strokeWidth = ring, cap = StrokeCap.Round
+                    )
+                }
             }
         }
 

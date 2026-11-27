@@ -35,7 +35,7 @@ internal val HTTP_BASE = WS_URL.removeSuffix("/ws").replaceFirst("wss://", "http
 // Bekend ke "profiles" map / "opponentProfile" event / "auth" response mein aane
 // wala har player ka naam + avatar (avatar hamesha ek hosted URL hoti hai, kabhi
 // base64 nahi — README ke mutabiq).
-data class Profile(val name: String, val avatar: String, val frame: String = "")
+data class Profile(val name: String, val avatar: String, val frame: String = "", val royal: Int = 0, val vip: String = "")
 
 // Game mein kisi player ki DP par tap karne par server se aane wala card (profile + win/lose stats).
 // loaded=false = abhi server se aaya nahi (card khulte hi naam/DP local se dikhate hain, baaki "-").
@@ -115,7 +115,9 @@ data class GameSnapshot(
     // teams = color -> "A"/"B".
     val moveColor: String? = null,
     val team: Boolean = false,
-    val teams: Map<String, String> = emptyMap()
+    val teams: Map<String, String> = emptyMap(),
+    // Quick/Master: jin colors ne kill kar liya (BLOCK ka nishan hat jata hai)
+    val hasKilled: List<String> = emptyList()
 )
 
 // ---- Events screen (Daily Reward / Tasks / Level Reward / Gold Chest / VIP) ----
@@ -310,7 +312,7 @@ sealed class ServerMessage {
     data class OpponentLeft(val color: String) : ServerMessage()
     // Kisi opponent ne mid-game apna naam/avatar badla (updateProfile bheja) —
     // isay real-time update karne ke liye.
-    data class OpponentProfile(val color: String, val name: String, val avatar: String, val frame: String = "") : ServerMessage()
+    data class OpponentProfile(val color: String, val name: String, val avatar: String, val frame: String = "", val royal: Int = 0, val vip: String = "") : ServerMessage()
     // DP par tap ka jawab: us player ka card (bio, gender, wins/losses, win rate).
     data class PlayerCardMsg(val color: String, val card: PlayerCardData) : ServerMessage()
     // In-game chat — doosre player ne message likha, foran screen par dikhane ke liye.
@@ -1392,7 +1394,10 @@ object BackendClient {
                 val m = mutableMapOf<String, String>()
                 t.keys().forEach { k -> m[k] = t.optString(k) }
                 m
-            } ?: emptyMap()
+            } ?: emptyMap(),
+            hasKilled = obj.optJSONObject("hasKilled")?.let { hk ->
+                hk.keys().asSequence().filter { hk.optBoolean(it, false) }.toList()
+            } ?: emptyList()
         )
     }
 
@@ -1401,7 +1406,7 @@ object BackendClient {
         val out = mutableMapOf<String, Profile>()
         obj.keys().forEach { color ->
             val p = obj.optJSONObject(color) ?: return@forEach
-            out[color] = Profile(name = p.optString("name"), avatar = p.optString("avatar"), frame = p.optString("frame"))
+            out[color] = Profile(name = p.optString("name"), avatar = p.optString("avatar"), frame = p.optString("frame"), royal = p.optInt("royal"), vip = p.optString("vip"))
         }
         return out
     }
@@ -1554,7 +1559,9 @@ object BackendClient {
                     color = obj.optString("color"),
                     name = obj.optString("name"),
                     avatar = obj.optString("avatar"),
-                    frame = obj.optString("frame")
+                    frame = obj.optString("frame"),
+                    royal = obj.optInt("royal"),
+                    vip = obj.optString("vip")
                 )
                 "playerCard" -> {
                     val c = obj.optJSONObject("card")

@@ -398,6 +398,7 @@ object PartyStore {
 
     // Doosre ID se login / logout par: pichle user ka sab kuch (chat, rooms, list) saaf — kuch bhi naye user ko nahi dikhta.
     fun fullReset() {
+        com.voiceludo.app.ui.voiceparty.youtube.YouTubeRoomHostHolder.destroy() // room chhoda: YouTube player bhi band
         state = null
         info = null
         joinBanner = null
@@ -420,6 +421,7 @@ object PartyStore {
     }
 
     fun reset() {
+        com.voiceludo.app.ui.voiceparty.youtube.YouTubeRoomHostHolder.destroy() // room chhoda: YouTube player bhi band
         // Room left: chat saaf, taake dobara aane par room clean mile (purani chat / gift lines nahi)
         chat.clear()
         chatRoomId = null

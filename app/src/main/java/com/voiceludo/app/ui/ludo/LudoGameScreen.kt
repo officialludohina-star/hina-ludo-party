@@ -140,7 +140,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     // DP/naam poori game mein kabhi load hi nahi hota tha.
     LaunchedEffect(matched) {
         BackendClient.consumeCachedOpponentProfiles().forEach { p ->
-            state.onOpponentProfile(p.color, p.name, p.avatar, p.frame)
+            state.onOpponentProfile(p.color, p.name, p.avatar, p.frame, p.royal, p.vip)
         }
     }
 
@@ -203,7 +203,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 is ServerMessage.Events -> { state.onConnectionRestored(); state.onServerEvents(msg.events, msg.state) }
                 // Doosra player game chhod jaye to bhi koi alag notice nahi — sirf game ka natija (win/lose) aata hai.
                 is ServerMessage.OpponentLeft -> {}
-                is ServerMessage.OpponentProfile -> state.onOpponentProfile(msg.color, msg.name, msg.avatar, msg.frame)
+                is ServerMessage.OpponentProfile -> state.onOpponentProfile(msg.color, msg.name, msg.avatar, msg.frame, msg.royal, msg.vip)
                 is ServerMessage.TurnTimer -> state.onTurnTimer(msg.color, msg.seconds)
                 is ServerMessage.Wallet -> msg.message?.let { walletMsg = it }
                 is ServerMessage.PlayerCardMsg -> if (msg.color.equals(cardColor, ignoreCase = true)) cardData = msg.card
@@ -521,6 +521,8 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         name = name,
                         avatarUrl = avatarUrl,
                         frameId = serverProfile?.frame.orEmpty(),
+                        royal = serverProfile?.royal ?: 0,
+                        vip = serverProfile?.vip.orEmpty(),
                         color = color,
                         rank = state.rankBadge[color],
                         // Yeh player ki abhi 12-second turn timer chal rahi hai to
@@ -1146,7 +1148,9 @@ private fun PlayerProfileBox(
     chatKey: String = "",
     alignEnd: Boolean = false,
     onAvatarClick: (() -> Unit)? = null,
-    frameId: String = ""
+    frameId: String = "",
+    royal: Int = 0,
+    vip: String = ""
 ) {
     Column(
         modifier = Modifier.width(66.dp),
@@ -1202,6 +1206,13 @@ private fun PlayerProfileBox(
                             .clickable { onAvatarClick() }
                     )
                 }
+            }
+            // VIP (Knight/Baron) aur Royal badge — har player ke DP ke upar-left (apna bhi, opponent ka bhi)
+            if (royal in 1..5 || vip.isNotEmpty()) {
+                com.voiceludo.app.ui.voiceparty.DpBadgeRow(
+                    royal = royal, vip = vip, vipSize = 18.dp, royalSize = 18.dp,
+                    modifier = Modifier.align(Alignment.TopStart).offset(x = (-8).dp, y = (-9).dp)
+                )
             }
             // Bolte waqt awaaz ke signal ki bars avatar ke side par (deewar ki taraf nahi, board ki taraf)
             if (speaking && GameTuning.speakFx) {

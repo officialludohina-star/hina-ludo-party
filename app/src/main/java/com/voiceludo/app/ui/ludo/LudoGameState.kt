@@ -113,6 +113,8 @@ class LudoGameState(
     var landedTokenKey = mutableStateOf<String?>(null)
     var landedTick = mutableStateOf(0)
     var killedColors = mutableStateOf<Set<String>>(emptySet())
+    // Jin colors ne is game mein koi token KILL kar liya — Quick/Master mein inka BLOCK ka nishan board se hat jata hai.
+    val killedOnce = mutableStateListOf<LudoColor>()
 
     var gameOver = mutableStateOf(false)
     var winnerText = mutableStateOf("")
@@ -219,8 +221,16 @@ class LudoGameState(
         }
     }
 
-    fun onOpponentProfile(colorName: String, name: String, avatar: String, frame: String = "") {
-        runCatching { LudoColor.valueOf(colorName) }.getOrNull()?.let { profiles[it] = Profile(name, avatar, frame) }
+    fun onOpponentProfile(colorName: String, name: String, avatar: String, frame: String = "", royal: Int = 0, vip: String = "") {
+        runCatching { LudoColor.valueOf(colorName) }.getOrNull()?.let { c ->
+            // Message mein Royal/VIP na aaye to pehle wale badge rehne do (game ke beech koi badge nahi khota)
+            val old = profiles[c]
+            profiles[c] = Profile(
+                name, avatar, frame,
+                royal = if (royal > 0) royal else old?.royal ?: 0,
+                vip = vip.ifEmpty { old?.vip.orEmpty() }
+            )
+        }
     }
 
     // ---- Turn timer — bekend har turn (roll ya pending-move) shuru hote hi 12-second
@@ -566,6 +576,7 @@ class LudoGameState(
         if (e.reachedHome) SoundManager.playFirework()
 
         if (e.captured.isNotEmpty()) {
+            if (color !in killedOnce) killedOnce.add(color)
             val g = globalCellOf(color, e.to)
             killerFlashPos.value = g
             killedFlashPos.value = g
@@ -607,6 +618,14 @@ class LudoGameState(
             moveColor.value = snap.moveColor
                 ?.let { runCatching { LudoColor.valueOf(it) }.getOrNull() }
                 ?.takeIf { it != currentColor }
+        }
+
+        // Quick/Master: server ke hisaab se jin colors ne kill kar liya unka BLOCK hatao (reconnect par bhi sahi).
+        // Chalte token ke dauran skip: us move ka kill event animation ke waqt khud jod deta hai.
+        if (!isMoving.value) {
+            snap.hasKilled.forEach { k ->
+                runCatching { LudoColor.valueOf(k) }.getOrNull()?.let { if (it !in killedOnce) killedOnce.add(it) }
+            }
         }
 
         savedRolls.clear()

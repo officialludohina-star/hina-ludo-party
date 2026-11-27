@@ -455,5 +455,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         com.voiceludo.app.audio.SoundManager.release()
+        com.voiceludo.app.ui.voiceparty.youtube.YouTubeRoomHostHolder.destroy()
     }
 }

@@ -19,8 +19,8 @@ object GameTuning {
     private fun num(key: String): Int? = AppConfigStore.setting(key, "").trim().toIntOrNull()
     private fun v(key: String, def: Int, min: Int, max: Int): Int = (num(key) ?: def).coerceIn(min, max)
 
-    val diceRollMs: Int get() = v("t_dice_roll_ms", 260, 100, 3000)     // dice ghoomne ka waqt
-    val diceAfterMs: Int get() = v("t_dice_after_ms", 150, 0, 2000)     // dice ruknay ke baad pause
+    val diceRollMs: Int get() = v("t_dice_roll_ms", 190, 100, 3000)     // dice ghoomne ka waqt
+    val diceAfterMs: Int get() = v("t_dice_after_ms", 100, 0, 2000)     // dice ruknay ke baad pause
     // Token ki chaal ab admin panel se control nahi hoti — app mein fixed hai (pehle se thori tez, barabar speed).
     val tokenStepMs: Int get() = 160                                    // token ek cell chalne ka waqt
     val tokenGlideMs: Int get() = tokenStepMs                           // ek step ki slide = step ke barabar (ruk-ruk kar nahi)
@@ -29,7 +29,7 @@ object GameTuning {
     val killMs: Int get() = v("t_kill_ms", 1200, 200, 4000)             // kill flash
 
     // Panel (Game tab) se: sab dice / sab token ka size (%), 100 = jaisa abhi hai
-    val diceScalePct: Int get() = v("t_dice_scale", 100, 30, 300)
+    val diceScalePct: Int get() = v("t_dice_scale", 115, 30, 300)
     val tokenScalePct: Int get() = v("t_token_scale", 100, 40, 250)
     // Token jab chal raha ho to kitna bada dikhe (%) — 100 = same size. Ruk jane par wapis normal.
     val moveScalePct: Int get() = v("t_move_scale", 120, 100, 200)

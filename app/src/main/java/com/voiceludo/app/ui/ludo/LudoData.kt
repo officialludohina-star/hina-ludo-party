@@ -214,9 +214,8 @@ const val BET_PLUS_ICON_DISABLED = "file:///android_asset/img/regression-coin-ad
 const val MAGIC_DICE_ICON = "file:///android_asset/img/golden-dice-big.webp"
 const val MAGIC_ROCKET_ICON = "file:///android_asset/img/rocket.webp"
 
-// Arrow mode ka center diagonal arrow overlay, Quick mode ka block-cell icon (board par)
+// Arrow mode ka center diagonal arrow overlay
 const val ARROW_CENTER_ICON = "file:///android_asset/img/1000100827-removebg-preview.png"
-const val QUICK_BLOCK_ICON = "file:///android_asset/img/file-000000002f0c8211aadf26f528f26971.png"
 
 // Bekend (hub.go: "const ReconnectGraceSeconds = 30") itni der tak disconnect
 // hue player ki jagah room mein reserve rakhta hai. Yeh value yahan bhi WAHI
