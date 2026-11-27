@@ -4,168 +4,128 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntSize
+import com.voiceludo.app.R
+import kotlin.math.roundToInt
 
-// OFFICIAL logo (web wale logo ka Compose version): sunehri patti, andar laal chamakdar
-// patti, upar-neeche patli sunehri lakeeren aur "OFFICIAL" likha hua.
-// Sirf Official ID wale user ke room card par dikhta hai (party_user_card -> official_user).
+// OFFICIAL badge: ab PEELA (yellow) badge — res/drawable-nodpi/official_badge.png (transparent PNG).
+// Purana laal wala Canvas badge hata diya gaya hai. Pure app mein jahan bhi OfficialLogo(...) lagta hai
+// (room card, join strip, chat, Social list, profile page, DP badge row) wahan yehi naya badge aayega.
+// Animation: badge ke andar do chamakdar patti left se right guzarti hain + chhote sparkle (sab badge ke aakaar ke andar hi).
+// Signature same hai: OfficialLogo(height, modifier) — width image ke aspect ratio se khud nikalti hai.
+
+private const val SWEEP_MS = 2400
+private const val TWINKLE_MS = 3200
+
+// (x, y, size) — badge ke andar relative jagah (0..1) aur sparkle ka size; delay = alag phase
+private data class Spark(val fx: Float, val fy: Float, val size: Float, val phase: Float)
+
+private val sparks = listOf(
+    Spark(0.103f, 0.157f, 1.5f, 0.00f),
+    Spark(0.927f, 0.148f, 1.4f, 0.28f),
+    Spark(0.220f, 0.358f, 1.1f, 0.12f),
+    Spark(0.512f, 0.323f, 1.0f, 0.41f),
+    Spark(0.781f, 0.419f, 1.1f, 0.59f),
+    Spark(0.369f, 0.760f, 1.2f, 0.75f),
+    Spark(0.696f, 0.769f, 1.2f, 0.19f),
+    Spark(0.094f, 0.803f, 1.0f, 0.53f),
+    Spark(0.918f, 0.812f, 1.1f, 0.88f),
+    Spark(0.575f, 0.148f, 0.9f, 0.66f)
+)
+
+private fun starPath(): Path = Path().apply {
+    // 4 nukeele wala sitara (radius 16)
+    moveTo(0f, -16f); lineTo(3.6f, -3.6f); lineTo(16f, 0f); lineTo(3.6f, 3.6f)
+    lineTo(0f, 16f); lineTo(-3.6f, 3.6f); lineTo(-16f, 0f); lineTo(-3.6f, -3.6f); close()
+}
+
+private fun DrawScope.sweepBand(p: Float, bandW: Float, slant: Float, color: Color) {
+    val h = size.height
+    val x = -bandW - slant + (size.width + bandW + slant * 2f) * p
+    val band = Path().apply {
+        moveTo(x + slant, 0f)
+        lineTo(x + slant + bandW, 0f)
+        lineTo(x + bandW, h)
+        lineTo(x, h)
+        close()
+    }
+    // SrcAtop: chamak sirf badge ke pixels par aati hai (transparent kinaron par nahi)
+    drawPath(band, color, blendMode = BlendMode.SrcAtop)
+}
+
 @Composable
 fun OfficialLogo(height: Dp, modifier: Modifier = Modifier) {
-    val width = height * 3.4f
-    // Lighting effect: chamakdar roshni ki patti har ~2.8 sec mein left se right guzarti hai (beech mein thoda ruk kar)
-    val shine = rememberInfiniteTransition(label = "officialShine").animateFloat(
+    val img: ImageBitmap = ImageBitmap.imageResource(R.drawable.official_badge)
+    val width = height * (img.width.toFloat() / img.height.toFloat())
+    val star = remember { starPath() }
+
+    val tr = rememberInfiniteTransition(label = "officialBadge")
+    val sweep = tr.animateFloat(
         initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = keyframes {
-                durationMillis = 2800
-                0f at 0 using LinearEasing
-                1f at 1300 using LinearEasing
-                1f at 2800
-            },
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "officialShineP"
+        animationSpec = infiniteRepeatable(tween(SWEEP_MS, easing = LinearEasing), RepeatMode.Restart),
+        label = "officialSweep"
     )
-    Box(modifier.width(width).height(height), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val notch = h * 0.28f      // dono taraf ka nukeela kinara (bahar)
-            val pad = h * 0.045f       // sunehri patti ki motai
-            val innerNotch = h * 0.23f // andar wali laal patti ka nukeela kinara
+    val twinkle = tr.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(TWINKLE_MS, easing = LinearEasing), RepeatMode.Restart),
+        label = "officialTwinkle"
+    )
 
-            // Sunehri bahari patti
-            val gold = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w, 0f)
-                lineTo(w - notch, h / 2f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                lineTo(notch, h / 2f)
-                close()
-            }
-            drawPath(
-                gold,
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to Color(0xFFFFF6C2),
-                        0.30f to Color(0xFFF5B50A),
-                        0.62f to Color(0xFFB8780A),
-                        1f to Color(0xFFFFE27A)
-                    ),
-                    startY = 0f,
-                    endY = h
-                )
-            )
+    Canvas(
+        modifier
+            .size(width, height)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    ) {
+        val w = size.width
+        val h = size.height
 
-            // Andar ki laal patti
-            val l = pad
-            val r = w - pad
-            val t = pad
-            val b = h - pad
-            val red = Path().apply {
-                moveTo(l, t)
-                lineTo(r, t)
-                lineTo(r - innerNotch, h / 2f)
-                lineTo(r, b)
-                lineTo(l, b)
-                lineTo(l + innerNotch, h / 2f)
-                close()
-            }
-            drawPath(
-                red,
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to Color(0xFFF0384A),
-                        0.70f to Color(0xFFA3121F),
-                        1f to Color(0xFF8A0E1A)
-                    ),
-                    startY = t,
-                    endY = b
-                )
-            )
-            // Upar ki halki chamak (laal patti ke andar hi)
-            clipPath(red) {
-                drawRect(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.28f), Color.Transparent),
-                        startY = t,
-                        endY = t + (b - t) * 0.46f
-                    ),
-                    topLeft = Offset(l, t),
-                    size = Size(r - l, (b - t) * 0.46f)
-                )
-            }
-            // Upar-neeche sunehri lakeeren
-            val line = h * 0.07f
-            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFFFD54A), Color(0xFFFFD54A), Color.Transparent)),
-                topLeft = Offset(w * 0.12f, line), size = Size(w * 0.76f, h * 0.02f))
-            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFFFD54A), Color(0xFFFFD54A), Color.Transparent)),
-                topLeft = Offset(w * 0.12f, h - line - h * 0.02f), size = Size(w * 0.76f, h * 0.02f))
-        }
-        Text(
-            "OFFICIAL",
-            color = Color.White,
-            fontSize = (height.value * 0.36f).sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = (height.value * 0.06f).sp,
-            style = TextStyle(
-                shadow = Shadow(color = Color(0xFF6B0A12), offset = Offset(0f, 1.5f), blurRadius = 0f)
-            )
+        // 1) Peela badge (aapka diya hua)
+        drawImage(
+            image = img,
+            dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+            filterQuality = FilterQuality.High
         )
-        // Roshni ki chamak: logo ke aakaar ke andar hi (clip), text ke UPAR bhi guzarti hai
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val notch = h * 0.28f
-            val outline = Path().apply {
-                moveTo(0f, 0f); lineTo(w, 0f); lineTo(w - notch, h / 2f); lineTo(w, h)
-                lineTo(0f, h); lineTo(notch, h / 2f); close()
-            }
-            val bandW = w * 0.20f
-            val slant = h * 0.55f
-            val x = -bandW - slant + (w + bandW * 2f + slant * 2f) * shine.value
-            val band = Path().apply {
-                moveTo(x + slant, 0f)
-                lineTo(x + slant + bandW, 0f)
-                lineTo(x + bandW, h)
-                lineTo(x, h)
-                close()
-            }
-            clipPath(outline) {
-                drawPath(
-                    band,
-                    Brush.horizontalGradient(
-                        colorStops = arrayOf(
-                            0f to Color.Transparent,
-                            0.5f to Color.White.copy(alpha = 0.85f),
-                            1f to Color.Transparent
-                        ),
-                        startX = x,
-                        endX = x + slant + bandW
-                    )
-                )
+
+        // 2) Do chamakdar patti (halki chauri + patli safed), aadhe-aadhe phase ke fark se
+        val slant = h * 0.40f
+        val s1 = sweep.value
+        val s2 = (sweep.value + 0.5f) % 1f
+        sweepBand(s1, w * 0.19f, slant, Color(0xFFFFFBE6).copy(alpha = 0.30f))
+        sweepBand(s1, w * 0.04f, slant, Color.White.copy(alpha = 0.85f))
+        sweepBand(s2, w * 0.10f, slant, Color.White.copy(alpha = 0.35f))
+
+        // 3) Sparkle: chhote sitare ghat-badh kar ghoomte hue
+        val unit = w / 631f
+        val tw = twinkle.value
+        sparks.forEach { sp ->
+            val q = (tw + sp.phase) % 1f
+            val tri = if (q < 0.5f) q * 2f else (1f - q) * 2f // 0 -> 1 -> 0
+            val sc = (0.2f + 1.1f * tri) * sp.size * unit
+            withTransform({
+                translate(sp.fx * w, sp.fy * h)
+                scale(sc, sc, Offset.Zero)
+                rotate(45f * tri, Offset.Zero)
+            }) {
+                drawPath(star, Color(0xFFFFFBE6).copy(alpha = tri), blendMode = BlendMode.SrcAtop)
             }
         }
     }
