@@ -1551,13 +1551,31 @@ fun PartyRoomScreen(navController: NavController) {
             CfgSlot("rmGame", 52.dp, 52.dp, navController, imageOverride = "", onTap = { toast(context, "Games coming soon") }) {
                 Image(painterResource(R.drawable.game_hand_shank), "Games", Modifier.size(52.dp), contentScale = ContentScale.Fit)
             }
+            // Activity bell + Incentives star (Yalla-style floating buttons, right side) — screenshot jaisa
+            Box(contentAlignment = Alignment.Center) {
+                Image(
+                    painterResource(R.drawable.yalla_room_bell), "Activity",
+                    Modifier.size(56.dp).clickable { SoundManager.playClick(); toast(context, "Activity coming soon") },
+                    contentScale = ContentScale.Fit
+                )
+                Box(
+                    Modifier.align(Alignment.TopEnd).defaultMinSize(minWidth = 20.dp, minHeight = 20.dp).clip(CircleShape)
+                        .background(Color(0xFFE53935)).padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("1", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black) }
+            }
+            Image(
+                painterResource(R.drawable.yalla_room_star), "Incentives",
+                Modifier.size(56.dp).clickable { SoundManager.playClick(); toast(context, "Incentives coming soon") },
+                contentScale = ContentScale.Fit
+            )
             SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages", badge = FriendsStore.totalUnread(), bareRes = R.drawable.icon_message_box) {
                 // Social ka Messages (chat) box kholo. Room chhodna nahi: "Keep" jaisa — room aur awaz chalte rehte hain, back par wapas room
                 if (PartyStore.state != null) PartyStore.kept = true
                 SocialLaunch.messagesFirst = true
                 navController.safeNavigate("vp_social") { launchSingleTop = true }
             }
-            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music", svgaAsset = "svga/icon_music.svga") {
+            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music", bareRes = R.drawable.yalla_room_music) {
                 when {
                     mySeat < 0 -> toast(context, "Take a mic seat first to play music.")
                     !VoiceEngine.hasPermission -> toast(context, "Allow microphone access first to play music in the room.")
@@ -1612,13 +1630,15 @@ fun PartyRoomScreen(navController: NavController) {
                     }
                 }
                 Spacer(Modifier.width(10.dp))
+                // Share (Yalla-style): room share karo
+                CfgSlot("rmShare", 38.dp, 38.dp, navController, onTap = { SoundManager.playClick(); showShare = true }) {
+                    Image(painterResource(R.drawable.yalla_room_share), "Share room", Modifier.size(30.dp), contentScale = ContentScale.Fit)
+                }
                 CfgSlot("rmMore", 38.dp, 38.dp, navController, onTap = { showInfo = true }) {
-                    Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                    Text("\u2022\u2022\u2022", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
-                    }
+                    Image(painterResource(R.drawable.yalla_room_more), "More", Modifier.size(30.dp), contentScale = ContentScale.Fit)
                 }
                 CfgSlot("rmPower", 38.dp, 38.dp, navController, imageOverride = "", onTap = { confirmExit = true }) {
-                    Image(painterResource(R.drawable.room_icon_room_top_close), "Leave room", Modifier.height(32.dp), contentScale = ContentScale.Fit)
+                    Image(painterResource(R.drawable.yalla_room_close), "Leave room", Modifier.height(32.dp), contentScale = ContentScale.Fit)
                 }
             }
 
@@ -1632,7 +1652,7 @@ fun PartyRoomScreen(navController: NavController) {
                         .background(Color(0x66808090)).clickable { showTrophy = true }.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(painterResource(R.drawable.room_icon_rank_birthday_party), "Trophy", Modifier.size(28.dp), contentScale = ContentScale.Fit)
+                    Image(painterResource(R.drawable.yalla_room_trophy), "Trophy", Modifier.size(28.dp), contentScale = ContentScale.Fit)
                     Spacer(Modifier.width(10.dp))
                     Text(trophyShort(trophy24) + " >", color = Color(0xFF3FD3FF), fontSize = 15.sp, fontWeight = FontWeight.Black)
                 }
@@ -1894,9 +1914,9 @@ fun PartyRoomScreen(navController: NavController) {
                     toast(context, if (VoiceEngine.roomMuted) "Room muted" else "Room unmuted")
                 }) {
                     Image(
-                        painter = painterResource(if (roomMuted) R.drawable.room_ic_input_sound_off_diamond else R.drawable.room_ic_input_sound_diamond),
+                        painter = painterResource(R.drawable.yalla_room_speaker),
                         contentDescription = if (roomMuted) "Unmute room" else "Mute room",
-                        modifier = Modifier.size(40.dp).clip(CircleShape)
+                        modifier = Modifier.size(40.dp).clip(CircleShape).alpha(if (roomMuted) 0.45f else 1f)
                     )
                 }
                 // Apna mic (sirf mic seat par baithe ho to): neela (firozi) icon — on = mic khula, off = slash wala. Sab ke liye same.
@@ -1947,7 +1967,7 @@ fun PartyRoomScreen(navController: NavController) {
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("\u270F\uFE0F", fontSize = 14.sp)
+                    Image(painterResource(R.drawable.yalla_room_pencil), "Write", Modifier.size(18.dp), contentScale = ContentScale.Fit)
                     Spacer(Modifier.width(5.dp))
                     Box(Modifier.weight(1f)) {
                         if (draft.isEmpty()) Text(
@@ -1998,8 +2018,18 @@ fun PartyRoomScreen(navController: NavController) {
                 } else {
                     photoBtn()
                     Spacer(Modifier.width(6.dp))
+                    // Gamepad (Yalla-style): bottom bar mein game button — screenshot jaisa
+                    Box(
+                        Modifier.size(46.dp).clip(CircleShape).background(Color(0xCC2A2A45))
+                            .border(1.dp, Color(0x55FFFFFF), CircleShape)
+                            .clickable { SoundManager.playClick(); toast(context, "Games coming soon") },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(painterResource(R.drawable.yalla_room_gamepad), "Games", Modifier.size(30.dp), contentScale = ContentScale.Fit)
+                    }
+                    Spacer(Modifier.width(6.dp))
                     CfgSlot("rmGift", 56.dp, 56.dp, navController, imageOverride = "", onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
-                        SvgaAssetBadge("svga/room_gift.svga", 56.dp)
+                        Image(painterResource(R.drawable.yalla_room_gift), "Gifts", Modifier.size(56.dp), contentScale = ContentScale.Fit)
                     }
                 }
             }
@@ -2589,22 +2619,22 @@ private fun MicSeat(
                     )
                 }
             } else if (locked) {
-                // Band (locked) seat: naya grey lock icon (user ke bheje hue icon se badla, room_ic_room_mic_lock_interview.webp) — peela seat_lock_yellow hata diya.
-                // Admin se apni image (rmSeatLock) lagi ho to wohi (28dp), warna yeh naya grey lock poori seat par.
+                // Band (locked) seat: Yalla-style safed lock icon (yalla_room_lock.webp) — screenshot jaisa.
+                // Admin se apni image (rmSeatLock) lagi ho to wohi (28dp), warna yeh safed lock.
                 val lockImg = AppConfigStore.element("rmSeatLock").image
                 if (lockImg.isNotBlank()) RemoteArt(lockImg, Modifier.size(28.dp), ContentScale.Fit)
                 else Image(
-                    painter = painterResource(R.drawable.room_ic_room_mic_lock_interview), contentDescription = "Locked",
-                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
+                    painter = painterResource(R.drawable.yalla_room_lock), contentDescription = "Locked",
+                    modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit
                 )
             } else if (AppConfigStore.element("rmSeatMic").image.isNotBlank()) {
                 // Khuli seat: admin ki apni mic image
                 RemoteArt(AppConfigStore.element("rmSeatMic").image, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Fit)
             } else {
-                // Khuli (unlock) seat: naya kala outline mic icon (peela _fame icon hata diya — user ke bheje hue icon se badla, room_ic_input_mic.webp)
+                // Khuli (unlock) seat: Yalla-style safed mic icon (yalla_room_mic.webp) — screenshot jaisa.
                 Image(
-                    painter = painterResource(R.drawable.room_ic_input_mic), contentDescription = "Mic ${index + 1}",
-                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                    painter = painterResource(R.drawable.yalla_room_mic), contentDescription = "Mic ${index + 1}",
+                    modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit
                 )
             }
         }
