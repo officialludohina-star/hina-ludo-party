@@ -38,6 +38,9 @@ import com.voiceludo.app.ui.common.safeNavigate
 import com.voiceludo.app.ui.common.safePop
 import com.voiceludo.app.ui.voiceparty.FriendsStore
 
+// Team poori hone ke kitne second baad matching khud shuru ho (leader ki taraf se)
+private const val TEAM_AUTO_START_SECONDS = 4
+
 private const val TEAM_NAME_BANNER = "https://i.postimg.cc/T3C5ckRd/file-000000000da882088a81c4962bde4afa.png"
 
 // ============================================================================
@@ -106,6 +109,25 @@ fun TeamLobbyScreen(navController: NavController) {
             navController.safeNavigate("team_matching/${l.mode.uppercase()}/${l.magic}/$idx") {
                 popUpTo("team_lobby") { inclusive = true }
             }
+        }
+    }
+
+    // AUTO START: dost ke invite accept karte hi (team poori: 2 member) ~4 second baad leader ki taraf se
+    // team_start khud chala jata hai — matching shuru ho jati hai aur baaki 2 players aate hi game start.
+    // Dost beech mein chala jaye / search shuru ho jaye to countdown khud ruk jata hai (key badalte hi effect cancel).
+    // Start button pehle jaisa kaam karta hai (turant shuru karne ke liye).
+    val autoStartReady = lobby != null && lobby.members.size >= 2 && !lobby.queued && !lobby.single
+    var autoStartLeft by remember { mutableStateOf(0) }
+    LaunchedEffect(autoStartReady) {
+        if (!autoStartReady) { autoStartLeft = 0; return@LaunchedEffect }
+        autoStartLeft = TEAM_AUTO_START_SECONDS
+        while (autoStartLeft > 0) {
+            kotlinx.coroutines.delay(1000)
+            autoStartLeft--
+        }
+        val cur = TeamStore.lobby
+        if (cur != null && cur.youHost && cur.members.size >= 2 && !cur.queued && !cur.single) {
+            BackendClient.teamStart()
         }
     }
 
@@ -186,7 +208,13 @@ fun TeamLobbyScreen(navController: NavController) {
                 }
 
                 Spacer(Modifier.weight(1f))
-                if (!lobby.youHost) {
+                if (autoStartReady) {
+                    Text(
+                        if (autoStartLeft > 0) "Match starts in $autoStartLeft..." else "Starting...",
+                        color = Color(0xFFffd93b), fontWeight = FontWeight.Black, fontSize = 15.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                } else if (!lobby.youHost) {
                     Text("Waiting for the leader to start...", color = Color(0xFFcce6ff), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
                 }

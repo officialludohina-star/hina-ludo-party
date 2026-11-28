@@ -531,7 +531,9 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     .align(cornerAlign)
                     .offset(x = xForOffset, y = yOffset),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                // Top: dice DP ke SEEDH mein (DP ke bagal mein) aata hai — pehle poore profile (DP + naam)
+                // ke beech mein tha isliye dice DP se neeche khisak jata tha.
+                verticalAlignment = Alignment.Top
             ) {
                 val profileInner = @Composable {
                     PlayerProfileBox(
@@ -608,8 +610,10 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .offset(y = ringSize - 4.dp)
+                                        // Dice ke bagal mein (board ki taraf), dice ke seedh mein — dusre screenshot jaisa.
+                                        // Left wale corner par dice ke DAAYEN, right wale corner par dice ke BAAYEN.
+                                        .align(if (spec.alignEnd) Alignment.CenterStart else Alignment.CenterEnd)
+                                        .offset(x = if (spec.alignEnd) -(ringSize + 6.dp) else (ringSize + 6.dp))
                                         .cfgElement(gp + "Diamond" + cornerKey) // panel se hilane layak
                                         .size(ringSize)
                                         .graphicsLayer { alpha = if (rerollActive) 1f else if (rerollLocked) 0.7f else 0.5f }
@@ -1222,11 +1226,15 @@ private fun PlayerProfileBox(
                     )
                 }
             }
-            // VIP (Knight/Baron) aur Royal badge — har player ke DP ke upar-left (apna bhi, opponent ka bhi)
+            // VIP (Knight/Baron) aur Royal badge — har player ke DP ke upar-left (apna bhi, opponent ka bhi).
+            // Size room wale jaisa (VIP 20dp, Royal 24dp — room mein Royal VIP se thoda bada hota hai) aur DP se
+            // thoda aur UPAR (pehle 9dp, ab 17dp) taake DP ka chehra na dhake.
             if (royal in 1..5 || vip.isNotEmpty()) {
                 com.voiceludo.app.ui.voiceparty.DpBadgeRow(
-                    royal = royal, vip = vip, vipSize = 18.dp, royalSize = 18.dp,
-                    modifier = Modifier.align(Alignment.TopStart).offset(x = (-8).dp, y = (-9).dp)
+                    // VIP aur ZYADA left, dono thode aur upar (y -17 -> -21), Royal crown alag se 5dp aur upar
+                    // (sar par rakha na lage) aur VIP se 12dp ka faasla (right ki taraf).
+                    royal = royal, vip = vip, vipSize = 20.dp, royalSize = 24.dp, gap = 12.dp, royalLift = 5.dp,
+                    modifier = Modifier.align(Alignment.TopStart).offset(x = (-14).dp, y = (-21).dp)
                 )
             }
             // Bolte waqt awaaz ke signal ki bars avatar ke side par (deewar ki taraf nahi, board ki taraf)

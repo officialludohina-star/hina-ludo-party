@@ -155,7 +155,7 @@ def main():
         run_command(f"git commit -m '{commit_msg}' --allow-empty")
 
     print("-> Syncing updates with GitHub...")
-    push_res = run_command("git push -u origin main --force")
+    push_res = run_command("git -c credential.helper= push -u origin main --force")
     if push_res.returncode != 0:
         print(f"[ERROR] Git Push Failed: {push_res.stderr}")
         sys.exit(1)

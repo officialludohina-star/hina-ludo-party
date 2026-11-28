@@ -358,7 +358,7 @@ fun VipTag(tier: String, size: Dp, modifier: Modifier = Modifier) {
 //   roomMode = true  (room: DP row, mic seat, join banner): Royal hai to SIRF Royal (thoda bada, upar-right), warna sirf VIP.
 //   roomMode = false (profile card): dono saath (VIP left, Royal uske saath).
 @Composable
-fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifier, royalSize: Dp = vipSize, roomMode: Boolean = false, official: Boolean = false) {
+fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifier, royalSize: Dp = vipSize, roomMode: Boolean = false, official: Boolean = false, gap: Dp = 2.dp, royalLift: Dp = 0.dp) {
     val t = vip.lowercase()
     val hasVip = t == "knight" || t == "baron"
     val hasRoyal = royal in 1..5
@@ -376,9 +376,10 @@ fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifi
     val vs = if (withOthers) minOf(vipSize, 26.dp) else vipSize
     val rs = if (withOthers) minOf(royalSize, 26.dp) else royalSize
     val oh = if (withOthers) 20.dp else vipSize * 0.8f
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (withOthers) 5.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    // gap: VIP aur Royal ke beech ka faasla; royalLift: sirf Royal crown ko upar uthane ke liye (dono default = pehle jaisa)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (withOthers) 5.dp else gap), verticalAlignment = Alignment.CenterVertically) {
         if (hasVip) VipTag(t, vs)
-        if (hasRoyal) RoyalCrown(royal, rs)
+        if (hasRoyal) RoyalCrown(royal, rs, if (royalLift > 0.dp) Modifier.offset(y = -royalLift) else Modifier)
         if (official) OfficialLogo(height = oh)
     }
 }
