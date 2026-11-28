@@ -802,6 +802,37 @@ fun LudoBoardCanvas(
                         }
                     }
 
+                    // ARROW FIX: arrow jump ki landing ka pop (arrowPopToken) — sirf
+                    // destination cell par scale/alpha pop (0.6 -> 1, alpha 0 -> 1,
+                    // tokenPopMs ~100ms). Yard wale pop (isPopping) se farq: yahan
+                    // openT ko HAATH NAHI lagate (wo 1 hi rehta hai), is liye
+                    // animX/animY hamesha animXState/animYState par rehte hain —
+                    // token kabhi apni yard slot par nazar nahi aata, na wahan se
+                    // glide karta hai. Sirf wahi token pop hota hai jo arrow ki
+                    // tail se jump karke destination par aaya hai.
+                    val isArrowPop = state.arrowPopToken.value == id
+                    LaunchedEffect(isArrowPop) {
+                        if (isArrowPop) {
+                            popScale.snapTo(0.6f)
+                            popAlpha.snapTo(0f)
+                            try {
+                                coroutineScope {
+                                    launch { popScale.animateTo(1f, tween(GameTuning.tokenPopMs, easing = FastOutSlowInEasing)) }
+                                    launch { popAlpha.animateTo(1f, tween(GameTuning.tokenPopMs, easing = FastOutSlowInEasing)) }
+                                }
+                            } finally {
+                                // SAFETY NET: yard wale pop jaisa hi — agar coroutine
+                                // beech mein cancel ho jaye to bhi token hamesha
+                                // poori tarah nazar aane wali (scale=1, alpha=1)
+                                // state par wapis aa jaye, ghost jaisa na reh jaye.
+                                withContext(NonCancellable) {
+                                    popScale.snapTo(1f)
+                                    popAlpha.snapTo(1f)
+                                }
+                            }
+                        }
+                    }
+
                     // Arrow jump: tail cell par chhota hoke gayab (vanish), wapsi par foran (0ms) normal — pop-in alag chalta hai
                     val vanish by animateFloatAsState(
                         targetValue = if (state.arrowVanishToken.value == id) 0f else 1f,

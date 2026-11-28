@@ -675,12 +675,21 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     if (color != state.currentColor) {
                         Box(modifier = Modifier.size(50.dp)) { diamondBadge() }
                     } else {
-                        // Jab sirf bache hue NUMBER chalne hon (token chunna / token chal raha ho / turn poori ho chuki
-                        // aur agle ko jane wali ho) to dice aur green arrow dono chhup jate hain; sirf jama hue numbers
-                        // (SavedRollsRow) aur diamond dikhte hain. Dice ghoomte waqt (reroll) wapis nazar aata hai.
+                        // DICE FIX: dice ka number aate hi gayab ho jata tha — "dice" event
+                        // ke baad "awaitMove" aate hi movable bhar jata tha aur purana hideDice
+                        // movable.isNotEmpty() par true ho kar dice ko alpha 0 kar deta tha,
+                        // is liye player 5/6 parh hi nahi pata tha. Ab dice SIRF tab chhupta
+                        // hai jab token waqai chal raha ho (isMoving) — token chunne ke waqt
+                        // (movable bhara ho) aur no-move / holdPass window mein (extra roll
+                        // sochne ke waqt) dice apna number dikhata rehta hai. Turn agle
+                        // player ko jate hi yeh branch khud band ho jati hai (color !=
+                        // currentColor), is liye us ke liye alag hide ki zaroorat nahi.
+                        // Green arrow bhi dice ke saath hi nazar aata hai.
+                        // NOTE: GameTuning.diceAfterMs ko nahi badhaya — woh "dice" ke baad
+                        // awaitMove ko delay karta hai, is liye usay badhane se token chunna
+                        // late ho jata; dice ka dikhna ab hideDice se hi pakka hai.
                         val hideDice = !state.isRolling.value && !state.gameOver.value &&
-                            (state.movable.isNotEmpty() || state.isMoving.value ||
-                                (state.holdPass.value && state.savedRolls.isEmpty()))
+                            state.isMoving.value
                         Box {
                             // Jis player ki abhi bari hai uske dice-box ke oopar ek green
                             // arrow bounce karta hai (HTML jaisa) — taake turn kiski hai
