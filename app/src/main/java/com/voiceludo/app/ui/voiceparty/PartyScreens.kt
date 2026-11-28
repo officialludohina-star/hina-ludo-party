@@ -2442,8 +2442,11 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
                 .background(Color(0xFF1B1038)).border(2.dp, Color.White, CircleShape),
             contentAlignment = Alignment.Center
         ) { AvatarImage(b.avatar, 44.dp) }
-        // Royal / VIP DP ke neeche chhote badge
-        DpBadgeRow(b.royal, b.vip, 20.dp, roomMode = true, official = b.officialUser, modifier = Modifier.align(Alignment.BottomStart).offset(x = 5.dp, y = 4.dp))
+        // Royal / VIP DP ke neeche chhote badge — DP (50dp) ke centre ke neeche (x=11dp:
+        // Royal crown 28dp ka centre 11+14=25dp = DP ka centre). Pehle x=5dp tha kyunke
+        // crown ke andar 12dp right offset hota tha; woh offset ab hat gaya hai is liye
+        // yahan 11dp kar diya taake crown ki jagah pehle jaisi hi rahe, centre mein.
+        DpBadgeRow(b.royal, b.vip, 20.dp, roomMode = true, official = b.officialUser, modifier = Modifier.align(Alignment.BottomStart).offset(x = 11.dp, y = 4.dp))
     }
 }
 
@@ -2605,8 +2608,8 @@ private fun MicSeat(
                 )
             }
         }
-            // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe.
-            // Mic seat par Official logo NAHI dikhta (sirf crown/VIP, crown thoda right side par pehle jaisa).
+            // Royal / VIP DP ke NEECHE, bilkul centre mein (VIP ho to woh, Royal ho to crown); jo hai wahi dikhe.
+            // Mic seat par Official logo NAHI dikhta (sirf crown/VIP, ab centre mein — pehle crown 12dp right khiska hota tha).
             // Emoji GIF ke PEECHE rakha hai (emoji overlay se pehle draw hota hai), isliye emoji chalne par crown uske neeche rehta hai.
             // Mic par Royal crown: royalSize 22 -> 24dp (crown ab 26 ki jagah 28dp; VIP tag wahi 20dp)
             if (taken) DpBadgeRow(royal, vip, 20.dp, royalSize = 24.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))

@@ -1226,15 +1226,21 @@ private fun PlayerProfileBox(
                     )
                 }
             }
-            // VIP (Knight/Baron) aur Royal badge — har player ke DP ke upar-left (apna bhi, opponent ka bhi).
-            // Size room wale jaisa (VIP 20dp, Royal 24dp — room mein Royal VIP se thoda bada hota hai) aur DP se
-            // thoda aur UPAR (pehle 9dp, ab 17dp) taake DP ka chehra na dhake.
+            // VIP (Knight/Baron) aur Royal badge — har player ke DP ke bilkul UPAR-CENTRE mein
+            // (apna bhi, opponent ka bhi). Pehle TopStart + x=-14dp tha: 56dp chaudi row (VIP 20 +
+            // gap 12 + Royal 24) DP se 14dp left khisak jati thi, is liye left-side wale
+            // players (TL/BL, jinki column screen ke left kinare par hoti hai) ki VIP tag
+            // screen se bahar kat jati thi aur Royal bhi centre se hata hua lagta tha.
+            // Ab TopCenter hai — row DP ke centre par rehti hai aur 66dp column ke andar
+            // (har taraf ~5dp jagah) fit hoti hai, left ho ya right player.
+            // Size room wale jaisa (VIP 20dp, Royal 24dp) aur DP se 21dp upar taake
+            // DP ka chehra na dhake.
             if (royal in 1..5 || vip.isNotEmpty()) {
                 com.voiceludo.app.ui.voiceparty.DpBadgeRow(
-                    // VIP aur ZYADA left, dono thode aur upar (y -17 -> -21), Royal crown alag se 5dp aur upar
-                    // (sar par rakha na lage) aur VIP se 12dp ka faasla (right ki taraf).
+                    // Dono badge DP ke upar-centre (y -21), Royal crown alag se 5dp aur upar
+                    // aur VIP se 12dp ka faasla (right ki taraf).
                     royal = royal, vip = vip, vipSize = 20.dp, royalSize = 24.dp, gap = 12.dp, royalLift = 5.dp,
-                    modifier = Modifier.align(Alignment.TopStart).offset(x = (-14).dp, y = (-21).dp)
+                    modifier = Modifier.align(Alignment.TopCenter).offset(y = (-21).dp)
                 )
             }
             // Bolte waqt awaaz ke signal ki bars avatar ke side par (deewar ki taraf nahi, board ki taraf)
