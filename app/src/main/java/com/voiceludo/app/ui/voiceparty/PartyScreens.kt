@@ -2442,11 +2442,8 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
                 .background(Color(0xFF1B1038)).border(2.dp, Color.White, CircleShape),
             contentAlignment = Alignment.Center
         ) { AvatarImage(b.avatar, 44.dp) }
-        // Royal / VIP DP ke neeche chhote badge — DP (50dp) ke centre ke neeche (x=11dp:
-        // Royal crown 28dp ka centre 11+14=25dp = DP ka centre). Pehle x=5dp tha kyunke
-        // crown ke andar 12dp right offset hota tha; woh offset ab hat gaya hai is liye
-        // yahan 11dp kar diya taake crown ki jagah pehle jaisi hi rahe, centre mein.
-        DpBadgeRow(b.royal, b.vip, 20.dp, roomMode = true, official = b.officialUser, modifier = Modifier.align(Alignment.BottomStart).offset(x = 11.dp, y = 4.dp))
+        // Royal / VIP DP ke neeche chhote badge
+        DpBadgeRow(b.royal, b.vip, 20.dp, roomMode = true, official = b.officialUser, modifier = Modifier.align(Alignment.BottomStart).offset(x = 5.dp, y = 4.dp))
     }
 }
 
@@ -2579,37 +2576,40 @@ private fun MicSeat(
                 // Emoji GIF chal rahi ho to DP chhupa do: GIF ke khali (transparent) hisson se DP nazar na aaye
                 if (emoji == null) AvatarImage(avatar, 54.dp)
                 if (muted) {
-                    // Mic band: peela "mic off" icon DP ke BEECH mein (poori DP par), badge/crown ke peeche chhupta nahi.
+                    // Mic band: naya kala outline "mic off" (slash wala) icon DP ke BEECH mein (poori DP par), badge/crown ke peeche chhupta nahi.
+                    // Peela _fame icon hata diya — user ke bheje hue icon se badla (room_ic_input_mic_off.webp).
                     // Admin se apni image (rmSeatMicOff) lagi ho to wohi.
                     val seatOffImg = AppConfigStore.element("rmSeatMicOff").image
                     // Overlay thoda transparent (SEAT_MUTED_OVERLAY_ALPHA) taake mute hone par DP peeche se halki halki nazar aati rahe.
                     if (seatOffImg.isNotBlank()) {
                         RemoteArt(seatOffImg, Modifier.fillMaxSize().clip(CircleShape).alpha(SEAT_MUTED_OVERLAY_ALPHA), ContentScale.Fit)
                     } else Image(
-                        painter = painterResource(R.drawable.room_ic_input_mic_off_fame), contentDescription = "Mic off",
+                        painter = painterResource(R.drawable.room_ic_input_mic_off), contentDescription = "Mic off",
                         modifier = Modifier.fillMaxSize().clip(CircleShape).alpha(SEAT_MUTED_OVERLAY_ALPHA)
                     )
                 }
             } else if (locked) {
+                // Band (locked) seat: naya grey lock icon (user ke bheje hue icon se badla, room_ic_room_mic_lock_interview.webp) — peela seat_lock_yellow hata diya.
+                // Admin se apni image (rmSeatLock) lagi ho to wohi (28dp), warna yeh naya grey lock poori seat par.
                 val lockImg = AppConfigStore.element("rmSeatLock").image
                 if (lockImg.isNotBlank()) RemoteArt(lockImg, Modifier.size(28.dp), ContentScale.Fit)
                 else Image(
-                    painter = painterResource(R.drawable.seat_lock_yellow), contentDescription = "Locked",
+                    painter = painterResource(R.drawable.room_ic_room_mic_lock_interview), contentDescription = "Locked",
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
                 )
             } else if (AppConfigStore.element("rmSeatMic").image.isNotBlank()) {
                 // Khuli seat: admin ki apni mic image
                 RemoteArt(AppConfigStore.element("rmSeatMic").image, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Fit)
             } else {
-                // Khuli (unlock) seat: peela mic icon
+                // Khuli (unlock) seat: naya kala outline mic icon (peela _fame icon hata diya — user ke bheje hue icon se badla, room_ic_input_mic.webp)
                 Image(
-                    painter = painterResource(R.drawable.room_ic_input_mic_fame), contentDescription = "Mic ${index + 1}",
+                    painter = painterResource(R.drawable.room_ic_input_mic), contentDescription = "Mic ${index + 1}",
                     modifier = Modifier.fillMaxSize().clip(CircleShape)
                 )
             }
         }
-            // Royal / VIP DP ke NEECHE, bilkul centre mein (VIP ho to woh, Royal ho to crown); jo hai wahi dikhe.
-            // Mic seat par Official logo NAHI dikhta (sirf crown/VIP, ab centre mein — pehle crown 12dp right khiska hota tha).
+            // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe.
+            // Mic seat par Official logo NAHI dikhta (sirf crown/VIP, crown thoda right side par pehle jaisa).
             // Emoji GIF ke PEECHE rakha hai (emoji overlay se pehle draw hota hai), isliye emoji chalne par crown uske neeche rehta hai.
             // Mic par Royal crown: royalSize 22 -> 24dp (crown ab 26 ki jagah 28dp; VIP tag wahi 20dp)
             if (taken) DpBadgeRow(royal, vip, 20.dp, royalSize = 24.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
