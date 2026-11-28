@@ -478,6 +478,17 @@ class LudoGameState(
     private suspend fun animateMove(color: LudoColor, e: GameEvent) {
         val t = tokens.getValue(color)
         if (e.tokenIndex !in t.indices) return
+        // DOUBLE-EXIT GUARD (video wala bug): agar yeh "ghar se nikalna"
+        // (from == -1) wala event us token ke liye aaya hai jo pehle se hi
+        // board par hai (local pos >= 0), to yeh event dobara play ho raha
+        // hai (duplicate delivery / replay) — asal exit pehle hi ho chuka
+        // hai. Dobara poppingToken set karne se token "ek dafa nikal kar
+        // phir se ghar se nikalta" dikhta hai. Is liye aise event ko seedha
+        // ignore karte hain; batch ke aakhir mein syncFromSnapshot waise bhi
+        // position ko server jaisa kar deta hai. (Sahi exit mein token
+        // hamesha yard mein hota hai, pos == -1, is liye yeh guard usay
+        // kabhi nahi rokta.)
+        if (e.from == -1 && t[e.tokenIndex] != -1) return
         // Master mode: agar yeh ek "joint pair" ka move hai to partner token
         // hamesha sath (usi cell par) hota hai — usay bhi primary token ke
         // sath sath, har step par, move karwaya jayega taake dono ek sath
