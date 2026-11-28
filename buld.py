@@ -14,6 +14,24 @@ def run_command(cmd):
     result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
     return result
 
+def check_token_scopes(token):
+    # Token ki permission script ke andar hi check: push fail hone se pehle sahi wajah bata de.
+    try:
+        req = urllib.request.Request("https://api.github.com/user", headers={
+            "Authorization": f"Bearer {token}", "User-Agent": "SilentHost-Builder"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            scopes = resp.headers.get("X-OAuth-Scopes", "")
+    except Exception:
+        return
+    if token.startswith("github_pat_"):
+        print("-> Token type: fine-grained (is repo par 'Contents: Read and write' hona zaroori hai)")
+        return
+    print(f"-> Token type: classic | scopes: {scopes or '(koi nahi)'}")
+    if "repo" not in [x.strip() for x in scopes.split(",")]:
+        print("\n[ERROR] Is token mein 'repo' permission nahi hai, isliye push fail hoga.")
+        print("        Ye shayad purana/galat token paste hua hai. Naya classic token (repo + workflow) paste karo.")
+        sys.exit(1)
+
 def api_request(url, token, method="GET", data=None):
     headers = {
         "Authorization": f"Bearer {token}",
@@ -82,6 +100,7 @@ def main():
     user_info = api_request("https://api.github.com/user", token)
     username = user_info.get("login")
     print(f"-> Authenticated User: {username}")
+    check_token_scopes(token)
 
     ensure_repo_exists(username, token)
 

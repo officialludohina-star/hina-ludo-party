@@ -2355,6 +2355,44 @@ private fun RoyalEnterPanel(b: PartyJoinBanner, level: Int, roleText: String) {
     }
 }
 
+// Entry Effect "Red Rose Banner": animated gulab wali patti (EntryBannerFx), DP aur naam patti ke andar.
+// Patti 300dp x 105dp (830:290) hai; andar ki lambi bar upar 39dp se neeche 80dp tak hai.
+@Composable
+private fun BannerEnterPanel(b: PartyJoinBanner, roleText: String) {
+    val shadow = androidx.compose.ui.text.TextStyle(
+        shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), Offset(0f, 2f), 4f)
+    )
+    Box(Modifier.width(300.dp).aspectRatio(830f / 290f)) {
+        EntryBannerFx(Modifier.matchParentSize())
+        Row(
+            Modifier.fillMaxSize().padding(start = 24.dp, end = 26.dp, top = 38.dp, bottom = 25.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(31.dp).clip(CircleShape).background(Color(0xFF3A0A12)).border(1.5.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center
+            ) { AvatarImage(b.avatar, 28.dp) }
+            Spacer(Modifier.width(7.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                if (roleText.isNotEmpty()) {
+                    Text(roleText, color = Color(0xFFFFF3C4), fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1, style = shadow)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (b.officialUser) {
+                        OfficialLogo(height = 12.dp)
+                        Spacer(Modifier.width(5.dp))
+                    }
+                    Text(
+                        b.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, style = shadow,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text(" entered the room", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, style = shadow)
+                }
+            }
+        }
+    }
+}
+
 // Room mein koi aaye to dikhne wala effect: [DP]  Owner / <naam> entered the room  (role ke hisab se rang)
 @Composable
 private fun JoinEnterEffect(b: PartyJoinBanner) {
@@ -2366,7 +2404,15 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
     }
     val roleText = when (b.role) { "owner" -> "Owner"; "admin" -> "Admin"; "member" -> "Member"; else -> "" }
     // Royal 3 / 4 / 5 wale ki entry par uska apna chalta hua SVGA patti (purple / hara / laal); baaki ke liye pehle jaisi gradient patti
-    val entryR = if (b.royal >= 3) b.royal.coerceAtMost(5) else 0
+    // Entry Effects (shop) mein user ne jo chuna ho wahi: "banner_red" = gulab wala animated banner, "royal3/4/5" = us level ki patti;
+    // kuch nahi chuna to pehle jaisa (apne Royal level ki patti)
+    val chosenFx = com.voiceludo.app.net.EntryFxStore.fxOf(b.gameId)
+    if (chosenFx == com.voiceludo.app.net.EntryFxStore.BANNER_RED) {
+        BannerEnterPanel(b, roleText)
+        return
+    }
+    val chosenLevel = if (chosenFx.startsWith("royal")) chosenFx.removePrefix("royal").toIntOrNull() ?: 0 else 0
+    val entryR = if (chosenLevel in 3..5) chosenLevel else if (b.royal >= 3) b.royal.coerceAtMost(5) else 0
     if (entryR > 0) {
         RoyalEnterPanel(b, entryR, roleText)
         return

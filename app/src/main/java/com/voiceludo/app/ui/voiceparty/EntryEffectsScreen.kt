@@ -1,0 +1,324 @@
+package com.voiceludo.app.ui.voiceparty
+
+import android.graphics.BitmapFactory
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.withFrameNanos
+import androidx.navigation.NavController
+import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.net.EntryFxStore
+import com.voiceludo.app.ui.common.safePop
+import kotlin.math.abs
+import kotlin.math.tan
+
+// Entry Effects screen (Store shelf ke "Entry Effects" par tap se khulti hai).
+// User jo effects Royal level se khol chuka hai unme se jo chahe chun sakta hai; jo chuna wahi room mein aate waqt sab ko dikhta hai.
+//   Default      — apne Royal level ki patti (pehle jaisa)
+//   Royal 3/4/5  — purple / hara / laal patti (Royal level se khulti hai)
+//   Red Banner   — gulab wali laal animated patti (Royal 5)
+
+private const val FX_BANNER_ASSET = "img/entry_banner_red.png"
+
+// ---- Animated Red Banner (animated_banner.svg ka Compose version: glow, tairta banner, shine, sparkles, gulab ki patiyan) ----
+private class Petal(val x0: Float, val x1: Float, val x2: Float, val scale: Float, val dur: Float, val begin: Float)
+
+private val BannerPetals = listOf(
+    Petal(180f, 194f, 173f, 0.9f, 5.5f, 0.0f), Petal(260f, 246f, 267f, 1.2f, 6.5f, 1.2f),
+    Petal(340f, 354f, 333f, 1.5f, 5.0f, 2.4f), Petal(430f, 416f, 437f, 0.9f, 7.0f, 0.6f),
+    Petal(520f, 534f, 513f, 1.2f, 5.8f, 3.1f), Petal(610f, 596f, 617f, 1.5f, 6.2f, 1.8f),
+    Petal(700f, 714f, 693f, 0.9f, 5.2f, 4.0f), Petal(780f, 766f, 787f, 1.2f, 6.8f, 2.7f),
+    Petal(230f, 244f, 223f, 1.5f, 6.0f, 4.4f), Petal(660f, 646f, 667f, 0.9f, 5.6f, 0.9f)
+)
+
+// (x, y, begin) — 4 konon wale chamakte sitare
+private val BannerSparkles = listOf(
+    Triple(190f, 130f, 0.0f), Triple(410f, 85f, 0.7f), Triple(600f, 140f, 1.4f), Triple(740f, 95f, 2.1f),
+    Triple(95f, 150f, 2.8f), Triple(330f, 150f, 1.1f), Triple(770f, 150f, 0.3f)
+)
+
+// 0..1..0 (triangle) — phase 0..1
+private fun tri(p: Float): Float = if (p < 0.5f) p * 2f else (1f - p) * 2f
+
+private fun loopPhase(t: Float, begin: Float, dur: Float): Float {
+    val x = (t - begin) % dur
+    return (if (x < 0f) x + dur else x) / dur
+}
+
+@Composable
+fun EntryBannerFx(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val img = remember {
+        runCatching {
+            context.assets.open(FX_BANNER_ASSET).use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+        }.getOrNull()
+    }
+    var t by remember { mutableStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { t = (it - start) / 1_000_000_000f }
+        }
+    }
+    val star = remember {
+        Path().apply {
+            moveTo(0f, -9f); lineTo(2.2f, -2.2f); lineTo(9f, 0f); lineTo(2.2f, 2.2f)
+            lineTo(0f, 9f); lineTo(-2.2f, 2.2f); lineTo(-9f, 0f); lineTo(-2.2f, -2.2f); close()
+        }
+    }
+    val petal = remember {
+        Path().apply {
+            moveTo(0f, 0f)
+            cubicTo(4f, -7f, 11f, -5f, 10f, 2f)
+            cubicTo(8f, 9f, 2f, 9f, 0f, 0f)
+            close()
+        }
+    }
+    val pill = remember {
+        Path().apply { addRoundRect(RoundRect(38f, 106f, 790f, 222f, CornerRadius(56f, 56f))) }
+    }
+    Canvas(modifier.aspectRatio(830f / 290f)) {
+        val s = size.width / 830f
+        withTransform({ scale(s, s, Offset.Zero) }) {
+            // pulsing glow (opacity 0.2 -> 0.6 -> 0.2, 3 sec)
+            val glowA = 0.2f + 0.4f * tri(loopPhase(t, 0f, 3f))
+            withTransform({ scale(1f, 62f / 400f, Offset(415f, 165f)) }) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xE6FF2A44), Color(0x00FF2A44)), center = Offset(415f, 165f), radius = 400f
+                    ),
+                    radius = 400f, center = Offset(415f, 165f), alpha = glowA
+                )
+            }
+            // floating banner (0 -> -5 -> 0, 3.6 sec)
+            val f = tri(loopPhase(t, 0f, 3.6f))
+            val dy = -5f * (f * f * (3f - 2f * f))
+            withTransform({ translate(0f, dy) }) {
+                if (img != null) drawImage(img, dstOffset = IntOffset(0, 0), dstSize = IntSize(830, 290))
+                // shine sweep (4.5 sec): bar ke andar se guzarti tirchi chamak
+                val p = loopPhase(t, 0f, 4.5f)
+                val sx = when {
+                    p < 0.15f -> -160f
+                    p < 0.55f -> -160f + (p - 0.15f) / 0.4f * 1050f
+                    else -> 890f
+                }
+                clipPath(pill) {
+                    withTransform({ translate(sx, 0f) }) {
+                        val k = tan(Math.toRadians(-22.0)).toFloat()
+                        val shine = Path().apply {
+                            moveTo(0f + 90f * k, 90f); lineTo(90f + 90f * k, 90f)
+                            lineTo(90f + 240f * k, 240f); lineTo(0f + 240f * k, 240f); close()
+                        }
+                        drawPath(
+                            shine,
+                            brush = Brush.horizontalGradient(
+                                listOf(Color(0x00FFFFFF), Color(0xA6FFFFFF), Color(0x00FFFFFF)),
+                                startX = 240f * k, endX = 90f + 90f * k
+                            )
+                        )
+                    }
+                }
+                // sparkles
+                BannerSparkles.forEach { (x, y, begin) ->
+                    if (t >= begin) {
+                        val ph = loopPhase(t, begin, 2.4f)
+                        val sc = tri(ph)
+                        withTransform({ translate(x, y); rotate(90f * ph, Offset.Zero); scale(sc, sc, Offset.Zero) }) {
+                            drawPath(star, Color.White)
+                        }
+                    }
+                }
+            }
+            // gulab ki patiyan girti hui
+            BannerPetals.forEach { pt ->
+                if (t >= pt.begin) {
+                    val ph = loopPhase(t, pt.begin, pt.dur)
+                    val a = when {
+                        ph < 0.1f -> ph / 0.1f * 0.95f
+                        ph < 0.8f -> 0.95f
+                        else -> (1f - ph) / 0.2f * 0.95f
+                    }
+                    val px: Float
+                    val py: Float
+                    if (ph < 0.5f) {
+                        val q = ph * 2f
+                        px = pt.x0 + (pt.x1 - pt.x0) * q; py = 30f + 115f * q
+                    } else {
+                        val q = (ph - 0.5f) * 2f
+                        px = pt.x1 + (pt.x2 - pt.x1) * q; py = 145f + 125f * q
+                    }
+                    val rot = 360f * loopPhase(t, pt.begin, pt.dur * 0.7f)
+                    withTransform({ translate(px, py); rotate(rot, Offset.Zero); scale(pt.scale, pt.scale, Offset.Zero) }) {
+                        drawPath(petal, Color(0xFFD4102A), alpha = a)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- Screen ----
+
+private class FxCard(val id: String, val title: String, val sub: String, val need: Int)
+
+private val FxCards = listOf(
+    FxCard("royal3", "Royal 3 Entry", "Purple entry strip", 3),
+    FxCard("royal4", "Royal 4 Entry", "Green entry strip", 4),
+    FxCard("royal5", "Royal 5 Entry", "Red entry strip", 5),
+    FxCard(EntryFxStore.BANNER_RED, "Red Rose Banner", "Animated rose banner", 5)
+)
+
+@Composable
+fun EntryEffectsScreen(navController: NavController) {
+    val context = LocalContext.current
+    BackHandler { navController.safePop() }
+    LaunchedEffect(Unit) { BackendClient.entryFxGet() }
+
+    val active = EntryFxStore.active
+    val royal = EntryFxStore.royal
+    fun owned(c: FxCard): Boolean = EntryFxStore.list.firstOrNull { it.id == c.id }?.owned ?: (royal >= c.need)
+
+    Column(Modifier.fillMaxSize().background(Color(0xFF177656)).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clickable { navController.safePop() }, contentAlignment = Alignment.Center) {
+                Text("\u2039", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
+            }
+            Text(
+                "Entry Effects", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.weight(1f), textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.size(44.dp))
+        }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Default
+            FxFrame(selected = active.isBlank(), locked = false) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 18.dp, horizontal = 14.dp)) {
+                    Text("Default", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                    Text("Your Royal level's own entry strip", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                }
+                FxAction(
+                    Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
+                    selected = active.isBlank(), locked = false, needText = ""
+                ) { BackendClient.entryFxUse("") }
+            }
+            FxCards.forEach { c ->
+                val ok = owned(c)
+                FxFrame(selected = active == c.id, locked = !ok) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        Box(Modifier.fillMaxWidth().alpha(if (ok) 1f else 0.45f)) {
+                            if (c.id == EntryFxStore.BANNER_RED) {
+                                EntryBannerFx(Modifier.fillMaxWidth())
+                            } else {
+                                val (c1, c2) = when (c.need) {
+                                    3 -> Color(0xFFB14DFF) to Color(0xFF3B2A9A)
+                                    4 -> Color(0xFF2FD39A) to Color(0xFF1B6B4A)
+                                    else -> Color(0xFFFF4A5A) to Color(0xFF8E1020)
+                                }
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(4f).padding(vertical = 14.dp)
+                                        .clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(c1, c2))),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(c.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                        }
+                        Text(c.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                        Text(c.sub, color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                    }
+                    FxAction(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
+                        selected = active == c.id, locked = !ok, needText = "Royal " + c.need
+                    ) {
+                        if (ok) BackendClient.entryFxUse(c.id)
+                        else Toast.makeText(context, "Royal " + c.need + " required", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun FxFrame(selected: Boolean, locked: Boolean, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(Color(0x33000000))
+            .border(if (selected) 2.dp else 1.dp, if (selected) Color(0xFFFFD54A) else Color(0x33FFFFFF), RoundedCornerShape(16.dp)),
+        content = content
+    )
+}
+
+@Composable
+private fun FxAction(modifier: Modifier, selected: Boolean, locked: Boolean, needText: String, onClick: () -> Unit) {
+    val label = when {
+        selected -> "In use"
+        locked -> needText
+        else -> "Use"
+    }
+    val bg = when {
+        selected -> Brush.verticalGradient(listOf(Color(0xFFFFE27A), Color(0xFFFFB300)))
+        locked -> Brush.verticalGradient(listOf(Color(0xFF7A7A7A), Color(0xFF555555)))
+        else -> Brush.verticalGradient(listOf(Color(0xFFA6EA2E), Color(0xFF5DB80C)))
+    }
+    Box(
+        modifier.clip(RoundedCornerShape(10.dp)).background(bg)
+            .clickable(enabled = !selected) { onClick() }
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            (if (locked) "\uD83D\uDD12 " else "") + label, color = if (selected) Color(0xFF5A3A00) else Color.White,
+            fontSize = 13.sp, fontWeight = FontWeight.Black
+        )
+    }
+}

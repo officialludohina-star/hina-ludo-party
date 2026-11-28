@@ -140,7 +140,10 @@ fun StoreScreen(navController: NavController) {
                 contentDescription = item.label,
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.offset(x = d(item.x), y = d(ITEM_Y + ROW_STEP * item.row)).size(d(ITEM_W), d(ITEM_H))
-                    .clickable { Toast.makeText(context, item.label + ": coming soon", Toast.LENGTH_SHORT).show() }
+                    .clickable {
+                        if (item.label == "Entry Effects") navController.safeNavigate("vp_entry_fx") { launchSingleTop = true }
+                        else Toast.makeText(context, item.label + ": coming soon", Toast.LENGTH_SHORT).show()
+                    }
             )
         }
     }
