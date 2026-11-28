@@ -364,13 +364,8 @@ fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifi
     val hasRoyal = royal in 1..5
     if (!hasVip && !hasRoyal && !official) return
     if (roomMode) {
-        // Room mein Royal ho to SIRF Royal (warna sirf VIP) — ye design pehle jaisa hi hai,
-        // lekin ab badge bilkul DP ke CENTRE mein aata hai. Pehle Royal crown par
-        // 12dp right offset tha jis se crown DP ke centre se hat kar right taraf
-        // khisak jata tha aur "ajeeb" lagta tha; offset hata diya, sirf -3dp lift
-        // rakhi hai taake crown DP ke neeche halka sa upar baitha lage.
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            if (hasRoyal) RoyalCrown(royal, royalSize + 4.dp, Modifier.offset(y = (-3).dp))
+            if (hasRoyal) RoyalCrown(royal, royalSize + 4.dp, Modifier.offset(x = 12.dp, y = (-3).dp))
             else if (hasVip) VipTag(t, vipSize)
             if (official) OfficialLogo(height = 14.dp)
         }
