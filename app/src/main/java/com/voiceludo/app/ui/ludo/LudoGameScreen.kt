@@ -155,6 +155,8 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     // micStates — doosre players ka mic on/off (server "mic" event se); pata na ho to "on" maan lete hain.
     val chatBubbles = remember { mutableStateMapOf<LudoColor, ChatBubble>() }
     val micStates = remember { mutableStateMapOf<LudoColor, Boolean>() }
+    // Maine mute kiye hue opponents (un ki awaz VoiceEngine mein slot-mute hoti hai)
+    val mutedPlayers = remember { mutableStateOf<Set<LudoColor>>(emptySet()) }
     val bubbleSeq = remember { intArrayOf(0) }
     var showChatInput by remember { mutableStateOf(false) }
     // Neeche wale face button par tap -> tayyar messages ka panel (Hello, Good luck ...). Khula ho to button "X" ban jata hai.
@@ -332,8 +334,9 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
         val screenH = maxHeight
         val scope = rememberCoroutineScope()
 
-        AsyncImage(
-            model = GAME_BG_IMG,
+        // Yalla game background (teal gradient, full-screen) — game-bg.webp unki hi hai
+        Image(
+            painter = painterResource(R.drawable.yalla_game_bg_full),
             contentDescription = "background",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -425,6 +428,65 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     model = AppConfigStore.element(gp + "TopBet").image.ifBlank { BET_INFO_ICON }, contentDescription = "bet info",
                     modifier = Modifier.size(44.dp).cfgElement(gp + "TopBet")
                         .clickable(enabled = AppConfigStore.element(gp + "TopBet").visible) { SoundManager.playClick(); showBetInfo = true }
+                )
+            }
+        }
+
+        // Team A / Team B top bar (Yalla-style): sirf team mode mein dikhta hai.
+        // Upar Team A (neela icon) aur Team B (laal icon), beech mein VS, aur har team ke players ke naam.
+        // Yalla ke room_icon_blue_team / room_icon_red_team icons use kiye hain.
+        if (state.teams.isNotEmpty()) {
+            val teamA = state.players.filter { state.teams[it] == "A" }
+            val teamB = state.players.filter { state.teams[it] == "B" }
+            Row(
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = 56.dp)
+                    .fillMaxWidth(0.92f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Image(painterResource(R.drawable.yalla_team_blue), "Team A", Modifier.size(28.dp), contentScale = ContentScale.Fit)
+                    Column {
+                        Text("TEAM A", color = Color(0xFF7FB8FF), fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            teamA.joinToString(" & ") { c -> state.profiles[c]?.name?.takeIf { it.isNotBlank() } ?: if (c == state.myColor) "You" else "Player" },
+                            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                        )
+                    }
+                }
+                Text("VS", color = Color(0xFFFFD93B), fontSize = 16.sp, fontWeight = FontWeight.Black)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("TEAM B", color = Color(0xFFFF8A8A), fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            teamB.joinToString(" & ") { c -> state.profiles[c]?.name?.takeIf { it.isNotBlank() } ?: if (c == state.myColor) "You" else "Player" },
+                            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                        )
+                    }
+                    Image(painterResource(R.drawable.yalla_team_red), "Team B", Modifier.size(28.dp), contentScale = ContentScale.Fit)
+                }
+            }
+        }
+
+        // Team game start SVGA (Yalla-style): team mode mein game shuru hote hi team_start_game SVGA
+        // peeche se theme ki tarah aata hai, phir khud gayab ho jata hai.
+        var showTeamIntro by remember { mutableStateOf(state.teams.isNotEmpty()) }
+        if (showTeamIntro && state.teams.isNotEmpty()) {
+            LaunchedEffect(Unit) {
+                delay(3200)
+                showTeamIntro = false
+            }
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center
+            ) {
+                com.voiceludo.app.ui.voiceparty.SvgaAssetFill(
+                    "svga/yalla_team_start.svga",
+                    Modifier.fillMaxWidth(0.85f).aspectRatio(1f)
                 )
             }
         }
@@ -551,8 +613,10 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         timerSeconds = state.turnTimerSeconds.value,
                         timerKey = state.turnTimerKey.value,
                         hasGoldenDice = color in state.goldenDiceHolders,
-                        // Mic icon: apni profile par button (on/off), doosron ki par sirf status.
-                        micOn = if (isSelf) VoiceEngine.micEffective else (micStates[color] ?: true),
+                        // Mic icon: apni profile par button (on/off); doosron ki par tap karke MUTE/unmute (Yalla-style).
+                        // Muted opponent ki awaz VoiceEngine mein us ke slot (color.ordinal) par band hoti hai.
+                        micOn = if (isSelf) VoiceEngine.micEffective else (if (mutedPlayers.value.contains(color)) false else (micStates[color] ?: true)),
+                        mutedByMe = !isSelf && mutedPlayers.value.contains(color),
                         onMicClick = if (isSelf) ({
                             SoundManager.playClick()
                             if (!VoiceEngine.hasPermission) {
@@ -560,7 +624,13 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                             } else {
                                 BackendClient.sendMicState(VoiceEngine.toggleMic())
                             }
-                        }) else null,
+                        }) else ({
+                            // Opponent ko mute/unmute karo
+                            SoundManager.playClick()
+                            val now = mutedPlayers.value.contains(color)
+                            VoiceEngine.setSlotMuted(color.ordinal, !now)
+                            mutedPlayers.value = if (now) mutedPlayers.value - color else mutedPlayers.value + color
+                        }),
                         speaking = if (isSelf) VoiceEngine.SELF_SLOT in VoiceEngine.speaking
                                    else color.ordinal in VoiceEngine.speaking,
                         onChatClick = null,
@@ -675,12 +745,21 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     if (color != state.currentColor) {
                         Box(modifier = Modifier.size(50.dp)) { diamondBadge() }
                     } else {
-                        // Jab sirf bache hue NUMBER chalne hon (token chunna / token chal raha ho / turn poori ho chuki
-                        // aur agle ko jane wali ho) to dice aur green arrow dono chhup jate hain; sirf jama hue numbers
-                        // (SavedRollsRow) aur diamond dikhte hain. Dice ghoomte waqt (reroll) wapis nazar aata hai.
+                        // DICE FIX: dice ka number aate hi gayab ho jata tha — "dice" event
+                        // ke baad "awaitMove" aate hi movable bhar jata tha aur purana hideDice
+                        // movable.isNotEmpty() par true ho kar dice ko alpha 0 kar deta tha,
+                        // is liye player 5/6 parh hi nahi pata tha. Ab dice SIRF tab chhupta
+                        // hai jab token waqai chal raha ho (isMoving) — token chunne ke waqt
+                        // (movable bhara ho) aur no-move / holdPass window mein (extra roll
+                        // sochne ke waqt) dice apna number dikhata rehta hai. Turn agle
+                        // player ko jate hi yeh branch khud band ho jati hai (color !=
+                        // currentColor), is liye us ke liye alag hide ki zaroorat nahi.
+                        // Green arrow bhi dice ke saath hi nazar aata hai.
+                        // NOTE: GameTuning.diceAfterMs ko nahi badhaya — woh "dice" ke baad
+                        // awaitMove ko delay karta hai, is liye usay badhane se token chunna
+                        // late ho jata; dice ka dikhna ab hideDice se hi pakka hai.
                         val hideDice = !state.isRolling.value && !state.gameOver.value &&
-                            (state.movable.isNotEmpty() || state.isMoving.value ||
-                                (state.holdPass.value && state.savedRolls.isEmpty()))
+                            state.isMoving.value
                         Box {
                             // Jis player ki abhi bari hai uske dice-box ke oopar ek green
                             // arrow bounce karta hai (HTML jaisa) — taake turn kiski hai
@@ -958,6 +1037,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 showQuick = false
             }
 
+
             // Tayyar messages ka panel (stickers baad mein add honge) — bar ke bilkul oopar, neeche se face/X ki taraf ishara
             if (showQuick) {
                 Column(
@@ -1156,6 +1236,7 @@ private fun PlayerProfileBox(
     timerKey: Int,
     hasGoldenDice: Boolean = false,
     micOn: Boolean = true,
+    mutedByMe: Boolean = false,
     onMicClick: (() -> Unit)? = null,
     speaking: Boolean = false,
     onChatClick: (() -> Unit)? = null,
@@ -1226,15 +1307,21 @@ private fun PlayerProfileBox(
                     )
                 }
             }
-            // VIP (Knight/Baron) aur Royal badge — har player ke DP ke upar-left (apna bhi, opponent ka bhi).
-            // Size room wale jaisa (VIP 20dp, Royal 24dp — room mein Royal VIP se thoda bada hota hai) aur DP se
-            // thoda aur UPAR (pehle 9dp, ab 17dp) taake DP ka chehra na dhake.
+            // VIP (Knight/Baron) aur Royal badge — har player ke DP ke bilkul UPAR-CENTRE mein
+            // (apna bhi, opponent ka bhi). Pehle TopStart + x=-14dp tha: 56dp chaudi row (VIP 20 +
+            // gap 12 + Royal 24) DP se 14dp left khisak jati thi, is liye left-side wale
+            // players (TL/BL, jinki column screen ke left kinare par hoti hai) ki VIP tag
+            // screen se bahar kat jati thi aur Royal bhi centre se hata hua lagta tha.
+            // Ab TopCenter hai — row DP ke centre par rehti hai aur 66dp column ke andar
+            // (har taraf ~5dp jagah) fit hoti hai, left ho ya right player.
+            // Size room wale jaisa (VIP 20dp, Royal 24dp) aur DP se 21dp upar taake
+            // DP ka chehra na dhake.
             if (royal in 1..5 || vip.isNotEmpty()) {
                 com.voiceludo.app.ui.voiceparty.DpBadgeRow(
-                    // VIP aur ZYADA left, dono thode aur upar (y -17 -> -21), Royal crown alag se 5dp aur upar
-                    // (sar par rakha na lage) aur VIP se 12dp ka faasla (right ki taraf).
+                    // Dono badge DP ke upar-centre (y -21), Royal crown alag se 5dp aur upar
+                    // aur VIP se 12dp ka faasla (right ki taraf).
                     royal = royal, vip = vip, vipSize = 20.dp, royalSize = 24.dp, gap = 12.dp, royalLift = 5.dp,
-                    modifier = Modifier.align(Alignment.TopStart).offset(x = (-14).dp, y = (-21).dp)
+                    modifier = Modifier.align(Alignment.TopCenter).offset(y = (-21).dp)
                 )
             }
             // Bolte waqt awaaz ke signal ki bars avatar ke side par (deewar ki taraf nahi, board ki taraf)
@@ -1339,16 +1426,25 @@ private fun PlayerProfileBox(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        // Panel (Game tab) se mic ki apni image lagi ho to wohi, warna app ki
-                        val micImg = GameTuning.micImage(micOn)
-                        if (micImg.isNotBlank()) {
-                            RemoteArt(micImg, Modifier.size(28.dp), ContentScale.Fit)
-                        } else {
+                        if (mutedByMe) {
+                            // Maine is player ko mute kiya hai — Yalla wala "mute other" icon
                             Image(
-                                painter = painterResource(if (micOn) R.drawable.ic_voice_mic_on else R.drawable.ic_voice_mic_off),
-                                contentDescription = if (micOn) "mic on" else "mic off",
+                                painter = painterResource(R.drawable.yalla_mute_other),
+                                contentDescription = "muted by me",
                                 modifier = Modifier.size(28.dp)
                             )
+                        } else {
+                            // Panel (Game tab) se mic ki apni image lagi ho to wohi, warna app ki
+                            val micImg = GameTuning.micImage(micOn)
+                            if (micImg.isNotBlank()) {
+                                RemoteArt(micImg, Modifier.size(28.dp), ContentScale.Fit)
+                            } else {
+                                Image(
+                                    painter = painterResource(if (micOn) R.drawable.ic_voice_mic_on else R.drawable.ic_voice_mic_off),
+                                    contentDescription = if (micOn) "mic on" else "mic off",
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
                         }
                     }
                 }

@@ -83,6 +83,13 @@ class LudoGameState(
     // Arrow jump mein token arrow ki pichli cell par (chhota hoke) gayab hota hai — is key ke liye
     // LudoBoardCanvas token ko scale/alpha 0 kar deta hai; phir aage wali cell par achanak pop-in hota hai.
     var arrowVanishToken = mutableStateOf<String?>(null)
+    // Arrow jump ki LANDING ka pop — sirf destination cell par (arrowPopToken).
+    // Pehle yahan poppingToken use hota tha, jo yard-exit wala pop hai: canvas
+    // us par token ko yard slot se destination tak glide karata hai, is liye
+    // path par khada token (jaise cell 4 / arrow tail) bhi "ghar se nikla" lagta
+    // tha. Yeh alag key sirf scale/alpha pop karti hai (0.6 -> 1, 0 alpha -> 1),
+    // position ko haath nahi lagati — token kabhi yard slot par nazar nahi aata.
+    var arrowPopToken = mutableStateOf<String?>(null)
     // Jab token Magic Rocket cell trigger kare, is "$color_$idx" key ko set
     // karte hain. Token usi waqt se apni final jagah tak smooth glide karta
     // hai (udta/gayab nahi hota) aur uske gird aag ki ring (FireRing) jalti
@@ -395,6 +402,11 @@ class LudoGameState(
 
     // Arrow jump: token arrow ki pichli (tail) cell par poora pohanch kar wahin se gayab ho jata hai, aur
     // jis cell par jana hai wahan achanak nikal padta hai (beech mein glide nahi hota).
+    // ARROW FIX: landing ka pop ab poppingToken se NAHI hota — woh yard-exit wala
+    // pop hai aur canvas us par token ko yard slot se glide karata hai, is liye
+    // path par khada token (jaise cell 4) bhi "ghar se nikla" lagta tha. Ab
+    // arrowPopToken set hota hai: canvas sirf destination cell par scale/alpha
+    // pop karta hai, token ki position ko haath nahi lagata.
     private suspend fun arrowTeleport(key: String, to: Int, setPos: (Int) -> Unit) {
         arrowGlidingToken.value = key          // position tween band: token seedha (snap) apni nayi jagah par jata hai
         try {
@@ -404,13 +416,13 @@ class LudoGameState(
             delay(150)
             setPos(to)                          // gayab hone ke dauran nayi cell par (nazar nahi aata)
             delay(60)
-            poppingToken.value = key            // aage wali cell par achanak pop-in
-            delay(40)
+            arrowPopToken.value = key           // destination cell par pop-in (sirf scale/alpha, yard-glide nahi)
+            delay(40)                           // vanish hatne se pehle canvas ko pop snap karne ka waqt (token abhi bhi gayab hai)
             arrowVanishToken.value = null
             delay(GameTuning.tokenPopMs.toLong() + 120)
         } finally {
             arrowVanishToken.value = null
-            poppingToken.value = null
+            arrowPopToken.value = null
             arrowGlidingToken.value = null
         }
     }
@@ -466,6 +478,17 @@ class LudoGameState(
     private suspend fun animateMove(color: LudoColor, e: GameEvent) {
         val t = tokens.getValue(color)
         if (e.tokenIndex !in t.indices) return
+        // DOUBLE-EXIT GUARD (video wala bug): agar yeh "ghar se nikalna"
+        // (from == -1) wala event us token ke liye aaya hai jo pehle se hi
+        // board par hai (local pos >= 0), to yeh event dobara play ho raha
+        // hai (duplicate delivery / replay) — asal exit pehle hi ho chuka
+        // hai. Dobara poppingToken set karne se token "ek dafa nikal kar
+        // phir se ghar se nikalta" dikhta hai. Is liye aise event ko seedha
+        // ignore karte hain; batch ke aakhir mein syncFromSnapshot waise bhi
+        // position ko server jaisa kar deta hai. (Sahi exit mein token
+        // hamesha yard mein hota hai, pos == -1, is liye yeh guard usay
+        // kabhi nahi rokta.)
+        if (e.from == -1 && t[e.tokenIndex] != -1) return
         // Master mode: agar yeh ek "joint pair" ka move hai to partner token
         // hamesha sath (usi cell par) hota hai — usay bhi primary token ke
         // sath sath, har step par, move karwaya jayega taake dono ek sath

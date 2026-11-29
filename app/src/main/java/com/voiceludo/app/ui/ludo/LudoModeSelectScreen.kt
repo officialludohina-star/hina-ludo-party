@@ -115,6 +115,7 @@ fun LudoModeSelectScreen(navController: NavController) {
             }
 
             // SELECT MODE CARD
+            Spacer(Modifier.height(12.dp))
             LudoCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                     Text("Select Mode", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)

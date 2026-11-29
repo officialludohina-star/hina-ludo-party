@@ -353,6 +353,8 @@ sealed class ServerMessage {
         val roomAvatar: String = "",
         // Mera account Official hai (backend is_official): room mein admin/guest/member sab ki profile par owner-jaise tools
         val isOfficial: Boolean = false,
+        // Room ka OWNER Official hai (backend owner_official) — room ki DP par OFFICIAL tag, owner room mein ho ya na ho
+        val ownerOfficial: Boolean = false,
         // Room ki lagi hui theme ki photo ka link (backend room_theme); khali = default background
         val roomTheme: String = ""
     ) : ServerMessage()
@@ -405,7 +407,7 @@ sealed class ServerMessage {
     // PAID gift: server ne paisa kaat liya, room ke sab ko aata hai (bhejne wala -> lene wala)
     data class PartyGift(val name: String, val gameId: Long, val toName: String, val toGameId: Long, val giftId: String, val giftName: String, val count: Int = 1, val coins: Boolean = false, val payout: Long = 0L, val royal: Int = 0, val vip: String = "", val anim: String = "", val animMax: Int = 0, val snd: String = "", val vol: Int = 100) : ServerMessage()
     // Bade gift par SAB rooms mein upar chalne wali patti
-    data class PartyGiftBanner(val name: String, val gameId: Long, val toName: String, val toGameId: Long, val giftId: String, val giftName: String, val count: Int = 1, val coins: Boolean = false, val room: String = "") : ServerMessage()
+    data class PartyGiftBanner(val name: String, val gameId: Long, val toName: String, val toGameId: Long, val giftId: String, val giftName: String, val count: Int = 1, val coins: Boolean = false, val room: String = "", val roomId: String = "") : ServerMessage()
     // Server ki asli gift list + prices (app inhi ko dikhati hai)
     data class PartyGiftInfo(val id: String, val name: String, val price: Long, val coins: Boolean, val anim: String = "", val snd: String = "")
     data class PartyGifts(val gifts: List<PartyGiftInfo>, val tabSmallMax: Int = 999, val tabBigMin: Int = 6000) : ServerMessage()
@@ -437,7 +439,7 @@ sealed class ServerMessage {
     data class TrophyRow(val gameId: Long, val name: String, val avatar: String, val amount: Long)
     data class PartyTrophy(val mode: String, val total: Long, val rows: List<TrophyRow>) : ServerMessage()
     data class PartyChatMsg(val name: String, val gameId: Long, val text: String, val official: Boolean = false, val avatar: String = "", val royal: Int = 0, val vip: String = "", val image: String = "", val officialUser: Boolean = false) : ServerMessage()
-    data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "", val joined: Boolean = false, val announcement: String = "", val locked: Boolean = false) {
+    data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "", val joined: Boolean = false, val announcement: String = "", val locked: Boolean = false, val official: Boolean = false) {
         // Room Lock wale room mein password se pehle ginti nahi dikhti (server 0 bhejta hai): ginti ki jagah lock ka nishan.
         // Isse bahar se andar ke logon ka koi ishara nahi milta.
         fun membersLabel(): String = if (locked && members <= 0) "\uD83D\uDD12" else members.toString()
@@ -446,6 +448,12 @@ sealed class ServerMessage {
     object PartyClosed : ServerMessage()
     // Server: naye join par room ki chat saaf (room left karke dobara aane par purani chat nahi dikhti)
     object PartyChatClear : ServerMessage()
+    // Room Clock (Stopwatch/Timer): mode "" = band. value = server ke hisaab se abhi ki ginti (sec); app khud har second badhata/ghatata hai.
+    data class PartyClock(val mode: String, val running: Boolean, val value: Int, val total: Int, val by: String) : ServerMessage()
+    // Gift Scoring: active=false -> band. phase "run" | "done". scores = game id -> points (1 diamond = 10, 1000 coins = 20).
+    data class PartyGs(val active: Boolean, val phase: String, val dur: Int, val remaining: Int, val scores: Map<Long, Long>, val by: String) : ServerMessage()
+    // PK Battle (4 vs 4): active=false -> battle band. remaining = server ke hisaab se abhi baki sec; scores = game id -> mile hue diamonds.
+    data class PartyPk(val active: Boolean, val phase: String, val host: Boolean, val dur: Int, val remaining: Int, val red: Long, val blue: Long, val scores: Map<Long, Long>, val winner: String, val by: String) : ServerMessage()
     // Search screen: numeric Game ID dhoondne ka jawab (backend usersearch.go).
     // found=false -> is ID ka koi user nahi. room=null -> user hai lekin usne room nahi banaya.
     data class UserSearch(
@@ -999,6 +1007,17 @@ object BackendClient {
         send(JSONObject().put("type", "party_moment").put("field", field).put("str", str))
     }
     // Sticker bhejo: id "s001".."s144" (assets/stickers/). Server room ke sab ko "party_sticker" bhejta hai.
+    // Room Clock: sirf owner/admin (server check karta hai). Sab ko "party_clock" jata hai.
+    fun partyClockSet(mode: String, value: Int, total: Int, on: Boolean) {
+        send(JSONObject().put("type", "party_clock").put("text", "set").put("mode", mode).put("value", value).put("count", total).put("on", on))
+    }
+    fun partyClockClose() {
+        send(JSONObject().put("type", "party_clock").put("text", "close"))
+    }
+    // Owner/admin ne chat saaf ki -> server room ke sab phones se chat saaf karwata hai.
+    fun partyChatClear() {
+        send(JSONObject().put("type", "party_chat_clear"))
+    }
     // Mic emoji bhejo (assets/emoji/<id>.gif). Sirf mic seat par baithe user ke liye; server room ke sab ko "party_emoji" bhejta hai.
     fun partyEmoji(id: String) {
         send(JSONObject().put("type", "party_emoji").put("text", id))
@@ -1011,8 +1030,25 @@ object BackendClient {
         send(JSONObject().put("type", "party_sticker").put("text", id).put("count", count))
     }
     // PAID gift: toGameId = jis ko dena hai (apne aap ko bhi bhej sakte hain). Price/balance sab server dekhta hai.
-    fun partyGift(id: String, count: Int, toGameId: Long) {
-        send(JSONObject().put("type", "party_gift").put("text", id).put("count", count).put("game_id", toGameId))
+    // all = true: "Everyone" gift ka hissa (PK Battle ke points mein nahi ginta)
+    fun partyGift(id: String, count: Int, toGameId: Long, all: Boolean = false) {
+        val o = JSONObject().put("type", "party_gift").put("text", id).put("count", count).put("game_id", toGameId)
+        if (all) o.put("all", true)
+        send(o)
+    }
+    // PK Battle: sirf owner/admin (server check karta hai). durSec = 300 (5 min) ya 600 (10 min); withHost = seat 8 Host ki.
+    fun partyPkStart(durSec: Int, withHost: Boolean) {
+        send(JSONObject().put("type", "party_pk").put("text", "start").put("value", durSec).put("on", withHost))
+    }
+    // Gift Scoring: sirf owner/admin. durSec = 300..3600 (5 min ke hisaab se, 1 ghanta tak). End = band + natija saaf.
+    fun partyGsStart(durSec: Int) {
+        send(JSONObject().put("type", "party_gs").put("text", "start").put("value", durSec))
+    }
+    fun partyGsEnd() {
+        send(JSONObject().put("type", "party_gs").put("text", "end"))
+    }
+    fun partyPkEnd() {
+        send(JSONObject().put("type", "party_pk").put("text", "end"))
     }
     // Server se gift list + asli prices mangao
     fun partyGifts(force: Boolean = false) {
@@ -1239,20 +1275,30 @@ object BackendClient {
 
     // App wapis aayi: connection mara hua ho to turant naya kholo (server seat wapis de deta hai).
     fun onAppForeground() {
-        appForeground = true
-        lastForegroundAt = System.currentTimeMillis()
-        retryAttempt = 0
-        val now = System.currentTimeMillis()
-        val stale = now - lastRxAt > 20_000
-        // Der (10 sec+) background rehne ke baad socket andar se mara hua (zombie) ho sakta hai jabke state "CONNECTED" dikhti hai —
-        // aisa ho aur kuch sunai na diya ho to bhi naya connection + re-login karo.
-        val longAway = backgroundedAt > 0L && now - backgroundedAt > 10_000
-        if (_state.value != ConnState.CONNECTED || ((inGame || longAway) && stale)) reconnect() else ensureConnected()
-        // Der background rehne ke baad voice sockets bhi mare hue ho sakte hain — foran naye.
-        if (backgroundedAt > 0L && now - backgroundedAt > 5_000) VoiceSockets.kick()
-        backgroundedAt = 0L
-        // App wapas aate hi Royal level dobara mangwao — band / background ke dauran khula level foran Congratulations dikhaye
-        if (authed && _state.value == ConnState.CONNECTED) shopGet()
+        // Background se wapas aate hi crash na ho: reconnect / voice-kick / shopGet mein
+        // kuch bhi phanse to app band na ho — sirf log karo, connection retry khud sambhal lega.
+        // (User ne bola: background se wapas aane par "Close app" crash aata hai.)
+        try {
+            appForeground = true
+            lastForegroundAt = System.currentTimeMillis()
+            retryAttempt = 0
+            val now = System.currentTimeMillis()
+            val stale = now - lastRxAt > 20_000
+            // Der (10 sec+) background rehne ke baad socket andar se mara hua (zombie) ho sakta hai jabke state "CONNECTED" dikhti hai —
+            // aisa ho aur kuch sunai na diya ho to bhi naya connection + re-login karo.
+            val longAway = backgroundedAt > 0L && now - backgroundedAt > 10_000
+            if (_state.value != ConnState.CONNECTED || ((inGame || longAway) && stale)) reconnect() else ensureConnected()
+            // Der background rehne ke baad voice sockets bhi mare hue ho sakte hain — foran naye.
+            if (backgroundedAt > 0L && now - backgroundedAt > 5_000) VoiceSockets.kick()
+            backgroundedAt = 0L
+            // App wapas aate hi Royal level dobara mangwao — band / background ke dauran khula level foran Congratulations dikhaye
+            if (authed && _state.value == ConnState.CONNECTED) shopGet()
+        } catch (e: Exception) {
+            android.util.Log.w("BackendClient", "onAppForeground failed (no crash): ${e.message}")
+            backgroundedAt = 0L
+            // Connection retry loop khud dobara koshish karega
+            try { ensureConnected() } catch (_: Exception) { }
+        }
     }
 
     // Phone ka net wapis aaya.
@@ -1708,7 +1754,8 @@ object BackendClient {
                         teamMode = obj.optBoolean("team_mode", false),
                         roomAvatar = obj.optString("room_avatar"),
                         roomTheme = obj.optString("room_theme"),
-                        isOfficial = obj.optBoolean("is_official", false)
+                        isOfficial = obj.optBoolean("is_official", false),
+                        ownerOfficial = obj.optBoolean("owner_official", false)
                     )
                 }
                 "party_invite" -> ServerMessage.PartyInvite(obj.optInt("seat", -1), obj.optString("name"))
@@ -1790,7 +1837,7 @@ object BackendClient {
                 )
                 "party_gift_banner" -> ServerMessage.PartyGiftBanner(
                     obj.optString("name"), obj.optLong("game_id"), obj.optString("to_name"), obj.optLong("to_game_id"),
-                    obj.optString("gift"), obj.optString("gift_name"), obj.optInt("count", 1), obj.optBoolean("coins", false), obj.optString("room")
+                    obj.optString("gift"), obj.optString("gift_name"), obj.optInt("count", 1), obj.optBoolean("coins", false), obj.optString("room"), obj.optString("room_id")
                 )
                 "party_gifts" -> {
                     val arr = obj.optJSONArray("gifts")
@@ -1879,18 +1926,29 @@ object BackendClient {
                 "party_emoji" -> ServerMessage.PartyEmoji(obj.optInt("seat", -1), obj.optLong("game_id"), obj.optString("emoji"))
                 "party_sticker" -> ServerMessage.PartySticker(obj.optString("name"), obj.optLong("game_id"), obj.optString("sticker"), obj.optInt("count", 1))
                 "party_chat_clear" -> ServerMessage.PartyChatClear
+                "party_gs" -> {
+                    val sc = HashMap<Long, Long>()
+                    obj.optJSONArray("scores")?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { sc[it.optLong("g")] = it.optLong("s") } }
+                    ServerMessage.PartyGs(obj.optBoolean("active", false), obj.optString("phase"), obj.optInt("dur", 0), obj.optInt("remaining", 0), sc, obj.optString("by"))
+                }
+                "party_pk" -> {
+                    val sc = HashMap<Long, Long>()
+                    obj.optJSONArray("scores")?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { sc[it.optLong("g")] = it.optLong("s") } }
+                    ServerMessage.PartyPk(obj.optBoolean("active", false), obj.optString("phase"), obj.optBoolean("host", false), obj.optInt("dur", 0), obj.optInt("remaining", 0), obj.optLong("red", 0L), obj.optLong("blue", 0L), sc, obj.optString("winner"), obj.optString("by"))
+                }
+                "party_clock" -> ServerMessage.PartyClock(obj.optString("mode"), obj.optBoolean("running", false), obj.optInt("value", 0), obj.optInt("total", 0), obj.optString("by"))
                 "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false), obj.optString("avatar"), obj.optInt("royal", 0), obj.optString("vip"), obj.optString("image"), obj.optBoolean("official_user", false))
                 "party_rooms" -> {
                     val arr = obj.optJSONArray("rooms")
                     val jarr = obj.optJSONArray("joined_rooms")
                     ServerMessage.PartyRooms((0 until (arr?.length() ?: 0)).map { i ->
                         val o = arr!!.getJSONObject(i)
-                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), o.optBoolean("joined", false), o.optString("announcement"), o.optBoolean("locked", false))
+                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), o.optBoolean("joined", false), o.optString("announcement"), o.optBoolean("locked", false), o.optBoolean("official", false))
                     }, obj.optString("my_room_id"), obj.optJSONObject("my_room")?.let { m ->
-                        ServerMessage.PartyRoomItem(m.optString("room_id"), m.optString("name"), m.optInt("members"), m.optLong("owner_game_id"), m.optString("avatar"), false, m.optString("announcement"), m.optBoolean("locked", false))
+                        ServerMessage.PartyRoomItem(m.optString("room_id"), m.optString("name"), m.optInt("members"), m.optLong("owner_game_id"), m.optString("avatar"), false, m.optString("announcement"), m.optBoolean("locked", false), m.optBoolean("official", false))
                     }, (0 until (jarr?.length() ?: 0)).map { i ->
                         val o = jarr!!.getJSONObject(i)
-                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), true, o.optString("announcement"), o.optBoolean("locked", false))
+                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), true, o.optString("announcement"), o.optBoolean("locked", false), o.optBoolean("official", false))
                     })
                 }
                 "user_search" -> {
