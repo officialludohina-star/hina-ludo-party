@@ -1605,7 +1605,7 @@ fun PartyRoomScreen(navController: NavController) {
                                 Image(
                                     painter = painterResource(R.drawable.official_ribbon),
                                     contentDescription = "Official",
-                                    modifier = Modifier.align(Alignment.TopStart).size(58.dp),
+                                    modifier = Modifier.align(Alignment.TopStart).size(36.dp).offset(x = (-5).dp, y = (-5).dp),
                                     contentScale = ContentScale.Fit
                                 )
                             }
@@ -2665,7 +2665,7 @@ private fun MicSeat(
                 val lockImg = AppConfigStore.element("rmSeatLock").image
                 if (lockImg.isNotBlank()) RemoteArt(lockImg, Modifier.size(28.dp), ContentScale.Fit)
                 else Image(
-                    painter = painterResource(R.drawable.room_mic_locked), contentDescription = "Locked",
+                    painter = painterResource(R.drawable.room_ic_room_mic_lock_interview), contentDescription = "Locked",
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
                 )
             } else if (AppConfigStore.element("rmSeatMic").image.isNotBlank()) {
@@ -2674,7 +2674,7 @@ private fun MicSeat(
             } else {
                 // Khuli (unlock) seat: naya kala outline mic icon (peela _fame icon hata diya — user ke bheje hue icon se badla, room_ic_input_mic.webp)
                 Image(
-                    painter = painterResource(R.drawable.room_mic_open), contentDescription = "Mic ${index + 1}",
+                    painter = painterResource(R.drawable.room_ic_input_mic), contentDescription = "Mic ${index + 1}",
                     modifier = Modifier.fillMaxSize().clip(CircleShape)
                 )
             }
