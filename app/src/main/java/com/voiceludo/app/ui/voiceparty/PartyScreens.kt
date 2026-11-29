@@ -2030,7 +2030,8 @@ fun PartyRoomScreen(navController: NavController) {
                     }
                     Spacer(Modifier.width(6.dp))
                     CfgSlot("rmGift", 56.dp, 56.dp, navController, imageOverride = "", onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
-                        Image(painterResource(R.drawable.yalla_room_gift), "Gifts", Modifier.size(56.dp), contentScale = ContentScale.Fit)
+                        // Gift button: wapas animated SVGA (room_gift.svga) — Yalla wali static image se animation ruk gayi thi.
+                        SvgaAssetBadge("svga/room_gift.svga", 56.dp)
                     }
                 }
             }
