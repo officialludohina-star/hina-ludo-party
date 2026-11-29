@@ -435,7 +435,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        BackendClient.onAppForeground()
+        // Background se wapas: foreground reconnect mein kuch bhi phanse to app crash na ho
+        runCatching { BackendClient.onAppForeground() }
     }
 
     override fun onStop() {
@@ -455,9 +456,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        com.voiceludo.app.audio.SoundManager.resumeLobbyMusic()
-        // App wapis khulte hi panel ki latest settings check karo (4 second se pehle dobara nahi).
-        AppConfigStore.refresh()
+        // Background se wapas: music/config refresh mein kuch bhi phanse to app crash na ho
+        runCatching { com.voiceludo.app.audio.SoundManager.resumeLobbyMusic() }
+        runCatching { AppConfigStore.refresh() }
     }
 
     override fun onDestroy() {

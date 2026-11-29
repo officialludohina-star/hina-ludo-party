@@ -673,6 +673,12 @@ fun PartyLobbyScreen(navController: NavController) {
 
     var topTab by remember { mutableStateOf("My") }          // Explore | Hot | My
     var subTab by remember { mutableStateOf("Joined") }       // Recently | Joined | Following | Friends
+    // Room list hamesha TOP se dikhe: tab badle ya list refresh ho to scroll upar (index 0) par le jao,
+    // taake upar wale rooms nazar aayein (user: neeche se shuru hote hain, upar wale nahi dikhte).
+    val roomGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    androidx.compose.runtime.LaunchedEffect(topTab, subTab) {
+        try { roomGridState.scrollToItem(0) } catch (_: Exception) { }
+    }
     var loading by remember { mutableStateOf<String?>(null) } // loading message ya null
 
     // Room ban/join ho gaya (server ne party_state bheja) -> room screen kholo
@@ -894,6 +900,7 @@ fun PartyLobbyScreen(navController: NavController) {
                     // 2 rooms ek line mein (left + right): sirf room ki DP aur naam
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
+                        state = roomGridState,
                         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(15.dp),

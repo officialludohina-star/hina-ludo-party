@@ -1239,20 +1239,30 @@ object BackendClient {
 
     // App wapis aayi: connection mara hua ho to turant naya kholo (server seat wapis de deta hai).
     fun onAppForeground() {
-        appForeground = true
-        lastForegroundAt = System.currentTimeMillis()
-        retryAttempt = 0
-        val now = System.currentTimeMillis()
-        val stale = now - lastRxAt > 20_000
-        // Der (10 sec+) background rehne ke baad socket andar se mara hua (zombie) ho sakta hai jabke state "CONNECTED" dikhti hai —
-        // aisa ho aur kuch sunai na diya ho to bhi naya connection + re-login karo.
-        val longAway = backgroundedAt > 0L && now - backgroundedAt > 10_000
-        if (_state.value != ConnState.CONNECTED || ((inGame || longAway) && stale)) reconnect() else ensureConnected()
-        // Der background rehne ke baad voice sockets bhi mare hue ho sakte hain — foran naye.
-        if (backgroundedAt > 0L && now - backgroundedAt > 5_000) VoiceSockets.kick()
-        backgroundedAt = 0L
-        // App wapas aate hi Royal level dobara mangwao — band / background ke dauran khula level foran Congratulations dikhaye
-        if (authed && _state.value == ConnState.CONNECTED) shopGet()
+        // Background se wapas aate hi crash na ho: reconnect / voice-kick / shopGet mein
+        // kuch bhi phanse to app band na ho — sirf log karo, connection retry khud sambhal lega.
+        // (User ne bola: background se wapas aane par "Close app" crash aata hai.)
+        try {
+            appForeground = true
+            lastForegroundAt = System.currentTimeMillis()
+            retryAttempt = 0
+            val now = System.currentTimeMillis()
+            val stale = now - lastRxAt > 20_000
+            // Der (10 sec+) background rehne ke baad socket andar se mara hua (zombie) ho sakta hai jabke state "CONNECTED" dikhti hai —
+            // aisa ho aur kuch sunai na diya ho to bhi naya connection + re-login karo.
+            val longAway = backgroundedAt > 0L && now - backgroundedAt > 10_000
+            if (_state.value != ConnState.CONNECTED || ((inGame || longAway) && stale)) reconnect() else ensureConnected()
+            // Der background rehne ke baad voice sockets bhi mare hue ho sakte hain — foran naye.
+            if (backgroundedAt > 0L && now - backgroundedAt > 5_000) VoiceSockets.kick()
+            backgroundedAt = 0L
+            // App wapas aate hi Royal level dobara mangwao — band / background ke dauran khula level foran Congratulations dikhaye
+            if (authed && _state.value == ConnState.CONNECTED) shopGet()
+        } catch (e: Exception) {
+            android.util.Log.w("BackendClient", "onAppForeground failed (no crash): ${e.message}")
+            backgroundedAt = 0L
+            // Connection retry loop khud dobara koshish karega
+            try { ensureConnected() } catch (_: Exception) { }
+        }
     }
 
     // Phone ka net wapis aaya.
