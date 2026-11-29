@@ -1594,9 +1594,19 @@ fun PartyRoomScreen(navController: NavController) {
                             .ifBlank { if (st?.isOwner == true) BackendClient.myAvatar else "" }
                             .ifBlank { st?.users?.firstOrNull { it.role == "owner" || ((st?.ownerGameId ?: 0L) != 0L && it.gameId == st?.ownerGameId) }?.avatar ?: "" }
                     )
+                    // Room owner backend se OFFICIAL hai to DP ke TOP-LEFT par gold OFFICIAL ribbon (sirf official rooms par)
+                    val ownerOfficial = st?.users?.firstOrNull { it.role == "owner" || ((st?.ownerGameId ?: 0L) != 0L && it.gameId == st?.ownerGameId) }?.officialUser == true
                     CfgSlot("rmAvatar", 58.dp, 58.dp, navController, onTap = { SoundManager.playClick(); showPanel = true }, imageAsOverlay = true) {
                         Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
                             RoomDpImage(roomDpUrl, 52.dp, 11.dp)
+                            if (ownerOfficial) {
+                                Image(
+                                    painter = painterResource(R.drawable.official_ribbon),
+                                    contentDescription = "Official",
+                                    modifier = Modifier.align(Alignment.TopStart).size(58.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.width(8.dp))
