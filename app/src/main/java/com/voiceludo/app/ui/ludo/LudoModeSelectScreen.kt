@@ -115,24 +115,6 @@ fun LudoModeSelectScreen(navController: NavController) {
             }
 
             // SELECT MODE CARD
-            // Mode SVGA: jab 2 Player (1 ON 1) chuno to Yalla wala 2ren SVGA, jab 4 Players chuno to 4ren SVGA — mode_2ren/mode_4ren.svga pehle se app mein hain (Yalla ke battle_ludo wale, byte-identical).
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).aspectRatio(355f / 277f)
-                    .clip(RoundedCornerShape(16.dp))
-            ) {
-                key(players) {
-                    com.voiceludo.app.ui.voiceparty.SvgaAssetFill(
-                        if (players == 2) "svga/mode_2ren.svga" else "svga/mode_4ren.svga",
-                        Modifier.fillMaxSize()
-                    )
-                }
-                Text(
-                    if (players == 2) "2 Players" else "4 Players",
-                    color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
-                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 3f), 6f))
-                )
-            }
             Spacer(Modifier.height(12.dp))
             LudoCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
