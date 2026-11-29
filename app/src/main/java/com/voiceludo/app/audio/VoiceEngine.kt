@@ -95,6 +95,16 @@ object VoiceEngine {
 
     private val players = arrayOfNulls<Player>(10) // 0..3 game seats, 0..9 party mic seats
 
+    // Kisi doosre player ko mute karna (sirf mere liye — us ki awaz mujhe nahi sunai degi).
+    // Slot: game mein 0=RED 1=GREEN 2=YELLOW 3=BLUE (LudoColor.ordinal), party mein seat number.
+    // Muted slot ke frames onListenFrame mein hi gira diye jate hain (decode/play nahi hote).
+    private val mutedSlots = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    fun setSlotMuted(slot: Int, muted: Boolean) {
+        if (muted) mutedSlots.add(slot) else mutedSlots.remove(slot)
+    }
+    fun isSlotMuted(slot: Int): Boolean = mutedSlots.contains(slot)
+    fun clearMutedSlots() = mutedSlots.clear()
+
     // ------------------------------------------------------------------
     // Start / stop
     // ------------------------------------------------------------------
@@ -441,6 +451,8 @@ object VoiceEngine {
             if (data.size < LISTEN_HEADER + 1 || data.size > LISTEN_HEADER + MAX_RX_OPUS) return
             val slot = data[0].toInt() and 0xFF
             if (slot > 9) return
+            // Maine is slot ko mute kiya hai (doosre player ko mute) — us ki awaz bilkul nahi sunni.
+            if (mutedSlots.contains(slot)) return
             val seq = ((data[1].toInt() and 0xFF) shl 8) or (data[2].toInt() and 0xFF)
             val pkt = data.copyOfRange(LISTEN_HEADER, data.size)
             lastHeard[slot] = System.currentTimeMillis()
