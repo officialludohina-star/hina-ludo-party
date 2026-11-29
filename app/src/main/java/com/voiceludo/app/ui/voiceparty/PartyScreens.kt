@@ -1001,6 +1001,15 @@ private fun RoomTile(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
                 Spacer(Modifier.width(4.dp))
                 Text(r.membersLabel(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
+            // OFFICIAL room: gold OFFICIAL ribbon photo ke TOP-LEFT corner par (Explore/Hot/My — room khole baghair bhi dikhe)
+            if (r.official) {
+                Image(
+                    painter = painterResource(R.drawable.official_ribbon),
+                    contentDescription = "Official",
+                    modifier = Modifier.align(Alignment.TopStart).size(46.dp).offset(x = (-4).dp, y = (-4).dp),
+                    contentScale = ContentScale.Fit
+                )
+            }
         }
         Column(
             Modifier.fillMaxWidth()
@@ -1106,6 +1115,15 @@ private fun LobbyMyRoomCard(mine: ServerMessage.PartyRoomItem, onClick: () -> Un
             Modifier.align(Alignment.TopStart).padding(start = 34.dp, top = 19.dp).size(55.dp, 53.dp),
             contentScale = ContentScale.FillBounds
         )
+        // Apna room OFFICIAL hai to DP ke top-left par gold OFFICIAL ribbon
+        if (mine.official) {
+            Image(
+                painter = painterResource(R.drawable.official_ribbon),
+                contentDescription = "Official",
+                modifier = Modifier.align(Alignment.TopCenter).size(30.dp).offset(x = (-24).dp, y = (-6).dp),
+                contentScale = ContentScale.Fit
+            )
+        }
     }
 }
 
