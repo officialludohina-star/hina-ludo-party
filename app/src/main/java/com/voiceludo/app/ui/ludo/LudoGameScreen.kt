@@ -242,14 +242,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 }
                 is ServerMessage.Chat -> {
                     val c = runCatching { LudoColor.valueOf(msg.color) }.getOrNull()
-                    if (c != null && c != myColor) {
-                        // Sticker: "STICKER:s017" — text ki jagah sticker image dikhegi
-                        if (msg.text.startsWith("STICKER:")) {
-                            chatBubbles[c] = ChatBubble(++bubbleSeq[0], "", msg.text.removePrefix("STICKER:").trim())
-                        } else {
-                            chatBubbles[c] = ChatBubble(++bubbleSeq[0], msg.text)
-                        }
-                    }
+                    if (c != null && c != myColor) chatBubbles[c] = ChatBubble(++bubbleSeq[0], msg.text)
                 }
                 is ServerMessage.Mic -> {
                     val c = runCatching { LudoColor.valueOf(msg.color) }.getOrNull()
@@ -641,7 +634,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         speaking = if (isSelf) VoiceEngine.SELF_SLOT in VoiceEngine.speaking
                                    else color.ordinal in VoiceEngine.speaking,
                         onChatClick = null,
-                        chatBubble = chatBubbles[color],
+                        chatBubble = chatBubbles[color]?.text,
                         bubbleShift = if (spec.alignEnd) (-30).dp else 30.dp,
                         showMic = !isSelf && (GameTuning.showOppMic && !(GameTuning.turnHideMic && color == state.currentColor && !state.gameOver.value)),
                         micKey = gp + "Mic" + cornerKey,
@@ -1043,14 +1036,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 chatBubbles[myColor] = ChatBubble(++bubbleSeq[0], t)
                 showQuick = false
             }
-            // Stickers: assets/stickers/s001..s144 — "STICKER:s017" chat se bhejte hain (server chat ki tarah broadcast karta hai)
-            var quickTab by remember { mutableStateOf(0) } // 0 = Messages, 1 = Stickers
-            val stickerIds = remember { (1..24).map { "s%03d".format(it) } }
-            val sendSticker: (String) -> Unit = { id ->
-                BackendClient.sendChat("STICKER:$id")
-                chatBubbles[myColor] = ChatBubble(++bubbleSeq[0], "", id)
-                showQuick = false
-            }
+
 
             // Tayyar messages ka panel (stickers baad mein add honge) — bar ke bilkul oopar, neeche se face/X ki taraf ishara
             if (showQuick) {
@@ -1069,42 +1055,6 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                             .padding(14 * u),
                         verticalArrangement = Arrangement.spacedBy(14 * u)
                     ) {
-                        // Tabs: Messages / Stickers (Yalla-style)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8 * u)) {
-                            listOf("Messages" to 0, "Stickers" to 1).forEach { (label, tab) ->
-                                Box(
-                                    Modifier.weight(1f).height(40 * u)
-                                        .clip(RoundedCornerShape(10 * u))
-                                        .background(if (quickTab == tab) Color(0xFF6C73BE) else Color(0xFF565CA3))
-                                        .clickable { SoundManager.playClick(); quickTab = tab },
-                                    contentAlignment = Alignment.Center
-                                ) { Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = (18 * u.value).sp) }
-                            }
-                        }
-                        if (quickTab == 1) {
-                            // Sticker grid (4 columns, s001..s024)
-                            stickerIds.chunked(4).forEach { rowIds ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(10 * u)) {
-                                    rowIds.forEach { id ->
-                                        Box(
-                                            Modifier.weight(1f).aspectRatio(1f)
-                                                .clip(RoundedCornerShape(10 * u))
-                                                .background(Color(0xFF6C73BE))
-                                                .clickable { SoundManager.playClick(); sendSticker(id) },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            AsyncImage(
-                                                model = "file:///android_asset/stickers/$id.webp",
-                                                contentDescription = id,
-                                                contentScale = ContentScale.Fit,
-                                                modifier = Modifier.size(44 * u)
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(Modifier.height(10 * u))
-                            }
-                        } else {
                         quickMsgs.chunked(3).forEach { rowMsgs ->
                             Row(horizontalArrangement = Arrangement.spacedBy(22 * u)) {
                                 rowMsgs.forEach { m ->
@@ -1126,7 +1076,6 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                                 }
                             }
                         }
-                        } // else (Messages tab)
                     }
                     // Neeche ki taraf chhota teer — face/X button ki taraf
                     Canvas(
@@ -1251,7 +1200,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     }
 }
 
-private data class ChatBubble(val id: Int, val text: String, val sticker: String? = null)
+private data class ChatBubble(val id: Int, val text: String)
 
 private data class PosSpec(val baseX: Float, val baseY: Float, val translateX: Float, val translateY: Float, val alignEnd: Boolean)
 
@@ -1291,7 +1240,7 @@ private fun PlayerProfileBox(
     onMicClick: (() -> Unit)? = null,
     speaking: Boolean = false,
     onChatClick: (() -> Unit)? = null,
-    chatBubble: ChatBubble? = null,
+    chatBubble: String? = null,
     bubbleShift: Dp = 0.dp,
     showMic: Boolean = true,
     micKey: String = "",
@@ -1507,34 +1456,24 @@ private fun PlayerProfileBox(
                 modifier = Modifier.width(66.dp).height(0.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
-                if (chatBubble.sticker != null) {
-                    // Sticker bubble: assets/stickers/s017.webp (56dp)
-                    AsyncImage(
-                        model = "file:///android_asset/stickers/${chatBubble.sticker}.webp",
-                        contentDescription = "sticker",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.offset(x = bubbleShift).padding(top = 4.dp).size(56.dp)
+                Box(
+                    modifier = Modifier
+                        .offset(x = bubbleShift)
+                        .wrapContentSize(Alignment.TopCenter, unbounded = true)
+                        .widthIn(max = 120.dp)
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.96f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        chatBubble,
+                        color = Color(0xFF1B1B1B),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .offset(x = bubbleShift)
-                            .wrapContentSize(Alignment.TopCenter, unbounded = true)
-                            .widthIn(max = 120.dp)
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.96f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            chatBubble.text,
-                            color = Color(0xFF1B1B1B),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
         }
