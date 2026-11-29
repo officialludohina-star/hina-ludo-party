@@ -430,6 +430,65 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
             }
         }
 
+        // Team A / Team B top bar (Yalla-style): sirf team mode mein dikhta hai.
+        // Upar Team A (neela icon) aur Team B (laal icon), beech mein VS, aur har team ke players ke naam.
+        // Yalla ke room_icon_blue_team / room_icon_red_team icons use kiye hain.
+        if (state.teams.isNotEmpty()) {
+            val teamA = state.players.filter { state.teams[it] == "A" }
+            val teamB = state.players.filter { state.teams[it] == "B" }
+            Row(
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = 56.dp)
+                    .fillMaxWidth(0.92f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Image(painterResource(R.drawable.yalla_team_blue), "Team A", Modifier.size(28.dp), contentScale = ContentScale.Fit)
+                    Column {
+                        Text("TEAM A", color = Color(0xFF7FB8FF), fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            teamA.joinToString(" & ") { c -> state.profiles[c]?.name?.takeIf { it.isNotBlank() } ?: if (c == state.myColor) "You" else "Player" },
+                            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                        )
+                    }
+                }
+                Text("VS", color = Color(0xFFFFD93B), fontSize = 16.sp, fontWeight = FontWeight.Black)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("TEAM B", color = Color(0xFFFF8A8A), fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            teamB.joinToString(" & ") { c -> state.profiles[c]?.name?.takeIf { it.isNotBlank() } ?: if (c == state.myColor) "You" else "Player" },
+                            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                        )
+                    }
+                    Image(painterResource(R.drawable.yalla_team_red), "Team B", Modifier.size(28.dp), contentScale = ContentScale.Fit)
+                }
+            }
+        }
+
+        // Team game start SVGA (Yalla-style): team mode mein game shuru hote hi team_start_game SVGA
+        // peeche se theme ki tarah aata hai, phir khud gayab ho jata hai.
+        var showTeamIntro by remember { mutableStateOf(state.teams.isNotEmpty()) }
+        if (showTeamIntro && state.teams.isNotEmpty()) {
+            LaunchedEffect(Unit) {
+                delay(3200)
+                showTeamIntro = false
+            }
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center
+            ) {
+                com.voiceludo.app.ui.voiceparty.SvgaAssetFill(
+                    "svga/yalla_team_start.svga",
+                    Modifier.fillMaxWidth(0.85f).aspectRatio(1f)
+                )
+            }
+        }
+
         // .game-settings-panel: position:absolute; top:56px; left:10px (asal jagah), lekin
         // ab user isay drag kar ke jahan marzi le ja sakta hai (panelDragOffset yaad rakhta
         // hai) — kyunke ye panel board ke oopar kaafi jagah gher leta tha aur fixed jagah
