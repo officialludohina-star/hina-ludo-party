@@ -2855,7 +2855,7 @@ private fun TrophyDialog(onDismiss: () -> Unit) {
 // Lucky Number aur Fruit khelne wale hain (local, maze ke liye); baaki abhi "coming soon".
 @Composable
 private fun FunCenterDialog(onDismiss: () -> Unit) {
-    var page by remember { mutableStateOf(0) } // 0 = games grid, 1 = Lucky Draw, 2 = Fruit game
+    var page by remember { mutableStateOf(0) } // 0 = games grid, 1 = Lucky Draw, 2 = Fruit game, 3 = PK Battle (Pic Battle + Gifting Timer)
     val context = LocalContext.current
     Box(
         Modifier.fillMaxSize().background(Color(0x99000000))
@@ -2878,6 +2878,7 @@ private fun FunCenterDialog(onDismiss: () -> Unit) {
                     when (page) {
                         1 -> "\uD83C\uDF40 Lucky Draw"
                         2 -> "\uD83C\uDF4E Fruit Game"
+                        3 -> "\u2694\uFE0F PK Battle"
                         else -> "\uD83C\uDFAE Fun Center"
                     },
                     color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black
@@ -2903,6 +2904,7 @@ private fun FunCenterDialog(onDismiss: () -> Unit) {
                         Triple(R.drawable.yalla_game_timing, "Timing", 0),
                         Triple(R.drawable.yalla_game_lyrics, "AI Lyrics", 0),
                         Triple(R.drawable.yalla_game_fruit, "Fruit", 2),
+                        Triple(R.drawable.yalla_game_pk, "PK Battle", 3),
                         Triple(R.drawable.yalla_game_more, "More", 0)
                     )
                     games.chunked(4).forEach { row ->
@@ -2930,10 +2932,11 @@ private fun FunCenterDialog(onDismiss: () -> Unit) {
                         Spacer(Modifier.height(10.dp))
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text("Lucky Number aur Fruit khelo — baaki games jald aa rahe hain!", color = Color(0xFFB8B8D8), fontSize = 12.sp)
+                    Text("Lucky Number, Fruit aur PK Battle khelo — baaki games jald aa rahe hain!", color = Color(0xFFB8B8D8), fontSize = 12.sp)
                 }
                 1 -> LuckyDrawGame()
                 2 -> FruitGame()
+                3 -> PkBattleGame()
             }
         }
     }
@@ -3047,6 +3050,114 @@ private fun FruitGame() {
         if (result != null) {
             Spacer(Modifier.height(14.dp))
             Text(result!!, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+// PK Battle (Pic Battle + Gifting Timer): Yalla-style PK — do taraf (You vs Opponent), timer, aur gifts.
+// Timer chalta hai (60 second), is doran gifts bhejo — jiske zyada gifts, wo jeetega!
+// Yalla ke PK icons use kiye hain (room_fun_pk_icon, win/lose/draw). Code apna likha hai.
+// (Local battle, maze ke liye — asli room PK / real gifts ka backend hisaab baad mein.)
+@Composable
+private fun PkBattleGame() {
+    var running by remember { mutableStateOf(false) }
+    var secondsLeft by remember { mutableStateOf(60) }
+    var myGifts by remember { mutableStateOf(0) }
+    var oppGifts by remember { mutableStateOf(0) }
+    var finished by remember { mutableStateOf(false) }
+    // Timer + opponent gifts (opponent ke gifts waqt ke sath randomly badhte hain)
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        while (secondsLeft > 0) {
+            delay(1000)
+            secondsLeft -= 1
+            if ((0..100).random() < 45) oppGifts += (1..5).random()
+        }
+        running = false
+        finished = true
+    }
+    val total = myGifts + oppGifts
+    val myShare = if (total == 0) 0.5f else myGifts.toFloat() / total.toFloat()
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Timer (bada, beech mein)
+        Text(
+            if (finished) "Time Up!" else "${secondsLeft}s",
+            color = if (secondsLeft <= 10 && !finished) Color(0xFFFF5252) else Color(0xFFFFD93B),
+            fontSize = 32.sp, fontWeight = FontWeight.Black
+        )
+        Text("Gifting Timer — jiske zyada gifts, wo jeetega!", color = Color(0xFFB8B8D8), fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        // Dono taraf (You vs Opponent) — gift scores
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                Image(painterResource(R.drawable.yalla_pk_blue_title), "You", Modifier.fillMaxWidth(0.7f).height(22.dp), contentScale = ContentScale.Fit)
+                Text("YOU", color = Color(0xFF7FB8FF), fontSize = 14.sp, fontWeight = FontWeight.Black)
+                Text("\uD83C\uDF81 $myGifts", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            }
+            Text("VS", color = Color(0xFFFFD93B), fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                Image(painterResource(R.drawable.yalla_pk_red_title), "Opponent", Modifier.fillMaxWidth(0.7f).height(22.dp), contentScale = ContentScale.Fit)
+                Text("OPPONENT", color = Color(0xFFFF8A8A), fontSize = 14.sp, fontWeight = FontWeight.Black)
+                Text("\uD83C\uDF81 $oppGifts", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        // Gift bar (neela vs laal — kis ke zyada gifts)
+        Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF3A2A6B))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(myShare).background(Color(0xFF2196F3)))
+            Box(Modifier.fillMaxHeight().weight(1f).background(Color(0xFFE53935)))
+        }
+        Spacer(Modifier.height(16.dp))
+        if (!finished) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!running) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xFFFFC107))
+                            .clickable {
+                                SoundManager.playClick()
+                                secondsLeft = 60; myGifts = 0; oppGifts = 0; finished = false
+                                running = true
+                            }
+                            .padding(horizontal = 24.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text("\u2694\uFE0F Battle Shuru Karo", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Black) }
+                } else {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xFFE91E63))
+                            .clickable {
+                                SoundManager.playClick()
+                                myGifts += (5..20).random()
+                            }
+                            .padding(horizontal = 24.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text("\uD83C\uDF81 Gift Bhejo!", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black) }
+                }
+            }
+            if (running) {
+                Spacer(Modifier.height(8.dp))
+                Text("Gift dabao — har gift tumhare score mein jodta hai!", color = Color(0xFFB8B8D8), fontSize = 12.sp)
+            }
+        } else {
+            // Natija (win / lose / draw icon)
+            val (icon, label) = when {
+                myGifts > oppGifts -> R.drawable.yalla_pk_win to "YOU WIN! \uD83C\uDF89"
+                myGifts < oppGifts -> R.drawable.yalla_pk_lose to "Opponent jeet gaya"
+                else -> R.drawable.yalla_pk_draw to "Draw!"
+            }
+            Image(painterResource(icon), label, Modifier.size(72.dp), contentScale = ContentScale.Fit)
+            Text(label, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Text("You: $myGifts gifts  •  Opponent: $oppGifts gifts", color = Color(0xFFB8B8D8), fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xFFFFC107))
+                    .clickable {
+                        SoundManager.playClick()
+                        secondsLeft = 60; myGifts = 0; oppGifts = 0; finished = false
+                        running = true
+                    }
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) { Text("\uD83D\uDD01 Dobara Khelo", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Black) }
         }
     }
 }
