@@ -2598,8 +2598,8 @@ private fun MicSeat(
                 val lockImg = AppConfigStore.element("rmSeatLock").image
                 if (lockImg.isNotBlank()) RemoteArt(lockImg, Modifier.size(28.dp), ContentScale.Fit)
                 else Image(
-                    painter = painterResource(R.drawable.yalla_room_lock_v2), contentDescription = "Locked",
-                    modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit
+                    painter = painterResource(R.drawable.room_ic_room_mic_lock_interview), contentDescription = "Locked",
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
                 )
             } else if (AppConfigStore.element("rmSeatMic").image.isNotBlank()) {
                 // Khuli seat: admin ki apni mic image
@@ -2607,8 +2607,8 @@ private fun MicSeat(
             } else {
                 // Khuli (unlock) seat: naya kala outline mic icon (peela _fame icon hata diya — user ke bheje hue icon se badla, room_ic_input_mic.webp)
                 Image(
-                    painter = painterResource(R.drawable.yalla_room_mic_v2), contentDescription = "Mic ${index + 1}",
-                    modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit
+                    painter = painterResource(R.drawable.room_ic_input_mic), contentDescription = "Mic ${index + 1}",
+                    modifier = Modifier.fillMaxSize().clip(CircleShape)
                 )
             }
         }

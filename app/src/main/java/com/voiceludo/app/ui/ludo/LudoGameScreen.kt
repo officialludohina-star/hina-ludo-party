@@ -332,8 +332,9 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
         val screenH = maxHeight
         val scope = rememberCoroutineScope()
 
-        AsyncImage(
-            model = GAME_BG_IMG,
+        // Yalla game background (teal gradient, full-screen) — game-bg.webp unki hi hai
+        Image(
+            painter = painterResource(R.drawable.yalla_game_bg_full),
             contentDescription = "background",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
