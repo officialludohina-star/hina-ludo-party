@@ -1898,9 +1898,9 @@ fun PartyRoomScreen(navController: NavController) {
                     toast(context, if (VoiceEngine.roomMuted) "Room muted" else "Room unmuted")
                 }) {
                     Image(
-                        painter = painterResource(R.drawable.room_ic_input_sound_diamond),
+                        painter = painterResource(if (roomMuted) R.drawable.room_sound_mute else R.drawable.room_sound_on),
                         contentDescription = if (roomMuted) "Unmute room" else "Mute room",
-                        modifier = Modifier.size(40.dp).clip(CircleShape).alpha(if (roomMuted) 0.45f else 1f)
+                        modifier = Modifier.size(40.dp).clip(CircleShape)
                     )
                 }
                 // Apna mic (sirf mic seat par baithe ho to): neela (firozi) icon — on = mic khula, off = slash wala. Sab ke liye same.
@@ -1990,7 +1990,14 @@ fun PartyRoomScreen(navController: NavController) {
                                 else pickChatPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
                         contentAlignment = Alignment.Center
-                    ) { Text("\uD83D\uDDBC\uFE0F", fontSize = 18.sp) }
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.chat_photo_btn),
+                            contentDescription = "Send photo",
+                            modifier = Modifier.size(24.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
                 }
                 if (typing) {
                     // Message likhte hi photo button hat jata hai: sirf send button rehta hai
@@ -1998,7 +2005,14 @@ fun PartyRoomScreen(navController: NavController) {
                         Modifier.size(46.dp).cfgElement("rmGift").clip(CircleShape).background(Color(0xFF2E8BFF))
                             .clickable { SoundManager.playClick(); BackendClient.partyChat(draft); draft = "" },
                         contentAlignment = Alignment.Center
-                    ) { Text("\u27A4", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.chat_send_btn),
+                            contentDescription = "Send",
+                            modifier = Modifier.size(28.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
                 } else {
                     photoBtn()
                     Spacer(Modifier.width(6.dp))
@@ -2040,12 +2054,45 @@ fun PartyRoomScreen(navController: NavController) {
                             scaleX = scale, scaleY = scale, translationX = off.x, translationY = off.y
                         )
                     )
-                    Box(
-                        Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(38.dp)
-                            .clip(CircleShape).background(Color(0x99000000))
-                            .clickable { viewPhoto = null },
-                        contentAlignment = Alignment.Center
-                    ) { Text("\u2715", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black) }
+                    Row(
+                        Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Download button: photo ko Downloads folder mein save karo
+                        Box(
+                            Modifier.size(38.dp).clip(CircleShape).background(Color(0x99000000))
+                                .clickable {
+                                    SoundManager.playClick()
+                                    try {
+                                        val dm = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                                        val req = android.app.DownloadManager.Request(android.net.Uri.parse(url))
+                                            .setTitle("Hina Ludo Party photo")
+                                            .setDescription("Room chat photo")
+                                            .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                            .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "hina-photo-${System.currentTimeMillis()}.jpg")
+                                            .setAllowedOverMetered(true).setAllowedOverRoaming(true)
+                                        dm.enqueue(req)
+                                        toast(context, "Downloading photo...")
+                                    } catch (e: Exception) {
+                                        toast(context, "Download failed")
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.chat_download_btn),
+                                contentDescription = "Download photo",
+                                modifier = Modifier.size(24.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
+                        Box(
+                            Modifier.size(38.dp)
+                                .clip(CircleShape).background(Color(0x99000000))
+                                .clickable { viewPhoto = null },
+                            contentAlignment = Alignment.Center
+                        ) { Text("\u2715", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black) }
+                    }
                 }
             }
         }
@@ -2599,7 +2646,7 @@ private fun MicSeat(
                 val lockImg = AppConfigStore.element("rmSeatLock").image
                 if (lockImg.isNotBlank()) RemoteArt(lockImg, Modifier.size(28.dp), ContentScale.Fit)
                 else Image(
-                    painter = painterResource(R.drawable.room_ic_room_mic_lock_interview), contentDescription = "Locked",
+                    painter = painterResource(R.drawable.room_mic_locked), contentDescription = "Locked",
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
                 )
             } else if (AppConfigStore.element("rmSeatMic").image.isNotBlank()) {
@@ -2608,7 +2655,7 @@ private fun MicSeat(
             } else {
                 // Khuli (unlock) seat: naya kala outline mic icon (peela _fame icon hata diya — user ke bheje hue icon se badla, room_ic_input_mic.webp)
                 Image(
-                    painter = painterResource(R.drawable.room_ic_input_mic), contentDescription = "Mic ${index + 1}",
+                    painter = painterResource(R.drawable.room_mic_open), contentDescription = "Mic ${index + 1}",
                     modifier = Modifier.fillMaxSize().clip(CircleShape)
                 )
             }
