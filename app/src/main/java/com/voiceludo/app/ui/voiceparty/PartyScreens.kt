@@ -1312,7 +1312,6 @@ fun PartyRoomScreen(navController: NavController) {
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
     var showMusic by remember { mutableStateOf(false) }     // Music icon -> Local Music page (songs from the phone)
-    var showGames by remember { mutableStateOf(false) }     // Gamepad icon -> Fun Center (Yalla-style games + Lucky Draw)
     var showYt by remember { mutableStateOf(false) }        // YouTube icon -> co-watch panel (room sync)
     // YouTube player room ke saath jeeta hai (panel band hone par bhi chalta rehta hai); video 10 mic ke neeche dikhti hai
     val ytHost = rememberYouTubeRoomHost(st?.roomId)
@@ -1549,34 +1548,16 @@ fun PartyRoomScreen(navController: NavController) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Game icon: Messages ke upar (pehle bottom bar mein tha)
-            CfgSlot("rmGame", 52.dp, 52.dp, navController, imageOverride = "", onTap = { SoundManager.playClick(); showGames = true }) {
+            CfgSlot("rmGame", 52.dp, 52.dp, navController, imageOverride = "", onTap = { toast(context, "Games coming soon") }) {
                 Image(painterResource(R.drawable.game_hand_shank), "Games", Modifier.size(52.dp), contentScale = ContentScale.Fit)
             }
-            // Activity bell + Incentives star (Yalla-style floating buttons, right side) — screenshot jaisa
-            Box(contentAlignment = Alignment.Center) {
-                Image(
-                    painterResource(R.drawable.yalla_room_bell_v2), "Activity",
-                    Modifier.size(56.dp).clickable { SoundManager.playClick(); toast(context, "Activity coming soon") },
-                    contentScale = ContentScale.Fit
-                )
-                Box(
-                    Modifier.align(Alignment.TopEnd).defaultMinSize(minWidth = 20.dp, minHeight = 20.dp).clip(CircleShape)
-                        .background(Color(0xFFE53935)).padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text("1", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black) }
-            }
-            Image(
-                painterResource(R.drawable.yalla_room_star_v2), "Incentives",
-                Modifier.size(56.dp).clickable { SoundManager.playClick(); toast(context, "Incentives coming soon") },
-                contentScale = ContentScale.Fit
-            )
             SideShortcut("rmShort1", navController, "\uD83D\uDCAC", "Messages", badge = FriendsStore.totalUnread(), bareRes = R.drawable.icon_message_box) {
                 // Social ka Messages (chat) box kholo. Room chhodna nahi: "Keep" jaisa — room aur awaz chalte rehte hain, back par wapas room
                 if (PartyStore.state != null) PartyStore.kept = true
                 SocialLaunch.messagesFirst = true
                 navController.safeNavigate("vp_social") { launchSingleTop = true }
             }
-            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music", bareRes = R.drawable.yalla_room_music) {
+            SideShortcut("rmShort2", navController, "\uD83D\uDCBF", "Music", svgaAsset = "svga/icon_music.svga") {
                 when {
                     mySeat < 0 -> toast(context, "Take a mic seat first to play music.")
                     !VoiceEngine.hasPermission -> toast(context, "Allow microphone access first to play music in the room.")
@@ -1631,15 +1612,13 @@ fun PartyRoomScreen(navController: NavController) {
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                // Share (Yalla-style): room share karo
-                CfgSlot("rmShare", 38.dp, 38.dp, navController, onTap = { SoundManager.playClick(); showShare = true }) {
-                    Image(painterResource(R.drawable.yalla_room_share), "Share room", Modifier.size(30.dp), contentScale = ContentScale.Fit)
-                }
                 CfgSlot("rmMore", 38.dp, 38.dp, navController, onTap = { showInfo = true }) {
-                    Image(painterResource(R.drawable.yalla_room_more), "More", Modifier.size(30.dp), contentScale = ContentScale.Fit)
+                    Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                    Text("\u2022\u2022\u2022", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                    }
                 }
                 CfgSlot("rmPower", 38.dp, 38.dp, navController, imageOverride = "", onTap = { confirmExit = true }) {
-                    Image(painterResource(R.drawable.yalla_room_close), "Leave room", Modifier.height(32.dp), contentScale = ContentScale.Fit)
+                    Image(painterResource(R.drawable.room_icon_room_top_close), "Leave room", Modifier.height(32.dp), contentScale = ContentScale.Fit)
                 }
             }
 
@@ -1653,7 +1632,7 @@ fun PartyRoomScreen(navController: NavController) {
                         .background(Color(0x66808090)).clickable { showTrophy = true }.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(painterResource(R.drawable.yalla_room_trophy), "Trophy", Modifier.size(28.dp), contentScale = ContentScale.Fit)
+                    Image(painterResource(R.drawable.room_icon_rank_birthday_party), "Trophy", Modifier.size(28.dp), contentScale = ContentScale.Fit)
                     Spacer(Modifier.width(10.dp))
                     Text(trophyShort(trophy24) + " >", color = Color(0xFF3FD3FF), fontSize = 15.sp, fontWeight = FontWeight.Black)
                 }
@@ -1915,9 +1894,9 @@ fun PartyRoomScreen(navController: NavController) {
                     toast(context, if (VoiceEngine.roomMuted) "Room muted" else "Room unmuted")
                 }) {
                     Image(
-                        painter = painterResource(R.drawable.yalla_room_speaker),
+                        painter = painterResource(if (roomMuted) R.drawable.room_ic_input_sound_off_diamond else R.drawable.room_ic_input_sound_diamond),
                         contentDescription = if (roomMuted) "Unmute room" else "Mute room",
-                        modifier = Modifier.size(40.dp).clip(CircleShape).alpha(if (roomMuted) 0.45f else 1f)
+                        modifier = Modifier.size(40.dp).clip(CircleShape)
                     )
                 }
                 // Apna mic (sirf mic seat par baithe ho to): neela (firozi) icon — on = mic khula, off = slash wala. Sab ke liye same.
@@ -1968,7 +1947,7 @@ fun PartyRoomScreen(navController: NavController) {
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(painterResource(R.drawable.yalla_room_pencil_v2), "Write", Modifier.size(18.dp), contentScale = ContentScale.Fit)
+                    Text("\u270F\uFE0F", fontSize = 14.sp)
                     Spacer(Modifier.width(5.dp))
                     Box(Modifier.weight(1f)) {
                         if (draft.isEmpty()) Text(
@@ -2019,18 +1998,7 @@ fun PartyRoomScreen(navController: NavController) {
                 } else {
                     photoBtn()
                     Spacer(Modifier.width(6.dp))
-                    // Gamepad (Yalla-style): bottom bar mein game button — screenshot jaisa
-                    Box(
-                        Modifier.size(46.dp).clip(CircleShape).background(Color(0xCC2A2A45))
-                            .border(1.dp, Color(0x55FFFFFF), CircleShape)
-                            .clickable { SoundManager.playClick(); showGames = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(painterResource(R.drawable.yalla_room_gamepad_v2), "Games", Modifier.size(30.dp), contentScale = ContentScale.Fit)
-                    }
-                    Spacer(Modifier.width(6.dp))
                     CfgSlot("rmGift", 56.dp, 56.dp, navController, imageOverride = "", onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
-                        // Gift button: wapas animated SVGA (room_gift.svga) — Yalla wali static image se animation ruk gayi thi.
                         SvgaAssetBadge("svga/room_gift.svga", 56.dp)
                     }
                 }
@@ -2248,7 +2216,6 @@ fun PartyRoomScreen(navController: NavController) {
             )
         }
         if (showTrophy) TrophyDialog(onDismiss = { showTrophy = false })
-        if (showGames) FunCenterDialog(onDismiss = { showGames = false })
         // Admin panel ke aage / sabse upar wale items (icons, GIF, text, buttons)
         ConfigScreenElements("room", navController, "front")
         ConfigScreenElements("room", navController, "top")
@@ -2622,22 +2589,22 @@ private fun MicSeat(
                     )
                 }
             } else if (locked) {
-                // Band (locked) seat: Yalla-style safed lock icon (yalla_room_lock.webp) — screenshot jaisa.
-                // Admin se apni image (rmSeatLock) lagi ho to wohi (28dp), warna yeh safed lock.
+                // Band (locked) seat: naya grey lock icon (user ke bheje hue icon se badla, room_ic_room_mic_lock_interview.webp) — peela seat_lock_yellow hata diya.
+                // Admin se apni image (rmSeatLock) lagi ho to wohi (28dp), warna yeh naya grey lock poori seat par.
                 val lockImg = AppConfigStore.element("rmSeatLock").image
                 if (lockImg.isNotBlank()) RemoteArt(lockImg, Modifier.size(28.dp), ContentScale.Fit)
                 else Image(
-                    painter = painterResource(R.drawable.yalla_room_lock_v2), contentDescription = "Locked",
-                    modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit
+                    painter = painterResource(R.drawable.room_ic_room_mic_lock_interview), contentDescription = "Locked",
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
                 )
             } else if (AppConfigStore.element("rmSeatMic").image.isNotBlank()) {
                 // Khuli seat: admin ki apni mic image
                 RemoteArt(AppConfigStore.element("rmSeatMic").image, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Fit)
             } else {
-                // Khuli (unlock) seat: Yalla-style safed mic icon (yalla_room_mic.webp) — screenshot jaisa.
+                // Khuli (unlock) seat: naya kala outline mic icon (peela _fame icon hata diya — user ke bheje hue icon se badla, room_ic_input_mic.webp)
                 Image(
-                    painter = painterResource(R.drawable.yalla_room_mic_v2), contentDescription = "Mic ${index + 1}",
-                    modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit
+                    painter = painterResource(R.drawable.room_ic_input_mic), contentDescription = "Mic ${index + 1}",
+                    modifier = Modifier.fillMaxSize().clip(CircleShape)
                 )
             }
         }
@@ -2873,136 +2840,6 @@ private fun TrophyDialog(onDismiss: () -> Unit) {
                     }
                 }
             }
-        }
-    }
-}
-
-
-// ---- Fun Center (Yalla-style room games) ----
-// Gamepad icon se khulta hai: games ki grid + Lucky Draw (Lucky Number) khelne wala.
-// Baaki games abhi "coming soon" (toast) — Lucky Draw poora khelne wala hai (local draw, maze ke liye).
-@Composable
-private fun FunCenterDialog(onDismiss: () -> Unit) {
-    var page by remember { mutableStateOf(0) } // 0 = games grid, 1 = Lucky Draw
-    val context = LocalContext.current
-    Box(
-        Modifier.fillMaxSize().background(Color(0x99000000))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        Column(
-            Modifier.fillMaxWidth().fillMaxHeight(0.72f)
-                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF2B1B5A), Color(0xFF14103A))))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (page == 1) {
-                    Text("\u2039", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black,
-                        modifier = Modifier.clickable { page = 0 }.padding(end = 8.dp))
-                }
-                Text(if (page == 0) "\uD83C\uDFAE Fun Center" else "\uD83C\uDF40 Lucky Draw", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                Spacer(Modifier.weight(1f))
-                Text("\u2715", color = Color(0xFFB8B8D8), fontSize = 20.sp, modifier = Modifier.clickable { onDismiss() }.padding(6.dp))
-            }
-            Spacer(Modifier.height(12.dp))
-            if (page == 0) {
-                val games = listOf(
-                    "\uD83C\uDFB2" to "Dice", "\uD83E\uDE99" to "Coin Flip", "\uD83C\uDF40" to "Lucky Number", "\u26BD" to "Ball",
-                    "\uD83C\uDFB5" to "Music", "\uD83D\uDCAC" to "Topic", "\uD83D\uDDF3\uFE0F" to "Vote", "\uD83D\uDD75\uFE0F" to "Undercover",
-                    "\uD83C\uDF81" to "Treasure Chest", "\uD83D\uDE80" to "Rocket Chest", "\u23F1\uFE0F" to "Timing", "\uD83C\uDFA4" to "AI Lyrics"
-                )
-                games.chunked(4).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { (emoji, name) ->
-                            Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0x22FFFFFF))
-                                    .clickable {
-                                        SoundManager.playClick()
-                                        if (name == "Lucky Number") page = 1
-                                        else toast(context, "$name coming soon")
-                                    }
-                                    .padding(vertical = 12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(emoji, fontSize = 30.sp)
-                                Spacer(Modifier.height(4.dp))
-                                Text(name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                }
-                Spacer(Modifier.height(4.dp))
-                Text("Lucky Number khelo — apna lucky number chuno aur draw karo!", color = Color(0xFFB8B8D8), fontSize = 12.sp)
-            } else {
-                LuckyDrawGame()
-            }
-        }
-    }
-}
-
-// Lucky Draw (Lucky Number): 1-6 mein se apna number chuno, phir Draw dabao.
-// Random number nikalta hai — mil gaya to jeet gaye! (Local draw, maze ke liye — coins ka backend hisaab baad mein.)
-@Composable
-private fun LuckyDrawGame() {
-    var picked by remember { mutableStateOf(0) } // 0 = abhi chuna nahi
-    var drawing by remember { mutableStateOf(false) }
-    var drawn by remember { mutableStateOf(0) }
-    var result by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
-    LaunchedEffect(drawing) {
-        if (!drawing) return@LaunchedEffect
-        var n = 0
-        repeat(14) { i ->
-            n = (1..6).random()
-            drawn = n
-            delay(if (i < 10) 90L else 180L)
-        }
-        result = if (picked == 0) "Pehle apna lucky number chuno!"
-        else if (drawn == picked) "\uD83C\uDF89 Jeet gaye! Lucky number $drawn nikla!"
-        else "Number $drawn nikla — aapka $picked tha. Dobara try karo!"
-        drawing = false
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Apna lucky number chuno (1-6):", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (1..6).forEach { n ->
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape)
-                        .background(if (picked == n) Color(0xFFFFC107) else Color(0x22FFFFFF))
-                        .border(1.dp, if (picked == n) Color(0xFFFFC107) else Color(0x55FFFFFF), CircleShape)
-                        .clickable { if (!drawing) { picked = n; result = null } },
-                    contentAlignment = Alignment.Center
-                ) { Text("$n", color = if (picked == n) Color.Black else Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black) }
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-        Box(
-            Modifier.size(84.dp).clip(CircleShape).background(Color(0xFF2B1B5A)).border(2.dp, Color(0xFFFFC107), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(if (drawn == 0) "?" else "$drawn", color = Color(0xFFFFC107), fontSize = 36.sp, fontWeight = FontWeight.Black)
-        }
-        Spacer(Modifier.height(16.dp))
-        Box(
-            Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xFFFFC107))
-                .clickable {
-                    if (drawing) return@clickable
-                    if (picked == 0) { toast(context, "Pehle apna lucky number chuno!"); return@clickable }
-                    SoundManager.playClick()
-                    result = null
-                    drawing = true
-                }
-                .padding(horizontal = 28.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) { Text(if (drawing) "Draw ho raha hai..." else "\uD83C\uDFB2 Draw Karo", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Black) }
-        if (result != null) {
-            Spacer(Modifier.height(14.dp))
-            Text(result!!, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
