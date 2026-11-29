@@ -1888,6 +1888,7 @@ fun PartyRoomScreen(navController: NavController) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Room mute / unmute (speaker): band hone par room ki awaz aani band, dobara dabane par wapas
+                // Pehle wala (original) speaker icon wapas — Yalla wala speaker hata diya (user ne bola purana lagao).
                 val roomMuted = VoiceEngine.roomMuted
                 CfgSlot("rmSpeaker", 40.dp, 40.dp, navController,
                     imageOverride = if (roomMuted) AppConfigStore.element("rmSpeakerOff").image else AppConfigStore.element("rmSpeaker").image,
@@ -1897,7 +1898,7 @@ fun PartyRoomScreen(navController: NavController) {
                     toast(context, if (VoiceEngine.roomMuted) "Room muted" else "Room unmuted")
                 }) {
                     Image(
-                        painter = painterResource(R.drawable.yalla_room_speaker),
+                        painter = painterResource(R.drawable.room_ic_input_sound_diamond),
                         contentDescription = if (roomMuted) "Unmute room" else "Mute room",
                         modifier = Modifier.size(40.dp).clip(CircleShape).alpha(if (roomMuted) 0.45f else 1f)
                     )
