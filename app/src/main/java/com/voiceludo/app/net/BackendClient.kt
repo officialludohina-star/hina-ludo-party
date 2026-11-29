@@ -437,7 +437,7 @@ sealed class ServerMessage {
     data class TrophyRow(val gameId: Long, val name: String, val avatar: String, val amount: Long)
     data class PartyTrophy(val mode: String, val total: Long, val rows: List<TrophyRow>) : ServerMessage()
     data class PartyChatMsg(val name: String, val gameId: Long, val text: String, val official: Boolean = false, val avatar: String = "", val royal: Int = 0, val vip: String = "", val image: String = "", val officialUser: Boolean = false) : ServerMessage()
-    data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "", val joined: Boolean = false, val announcement: String = "", val locked: Boolean = false) {
+    data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "", val joined: Boolean = false, val announcement: String = "", val locked: Boolean = false, val official: Boolean = false) {
         // Room Lock wale room mein password se pehle ginti nahi dikhti (server 0 bhejta hai): ginti ki jagah lock ka nishan.
         // Isse bahar se andar ke logon ka koi ishara nahi milta.
         fun membersLabel(): String = if (locked && members <= 0) "\uD83D\uDD12" else members.toString()
@@ -1895,12 +1895,12 @@ object BackendClient {
                     val jarr = obj.optJSONArray("joined_rooms")
                     ServerMessage.PartyRooms((0 until (arr?.length() ?: 0)).map { i ->
                         val o = arr!!.getJSONObject(i)
-                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), o.optBoolean("joined", false), o.optString("announcement"), o.optBoolean("locked", false))
+                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), o.optBoolean("joined", false), o.optString("announcement"), o.optBoolean("locked", false), o.optBoolean("official", false))
                     }, obj.optString("my_room_id"), obj.optJSONObject("my_room")?.let { m ->
-                        ServerMessage.PartyRoomItem(m.optString("room_id"), m.optString("name"), m.optInt("members"), m.optLong("owner_game_id"), m.optString("avatar"), false, m.optString("announcement"), m.optBoolean("locked", false))
+                        ServerMessage.PartyRoomItem(m.optString("room_id"), m.optString("name"), m.optInt("members"), m.optLong("owner_game_id"), m.optString("avatar"), false, m.optString("announcement"), m.optBoolean("locked", false), m.optBoolean("official", false))
                     }, (0 until (jarr?.length() ?: 0)).map { i ->
                         val o = jarr!!.getJSONObject(i)
-                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), true, o.optString("announcement"), o.optBoolean("locked", false))
+                        ServerMessage.PartyRoomItem(o.optString("room_id"), o.optString("name"), o.optInt("members"), o.optLong("owner_game_id"), o.optString("avatar"), true, o.optString("announcement"), o.optBoolean("locked", false), o.optBoolean("official", false))
                     })
                 }
                 "user_search" -> {

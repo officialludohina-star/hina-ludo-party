@@ -218,7 +218,7 @@ object RecentRooms {
             val arr = org.json.JSONArray(raw)
             (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
-                ServerMessage.PartyRoomItem(o.optString("id"), o.optString("name"), 0, o.optLong("owner"), o.optString("avatar"))
+                ServerMessage.PartyRoomItem(o.optString("id"), o.optString("name"), 0, o.optLong("owner"), o.optString("avatar"), official = o.optBoolean("official", false))
             }
         } catch (e: Exception) { emptyList() }
     }
@@ -231,7 +231,7 @@ object RecentRooms {
         val list = (listOf(r) + load(ctx).filter { it.roomId != r.roomId }).take(MAX)
         val arr = org.json.JSONArray()
         list.forEach { x ->
-            arr.put(org.json.JSONObject().put("id", x.roomId).put("name", x.name).put("owner", x.ownerGameId).put("avatar", x.avatar))
+            arr.put(org.json.JSONObject().put("id", x.roomId).put("name", x.name).put("owner", x.ownerGameId).put("avatar", x.avatar).put("official", x.official))
         }
         ctx.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
     }
@@ -857,21 +857,23 @@ fun PartyLobbyScreen(navController: NavController) {
                 // Sirf users ke apne banaye hue rooms (DP + naam + ID + members) — har tab apne hisaab se chhanta hai.
                 val all = PartyStore.rooms
                 val friendIds = FriendsStore.friends.map { it.gameId }.toSet()
+                // OFFICIAL rooms hamesha sab se upar (Hot / Explore / My — har tab): pehle official, phir baaki.
+                // Stable sort: official group ke andar pehle wala order (Hot mein members, baaki mein server/recency) bana rehta hai.
                 val rooms: List<ServerMessage.PartyRoomItem> = when (topTab) {
-                    // Hot: sirf woh rooms jin mein abhi log hain (sab se zyada members pehle)
-                    "Hot" -> all.filter { it.members > 0 && it.ownerGameId != 0L }.sortedByDescending { it.members }
+                    // Hot: sirf woh rooms jin mein abhi log hain (official pehle, phir sab se zyada members)
+                    "Hot" -> all.filter { it.members > 0 && it.ownerGameId != 0L }.sortedWith(compareByDescending<ServerMessage.PartyRoomItem> { it.official }.thenByDescending { it.members })
                     "My" -> when (subTab) {
                         "Recently" -> RecentRooms.load(context).map { rr ->
                             // taza members/naam/DP agar room abhi list mein hai
                             (all + PartyStore.joinedRooms).firstOrNull { it.roomId == rr.roomId } ?: rr
-                        }
+                        }.sortedByDescending { it.official }
                         // Joined: sirf woh rooms jinka club is ID ne join kiya hai (apna room nahi)
-                        "Joined" -> PartyStore.joinedRooms.distinctBy { it.roomId }
-                        "Friends" -> all.filter { it.ownerGameId in friendIds }
+                        "Joined" -> PartyStore.joinedRooms.distinctBy { it.roomId }.sortedByDescending { it.official }
+                        "Friends" -> all.filter { it.ownerGameId in friendIds }.sortedByDescending { it.official }
                         else -> emptyList() // Following: abhi follow ka feature nahi hai
                     }
                     // Explore: sirf woh rooms jo kisi ID ne apne naam se bana rakhe hain
-                    else -> all.filter { it.ownerGameId != 0L && it.name.isNotBlank() }
+                    else -> all.filter { it.ownerGameId != 0L && it.name.isNotBlank() }.sortedByDescending { it.official }
                 }
                 if (rooms.isEmpty()) {
                     if (topTab == "My") {
