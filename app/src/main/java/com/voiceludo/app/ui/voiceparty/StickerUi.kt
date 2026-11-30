@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.voiceludo.app.ui.common.AsyncImage
+import com.voiceludo.app.ui.common.OfficialLogo
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.net.AppConfigStore
 import com.voiceludo.app.net.BackendClient
@@ -106,7 +107,7 @@ const val STICKER_COUNT = 144
 data class PartyStickerEvent(val id: Long, val name: String, val stickerId: String, val count: Int = 1, val toName: String = "")
 
 // Bade gift ki patti (upar chalti hai)
-data class GiftBannerEvent(val id: Long, val name: String, val toName: String, val giftId: String, val giftName: String, val count: Int = 1, val roomId: String = "")
+data class GiftBannerEvent(val id: Long, val name: String, val toName: String, val giftId: String, val giftName: String, val count: Int = 1, val roomId: String = "", val officialUser: Boolean = false)
 
 // Gift kis ko bheja ja sakta hai (mic par baithe DUSRE log)
 data class GiftRecipient(val gameId: Long, val name: String, val avatar: String)
@@ -541,6 +542,10 @@ fun GiftBannerOverlay(queue: List<GiftBannerEvent>, topPx: Float = 0f) {
                     contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp)
                 )
                 Spacer(Modifier.width(8.dp))
+                if (current.officialUser) { // Official ID wale ka OFFICIAL tag naam ke aage, patti ke sath chalta hai
+                    OfficialLogo(height = 22.dp)
+                    Spacer(Modifier.width(5.dp))
+                }
                 Text(
                     buildAnnotatedString {
                         withStyle(SpanStyle(color = Color(0xFFFFD84A))) { append(current.name) }

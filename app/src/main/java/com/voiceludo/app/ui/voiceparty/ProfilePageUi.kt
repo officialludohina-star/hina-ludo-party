@@ -886,7 +886,7 @@ private fun UpTipsDialog(text: String, onCancel: () -> Unit, onConfirm: () -> Un
 
 // ---- Report User ----
 @Composable
-private fun UpReportDialog(name: String, avatar: String, bio: String, onClose: () -> Unit, onSubmit: (String) -> Unit) {
+internal fun UpReportDialog(name: String, avatar: String, bio: String, onClose: () -> Unit, message: String = "", onSubmit: (String) -> Unit) {
     var reason by remember { mutableStateOf("") }
     val rows = listOf(
         listOf("Porn", "Abuse", "Violence"),
@@ -920,7 +920,12 @@ private fun UpReportDialog(name: String, avatar: String, bio: String, onClose: (
                             Box(Modifier.size(56.dp).clip(RoundedCornerShape(4.dp))) { AvatarImage(avatar, 56.dp) }
                         }
                         Spacer(Modifier.height(6.dp))
-                        Row { Text("Bio: ", color = Color(0xFF3FA383), fontSize = 16.sp, fontWeight = FontWeight.Black); Text(bio.ifBlank { "Nothing" }, color = Color(0xFF555555), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                        if (message.isNotBlank()) {
+                            // Room chat ke message ki report: bio ki jagah wo message dikhao
+                            Row { Text("Message: ", color = Color(0xFF3FA383), fontSize = 16.sp, fontWeight = FontWeight.Black); Text(message, color = Color(0xFF555555), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 4, overflow = TextOverflow.Ellipsis) }
+                        } else {
+                            Row { Text("Bio: ", color = Color(0xFF3FA383), fontSize = 16.sp, fontWeight = FontWeight.Black); Text(bio.ifBlank { "Nothing" }, color = Color(0xFF555555), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     Text("Reason", color = Color(0xFF1E9E7A), fontSize = 19.sp, fontWeight = FontWeight.Black)
