@@ -202,9 +202,9 @@ fun PkScoreBar(red: Long, blue: Long, modifier: Modifier = Modifier) {
     }
 }
 
-// Seat ke neeche gift ka dabba: gift icon + kitne points mile (0 bhi dikhta hai). Chhoti jagah mein bhi number kat'ta nahi.
+// Seat ke neeche gift ka dabba: gift icon + kitne points mile (0 bhi dikhta hai). PK Battle aur Gift Scoring dono yahi pill use karte hain.
 @Composable
-private fun PkGiftPill(score: Long, red: Boolean) {
+fun PkGiftPill(score: Long, red: Boolean) {
     val fill = if (red) Color(0xE6C93A68) else Color(0xE63A6FD0)
     val rim = if (red) Color(0xFFFF9DBB) else Color(0xFF9CC4FF)
     Row(
@@ -433,15 +433,8 @@ fun PkBattleSheet(canControl: Boolean, onDismiss: () -> Unit) {
 // ============================================================================
 @Composable
 fun GsPill(points: Long) {
-    Row(
-        Modifier.padding(top = 3.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xCC7A4DE0))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Image(painterResource(R.drawable.yalla_room_gift), null, Modifier.size(13.dp), contentScale = ContentScale.Fit)
-        Spacer(Modifier.width(3.dp))
-        Text(pkCompact(points), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1)
-    }
+    // PK Battle wala hi pill (pink patti + gift ka dabba) — dono jagah bilkul ek jaisa dikhe
+    PkGiftPill(points, red = true)
 }
 
 @Composable

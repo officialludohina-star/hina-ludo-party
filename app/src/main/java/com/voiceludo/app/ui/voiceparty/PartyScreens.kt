@@ -1343,6 +1343,7 @@ fun PartyRoomScreen(navController: NavController) {
     }
     var seatMenu by remember { mutableStateOf(false) }
     var seatActionIdx by remember { mutableStateOf(-1) }    // owner/admin ne khali seat par tap kiya -> Take / Lock / Invite popup
+    var seatUserIdx by remember { mutableStateOf(-1) }      // owner/admin/Official ne mic par baithe bande par tap kiya -> Remove from the mic | View profile
     var inviteSeatIdx by remember { mutableStateOf(-1) }    // "Invite to the mic" -> users ki list
     var micModeDlg by remember { mutableStateOf(false) }    // 3-dots menu > Mic Mode (5 / 10 mic)
     var showRoomLock by remember { mutableStateOf(false) }  // 3-dots menu > Room Lock (owner)
@@ -1786,6 +1787,8 @@ fun PartyRoomScreen(navController: NavController) {
                                     else "Room Level ${st?.seatsUnlockLevel ?: 10} required to unlock mic seats 6 to 10."
                                 )
                                 isMe -> seatMenu = true
+                                // Owner/admin/Official: mic par baithe bande par tap (room owner aur Official par nahi) -> Remove from the mic | View profile
+                                seat != null && seat.taken && st?.isAdmin == true && !seat.officialUser && seat.gameId != 0L && seat.gameId != (st?.ownerGameId ?: 0L) -> seatUserIdx = i
                                 seat != null && seat.taken -> {
                                     cardUser = st?.users?.firstOrNull { it.gameId == seat.gameId && seat.gameId != 0L }
                                         ?: ServerMessage.PartyUser(seat.gameId, seat.name, seat.avatar, "guest", false, seat.royal, seat.vip)
@@ -2142,6 +2145,8 @@ fun PartyRoomScreen(navController: NavController) {
                         )
                     }
                 } else {
+                    photoBtn()
+                    Spacer(Modifier.width(6.dp))
                     gameBtn()
                     Spacer(Modifier.width(6.dp))
                     CfgSlot("rmGift", 56.dp, 56.dp, navController, imageOverride = "", onTap = { showGifts = true }, onOpenGifts = { showGifts = true }) {
@@ -2284,6 +2289,22 @@ fun PartyRoomScreen(navController: NavController) {
                 onInvite = { seatActionIdx = -1; inviteSeatIdx = idx },
                 onDismiss = { seatActionIdx = -1 }
             )
+        }
+        // Owner/admin/Official: mic par baithe bande par tap -> Remove from the mic | View profile (server: party_admin mic_remove)
+        if (seatUserIdx >= 0) {
+            val su = st?.seats?.getOrNull(seatUserIdx)?.takeIf { it.taken }
+            if (su != null) {
+                SeatUserMenuDialog(
+                    name = su.name, avatar = su.avatar,
+                    onProfile = {
+                        seatUserIdx = -1
+                        cardUser = st?.users?.firstOrNull { it.gameId == su.gameId && su.gameId != 0L }
+                            ?: ServerMessage.PartyUser(su.gameId, su.name, su.avatar, "guest", false, su.royal, su.vip)
+                    },
+                    onRemove = { seatUserIdx = -1; BackendClient.partyAdminGame("mic_remove", su.gameId) },
+                    onDismiss = { seatUserIdx = -1 }
+                )
+            }
         }
         if (showPanel) {
             RoomPanelOverlay(

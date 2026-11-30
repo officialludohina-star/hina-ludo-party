@@ -44,6 +44,7 @@ import com.voiceludo.app.net.ServerMessage
 // Room ke mic seat / 3-dots menu — reference (Yalla Ludo) screenshots jaisa design:
 //   1) SeatActionPopup   : owner/admin khali seat par tap kare -> Take the mic | Lock/Unlock the mic | Invite to the mic
 //   2) InviteToMicDialog : "Invite to the mic" -> room mein maujood active users ki list
+//   2b) SeatUserMenuDialog: owner/admin/Official mic par baithe bande par tap kare -> Remove from the mic | View profile
 //   3) RoomMenuSheet     : room ke upar "..." par tap -> neeche dark sheet (Share + Room Settings icons)
 // Backend: party_seat_lock / party_invite (party.go).
 // ============================================================================
@@ -104,6 +105,32 @@ internal fun SeatActionPopup(
                 Box(Modifier.weight(1f).fillMaxWidth().clickable { SoundManager.playClick(); onLockToggle() })
                 Box(Modifier.weight(1f).fillMaxWidth().clickable { SoundManager.playClick(); onInvite() })
             }
+        }
+    }
+}
+
+// Owner/admin/Official ne mic par baithe kisi bande par tap kiya: Remove from the mic | View profile
+@Composable
+internal fun SeatUserMenuDialog(
+    name: String,
+    avatar: String,
+    onProfile: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    RoomThemedDialog("Mic", onDismiss) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            AvatarImage(avatar, 44.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                name, color = SmText, fontSize = 17.sp, fontWeight = FontWeight.Black,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+        }
+        SmLineDivider()
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            RoomDialogButton("Remove from the mic", modifier = Modifier.fillMaxWidth()) { onRemove() }
+            RoomDialogButton("View profile", muted = true, modifier = Modifier.fillMaxWidth()) { onProfile() }
         }
     }
 }

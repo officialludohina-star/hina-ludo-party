@@ -413,7 +413,7 @@ sealed class ServerMessage {
     data class PartyGifts(val gifts: List<PartyGiftInfo>, val tabSmallMax: Int = 999, val tabBigMin: Int = 6000) : ServerMessage()
     // Room Themes (backend party_theme.go): price server se, owned = unlock ho chuki, canManage = owner (kharid / laga sakta hai)
     data class PartyThemeInfo(val id: String, val name: String, val price: Long, val image: String, val owned: Boolean)
-    data class PartyThemes(val themes: List<PartyThemeInfo>, val current: String, val canManage: Boolean) : ServerMessage()
+    data class PartyThemes(val themes: List<PartyThemeInfo>, val current: String, val canManage: Boolean, val canSet: Boolean = canManage) : ServerMessage()
     // Room Lock (backend party_lock.go). active = kharida hua mahina chal raha hai, enabled = password abhi lag raha hai
     data class PartyLock(
         val canManage: Boolean, val price: Long, val days: Int, val active: Boolean,
@@ -1870,7 +1870,7 @@ object BackendClient {
                             list.add(ServerMessage.PartyThemeInfo(t.optString("id"), t.optString("name"), t.optLong("price"), t.optString("image"), t.optBoolean("owned")))
                         }
                     }
-                    ServerMessage.PartyThemes(list, obj.optString("current"), obj.optBoolean("can_manage"))
+                    ServerMessage.PartyThemes(list, obj.optString("current"), obj.optBoolean("can_manage"), obj.optBoolean("can_set", obj.optBoolean("can_manage")))
                 }
                 "party_user_gifts" -> {
                     val arr = obj.optJSONArray("gifts")

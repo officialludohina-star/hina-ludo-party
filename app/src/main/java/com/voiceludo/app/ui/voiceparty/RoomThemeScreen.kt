@@ -78,7 +78,7 @@ fun RoomThemeOverlay(onClose: () -> Unit) {
                 d.themes.isEmpty() -> Text("No themes yet. Please check back soon.", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
                 else -> {
                     Text(
-                        "\uD83D\uDC8E ${BackendClient.diamonds}" + if (d.canManage) "" else "   \u2022   View only (only the room owner can buy or change themes)",
+                        "\uD83D\uDC8E ${BackendClient.diamonds}" + if (d.canManage) "" else if (d.canSet) "   \u2022   You can change the theme (only the room owner can buy themes)" else "   \u2022   View only (only the room owner can buy or change themes)",
                         color = Color(0xFFFFE08A), fontSize = 14.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                     )
@@ -97,11 +97,12 @@ fun RoomThemeOverlay(onClose: () -> Unit) {
                                 t.price <= 0 -> "Apply"
                                 else -> "\uD83D\uDC8E ${t.price}"
                             }
-                            ThemeCard(t, label, inUse, d.canManage) {
+                            ThemeCard(t, label, inUse, d.canSet) {
                                 when {
-                                    !d.canManage -> Toast.makeText(context, "Only the room owner can buy or change themes", Toast.LENGTH_SHORT).show()
+                                    !d.canSet -> Toast.makeText(context, "Only the room owner can buy or change themes", Toast.LENGTH_SHORT).show()
                                     inUse -> { BackendClient.partyThemeSet(""); onClose() }
                                     t.owned || t.price <= 0 -> { BackendClient.partyThemeSet(t.id); onClose() }
+                                    !d.canManage -> Toast.makeText(context, "Only the room owner can buy themes", Toast.LENGTH_SHORT).show()
                                     else -> buy = t
                                 }
                             }
