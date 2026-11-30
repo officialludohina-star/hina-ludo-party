@@ -26,8 +26,9 @@ import com.voiceludo.app.net.AppConfigStore
 import kotlinx.coroutines.delay
 
 // ============================================================================
-// Money rain — room mein 17 ya us se zyada gift ek saath lagein to paison ki barish (gun ke bina) 2 baar lagataar chalti hai.
-//  * Video: assets/fx/money_rain.mp4 (3.2 sec) x 2 baar = 6.4 sec. Kali background "screen" blend se gayab ho jati hai.
+// Money gun — room mein 17 ya us se zyada gift ek saath lagein to lal LUDO money-gun aati hai, paise udati hai aur chali jati hai.
+//  * Video: assets/fx/money_rain.mp4 (3.4 sec, shuru mein halka fade-in, ant mein fade-out) 2 baar lagataar. Kali background "screen" blend se gayab ho jati hai
+//    (screen par koi blur / parda nahi aata, sirf gun aur paise dikhte hain).
 //  * Panel Settings (optional): money_rain_min (default 17) = kitne gift par chale, money_rain_loops (default 2) = kitni baar.
 //  * Touch KABHI nahi rokti (neeche ke buttons / mic / chat chalte rehte hain).
 // ============================================================================

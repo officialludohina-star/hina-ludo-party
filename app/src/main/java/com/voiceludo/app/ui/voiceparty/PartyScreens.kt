@@ -398,7 +398,7 @@ object PartyStore {
                     )
                 ))
                 while (chat.size > 150) chat.removeAt(0)
-                // 17 (ya panel ka money_rain_min) ya zyada gift ek saath: paison ki barish 2 baar
+                // 17 (ya panel ka money_rain_min) ya zyada gift ek saath: lal LUDO money-gun 2 baar aakar paise udati hai aur chali jati hai
                 if (msg.count >= MoneyRain.minGifts()) MoneyRain.fire()
                 // Admin panel se lagi gift video phone mein ho to wahi chalti hai (count baar, max anim_max); warna purana sticker animation
                 if (!GiftVideoQueue.enqueue(msg.anim, msg.snd, msg.vol, msg.count, msg.animMax)) {
