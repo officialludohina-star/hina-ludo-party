@@ -62,6 +62,9 @@ object ClientCache {
     // Royal / VIP badalne ka pata lagane ke liye (shop_state mein aate hain)
     @Volatile private var lastBadgeSig: String? = null
 
+    // App ka context (MainActivity ne init kiya hua) — BackendClient local DP saaf karne ke liye use karta hai.
+    fun appContext(): Context? = app
+
     // ------------------------------------------------------------------ setup
 
     fun init(ctx: Context) {
@@ -266,6 +269,18 @@ object ClientCache {
             }
 
             // ---- badalne wali cheezein: foran invalidate ----
+            // Official ki report se kisi ki DP hat gayi (ya wapas aayi): us user ka card / profile, league + trophy lists,
+            // search aur friend list purani DP ke sath replay na hon.
+            "user_dp" -> {
+                invalidateUser(obj.optLong("game_id"))
+                invalidatePrefix("league_list:")
+                invalidatePrefix("party_trophy:")
+                invalidatePrefix("search_user:")
+                invalidatePrefix("party_user_gifts:")
+                invalidate("league_info")
+                friendListAt = 0L
+            }
+            "profile" -> if (obj.has("dp_disabled")) invalidateMine() // meri DP server ne hatayi / lautayi
             "party_frame" -> invalidateUser(obj.optLong("game_id"))
             "party_gift" -> {
                 val me = BackendClient.gameId

@@ -47,6 +47,16 @@ object FriendsStore {
         BackendClient.requestFriendList()
     }
 
+    // Kisi ki DP hat gayi (Official ki report) ya wapas aayi: friends / requests / chat-peers mein foran badlo.
+    fun dropDp(gameId: Long, avatar: String) {
+        if (gameId == 0L) return
+        main.post {
+            friends = friends.map { if (it.gameId == gameId) it.copy(avatar = avatar) else it }
+            requests = requests.map { if (it.gameId == gameId) it.copy(avatar = avatar) else it }
+            peers[gameId]?.let { peers[gameId] = it.copy(avatar = avatar) }
+        }
+    }
+
     // Kis ID ki chat abhi memory mein hai (0 = koi login nahi). Chat phone mein har ID ke naam se alag file mein rehti hai.
     var owner = 0L
         private set

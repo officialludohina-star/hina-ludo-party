@@ -3,6 +3,9 @@ package com.voiceludo.app.net
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -526,6 +529,33 @@ object BackendClient {
     // jaane ke baad hum khud optimistically yahan update kar dete hain).
     var myName: String = ""; private set
     var myAvatar: String = ""; private set
+
+    // Official ki report se mere account ki DP band hai (server auth / profile message mein batata hai).
+    // Tab phone ki local DP saaf hoti hai aur purani DP server ko wapas nahi bheji jati.
+    var dpDisabled: Boolean = false; private set
+
+    // DP hatne / wapas aane par badhta hai — Home / profile jaisi screens ise padh kar foran dobara draw hoti hain.
+    var dpVersion by mutableStateOf(0)
+        private set
+
+    // Server ne meri DP hata di (disabled = true) ya wapas lauta di (disabled = false): phone ki saari local copies theek karo.
+    private fun applyOwnDpFromServer(avatar: String, disabled: Boolean) {
+        dpDisabled = disabled
+        if (disabled) myAvatar = "" else if (avatar.isNotBlank()) myAvatar = avatar
+        val ctx = ClientCache.appContext()
+        if (ctx != null) {
+            if (disabled) {
+                com.voiceludo.app.ui.voiceparty.ProfileStore.saveAvatar(ctx, "")
+                com.voiceludo.app.ui.voiceparty.ProfileStore.savePreset(ctx, 0)
+                SessionStore.saveAvatar(ctx, "")
+            } else if (avatar.isNotBlank()) {
+                com.voiceludo.app.ui.voiceparty.ProfileStore.saveAvatar(ctx, avatar)
+                SessionStore.saveAvatar(ctx, avatar)
+            }
+        }
+        ClientCache.onProfileEdited()
+        mainHandler.post { dpVersion++ }
+    }
 
     // Matching screen match milte hi yahan store kar deti hai, Game screen isay
     // consume kar leti hai — is se navigation route args mein room/color/state
@@ -1390,10 +1420,12 @@ object BackendClient {
         bio: String? = null, gender: String? = null,
         flagName: String? = null, flagIcon: String? = null
     ) {
+        // Official ki restriction: DP band hai — local purani DP server ko mat bhejo (server mana kar deta hai)
+        val avatarToSend = if (dpDisabled) "" else avatar
         myName = name
-        myAvatar = avatar
+        myAvatar = avatarToSend
         ClientCache.onProfileEdited() // apni cached profile / card / league row purani — foran hatao
-        val m = JSONObject().put("type", "updateProfile").put("name", name).put("avatar", avatar)
+        val m = JSONObject().put("type", "updateProfile").put("name", name).put("avatar", avatarToSend)
         if (bio != null) m.put("bio", bio)
         if (!gender.isNullOrBlank()) m.put("gender", gender)
         if (!flagName.isNullOrBlank()) m.put("flag_name", flagName).put("flag_icon", flagIcon ?: "")
@@ -1564,6 +1596,8 @@ object BackendClient {
                     diamondsText = obj.optString("diamondsText")
                     myName = obj.optString("name")
                     myAvatar = obj.optString("avatar")
+                    dpDisabled = obj.optBoolean("dp_disabled", false)
+                    if (dpDisabled) applyOwnDpFromServer("", true) // login / reconnect par bhi phone ki purani DP saaf
                     authed = true
                     flushPending()
                     shopGet() // Royal level / fayde login hote hi mangwao (shop_state mein royal aata hai)
@@ -2033,6 +2067,16 @@ object BackendClient {
                     partyRoomId = null; partyWantedSeat = -1
                     VoiceSockets.leaveRoom()
                     ServerMessage.ForceLogout(obj.optString("message"))
+                }
+                // Server ne meri DP hata di / lauta di (Official ki report) — sirf dp_disabled wale message par kaam
+                "profile" -> {
+                    if (obj.has("dp_disabled")) applyOwnDpFromServer(obj.optString("avatar"), obj.optBoolean("dp_disabled"))
+                    null
+                }
+                // Kisi bhi user ki DP hat gayi / wapas aayi — friends list (league / cache apne ingest se) foran badlo
+                "user_dp" -> {
+                    com.voiceludo.app.ui.voiceparty.FriendsStore.dropDp(obj.optLong("game_id"), obj.optString("avatar"))
+                    null
                 }
                 // Admin panel mein Save hua — config dobara fetch karo (screens khud update hongi).
                 "configUpdated" -> {

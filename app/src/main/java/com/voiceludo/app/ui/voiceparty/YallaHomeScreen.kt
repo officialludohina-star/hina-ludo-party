@@ -303,7 +303,7 @@ private fun SettingsInfoRow(label: String, value: String) {
 @Composable
 internal fun HomeAvatar(onClick: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val savedAvatar = ProfileStore.get(context).avatarUri
+    val savedAvatar = BackendClient.dpVersion.let { ProfileStore.get(context).avatarUri } // dpVersion padhne se DP hatte hi foran dobara draw
     val avatarModel: Any = when {
         savedAvatar.isEmpty() -> cfgImg("avatar", "file:///android_asset/img/user-icon.png")
         savedAvatar.startsWith("http") -> savedAvatar

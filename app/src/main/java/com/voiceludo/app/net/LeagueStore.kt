@@ -42,6 +42,11 @@ object LeagueStore {
                 coins = obj.optLong("coins"); stars = obj.optLong("stars"); endsAt = obj.optLong("ends_at")
                 loaded = true
             }
+            // Kisi ki DP hat gayi (Official ki report) ya wapas aayi: list mein foran badlo
+            "user_dp" -> {
+                val gid = obj.optLong("game_id"); val av = obj.optString("avatar")
+                if (gid != 0L) rows = rows.map { if (it.gameId == gid) it.copy(avatar = av) else it }
+            }
             "league_list" -> {
                 listLeague = obj.optInt("league"); endsAt = obj.optLong("ends_at"); stars = obj.optLong("stars")
                 val arr = obj.optJSONArray("rows")

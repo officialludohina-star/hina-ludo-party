@@ -47,6 +47,11 @@ object SessionStore {
     fun getCoins(context: Context): Long = prefs(context).getLong("coins", 0)
     fun getDiamonds(context: Context): Long = prefs(context).getLong("diamonds", 0)
 
+    // Sirf DP badli / hat gayi (Official ki report): saved session mein bhi purani DP na rahe.
+    fun saveAvatar(context: Context, avatar: String) {
+        prefs(context).edit().putString("avatar", avatar).apply()
+    }
+
     fun updateWallet(context: Context, coins: Long, diamonds: Long) {
         prefs(context).edit().putLong("coins", coins).putLong("diamonds", diamonds).apply()
     }
