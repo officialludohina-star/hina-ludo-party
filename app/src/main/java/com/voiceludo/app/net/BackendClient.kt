@@ -438,7 +438,7 @@ sealed class ServerMessage {
     // Room ki Trophy: kis ne kitne diamonds gifts par kharch kiye (mode "24h" ya "7d")
     data class TrophyRow(val gameId: Long, val name: String, val avatar: String, val amount: Long)
     data class PartyTrophy(val mode: String, val total: Long, val rows: List<TrophyRow>) : ServerMessage()
-    data class PartyChatMsg(val name: String, val gameId: Long, val text: String, val official: Boolean = false, val avatar: String = "", val royal: Int = 0, val vip: String = "", val image: String = "", val officialUser: Boolean = false) : ServerMessage()
+    data class PartyChatMsg(val name: String, val gameId: Long, val text: String, val official: Boolean = false, val avatar: String = "", val royal: Int = 0, val vip: String = "", val image: String = "", val officialUser: Boolean = false, val replyName: String = "", val replyText: String = "") : ServerMessage()
     data class PartyRoomItem(val roomId: String, val name: String, val members: Int, val ownerGameId: Long, val avatar: String = "", val joined: Boolean = false, val announcement: String = "", val locked: Boolean = false, val official: Boolean = false) {
         // Room Lock wale room mein password se pehle ginti nahi dikhti (server 0 bhejta hai): ginti ki jagah lock ka nishan.
         // Isse bahar se andar ke logon ka koi ishara nahi milta.
@@ -1138,10 +1138,12 @@ object BackendClient {
     fun userProfile(gameId: Long, force: Boolean = false) {
         if (gameId != 0L) cachedRequest("user_profile:$gameId", force) { JSONObject().put("type", "user_profile").put("game_id", gameId) }
     }
-    fun partyChat(text: String) {
+    fun partyChat(text: String, replyName: String = "", replyText: String = "") {
         val t = text.trim()
         if (t.isEmpty()) return
-        send(JSONObject().put("type", "party_chat").put("text", t))
+        val o = JSONObject().put("type", "party_chat").put("text", t)
+        if (replyText.isNotBlank()) o.put("reply_name", replyName).put("reply_text", replyText)
+        send(o)
     }
     // Room chat mein photo (sirf Baron VIP — server bhi check karta hai). url = uploadAvatar() se mila https link.
     fun partyPhoto(url: String) {
@@ -1937,7 +1939,7 @@ object BackendClient {
                     ServerMessage.PartyPk(obj.optBoolean("active", false), obj.optString("phase"), obj.optBoolean("host", false), obj.optInt("dur", 0), obj.optInt("remaining", 0), obj.optLong("red", 0L), obj.optLong("blue", 0L), sc, obj.optString("winner"), obj.optString("by"))
                 }
                 "party_clock" -> ServerMessage.PartyClock(obj.optString("mode"), obj.optBoolean("running", false), obj.optInt("value", 0), obj.optInt("total", 0), obj.optString("by"))
-                "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false), obj.optString("avatar"), obj.optInt("royal", 0), obj.optString("vip"), obj.optString("image"), obj.optBoolean("official_user", false))
+                "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false), obj.optString("avatar"), obj.optInt("royal", 0), obj.optString("vip"), obj.optString("image"), obj.optBoolean("official_user", false), obj.optString("reply_name"), obj.optString("reply_text"))
                 "party_rooms" -> {
                     val arr = obj.optJSONArray("rooms")
                     val jarr = obj.optJSONArray("joined_rooms")

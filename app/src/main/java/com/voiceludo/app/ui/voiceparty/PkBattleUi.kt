@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -200,18 +202,26 @@ fun PkScoreBar(red: Long, blue: Long, modifier: Modifier = Modifier) {
     }
 }
 
-// Seat ke neeche gift ka dabba: kitne diamonds mile
+// Seat ke neeche gift ka dabba: gift icon + kitne points mile (0 bhi dikhta hai). Chhoti jagah mein bhi number kat'ta nahi.
 @Composable
 private fun PkGiftPill(score: Long, red: Boolean) {
+    val fill = if (red) Color(0xE6C93A68) else Color(0xE63A6FD0)
+    val rim = if (red) Color(0xFFFF9DBB) else Color(0xFF9CC4FF)
     Row(
-        Modifier.padding(top = 3.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (red) Color(0xCCD43D6E) else Color(0xCC3D78D8))
+        Modifier
+            .padding(top = 3.dp)
+            .wrapContentWidth(unbounded = true)
+            .widthIn(min = 52.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(fill)
+            .border(BorderStroke(1.dp, rim.copy(alpha = 0.55f)), RoundedCornerShape(12.dp))
             .padding(horizontal = 8.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Image(painterResource(R.drawable.yalla_room_gift), null, Modifier.size(13.dp), contentScale = ContentScale.Fit)
+        Image(painterResource(R.drawable.yalla_room_gift), null, Modifier.size(14.dp), contentScale = ContentScale.Fit)
         Spacer(Modifier.width(3.dp))
-        Text(pkCompact(score), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(pkCompact(score), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
     }
 }
 
@@ -242,7 +252,7 @@ private fun PkTeamPanel(
                 for (i in row) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.height(96.dp)) {
                         seatSlot(i)
-                        if (seatTaken(i)) PkGiftPill(pk.scores[seatGameId(i)] ?: 0L, red)
+                        PkGiftPill(if (seatTaken(i)) (pk.scores[seatGameId(i)] ?: 0L) else 0L, red) // har seat ke neeche (khali par 0)
                     }
                 }
             }

@@ -498,75 +498,73 @@ fun StickerSheet(
 }
 
 // ---- Bade gift ki patti: dayen se bayen chalti hai (sab rooms mein, server bhejta hai) ----
-// Patti ke saath laal "Go" button: tap karte hi user usi room mein pahunch jata hai jahan gift laga (agar wo pehle se usi room mein hai to button nahi).
-// Patti ki jagah (upar se kitna neeche): panel Settings "gift_banner_top_dp" (default 140).
+// Poori patti (gift icon + text + gift icon + laal "Go" icon) EK saath chalti hai: Go icon patti ke ANDAR, uske aakhir (end) mein,
+// patti ke sath hi jata hai. Patti screen ke right kinare se shuru hoti hai aur left kinare se bahar jakar khatam.
+// Tap Go -> user usi room mein pahunch jata hai jahan gift laga (agar pehle se usi room mein hai to Go nahi dikhta).
+// Patti mic ke NEECHE (chat ke upar) chalti hai: topPx = chat area ka top (room se aata hai); na mile to panel Settings "gift_banner_top_dp".
 @Composable
-fun GiftBannerOverlay(queue: List<GiftBannerEvent>) {
+fun GiftBannerOverlay(queue: List<GiftBannerEvent>, topPx: Float = 0f) {
     val current = queue.firstOrNull() ?: return
     key(current.id) {
         var boxW by remember { mutableStateOf(0) }
         var contentW by remember { mutableStateOf(0) }
         val x = remember { Animatable(0f) }
-        val topDp = AppConfigStore.setting("gift_banner_top_dp", "140").trim().toIntOrNull()?.coerceIn(0, 600) ?: 140
+        val dens = androidx.compose.ui.platform.LocalDensity.current
+        val topDp = if (topPx > 0f) with(dens) { topPx.toDp() } + 4.dp
+        else (AppConfigStore.setting("gift_banner_top_dp", "140").trim().toIntOrNull()?.coerceIn(0, 600) ?: 140).dp
         val showGo = current.roomId.isNotBlank() && PartyStore.state?.roomId != current.roomId
         val gold = Brush.horizontalGradient(listOf(Color(0xFFFFE08A), Color(0xFFFFA726), Color(0xFFFFE08A)))
-        val shape = RoundedCornerShape(22.dp)
+        val shape = RoundedCornerShape(23.dp)
         LaunchedEffect(boxW, contentW) {
             if (boxW > 0 && contentW > 0) {
-                x.snapTo(boxW.toFloat())
-                x.animateTo(-contentW.toFloat(), tween(durationMillis = 7000, easing = LinearEasing))
+                x.snapTo(boxW.toFloat())                     // right kinare se shuru
+                x.animateTo(-contentW.toFloat(), tween(durationMillis = 8000, easing = LinearEasing)) // left kinare se bahar
                 PartyStore.bannerQueue.removeAll { it.id == current.id }
             }
         }
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onSizeChanged { boxW = it.width }) {
             Row(
-                Modifier.align(Alignment.TopCenter).padding(top = topDp.dp, start = 8.dp, end = 8.dp).fillMaxWidth().height(46.dp),
+                Modifier.align(Alignment.TopStart).padding(top = topDp)
+                    .wrapContentWidth(Alignment.Start, unbounded = true)
+                    .onSizeChanged { contentW = it.width }
+                    .offset { IntOffset(x.value.toInt(), 0) }
+                    .graphicsLayer { this.alpha = if (boxW > 0 && contentW > 0) 1f else 0f }
+                    .height(46.dp)
+                    .clip(shape)
+                    .background(Brush.horizontalGradient(listOf(Color(0xF22A0A5E), Color(0xF2B4005A), Color(0xF22A0A5E))))
+                    .border(1.5.dp, gold, shape)
+                    .padding(start = 10.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .clip(shape)
-                        .background(Brush.horizontalGradient(listOf(Color(0xF22A0A5E), Color(0xF2B4005A), Color(0xF22A0A5E))))
-                        .border(1.5.dp, gold, shape)
-                        .onSizeChanged { boxW = it.width }
-                ) {
-                    Row(
-                        Modifier.align(Alignment.CenterStart).wrapContentWidth(Alignment.Start, unbounded = true)
-                            .onSizeChanged { contentW = it.width }
-                            .offset { IntOffset(x.value.toInt(), 0) }
-                            .graphicsLayer { this.alpha = if (boxW > 0 && contentW > 0) 1f else 0f },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AsyncImage(
-                            model = stickerUrl(current.giftId), contentDescription = null,
-                            contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(color = Color(0xFFFFD84A))) { append(current.name) }
-                                append(" sent ")
-                                withStyle(SpanStyle(color = Color(0xFFFF8AD8))) {
-                                    append(current.giftName + (if (current.count > 1) " x" + current.count else ""))
-                                }
-                                append(" to ")
-                                withStyle(SpanStyle(color = Color(0xFFFFD84A))) { append(current.toName) }
-                            },
-                            color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        AsyncImage(
-                            model = stickerUrl(current.giftId), contentDescription = null,
-                            contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp)
-                        )
-                    }
-                }
+                AsyncImage(
+                    model = stickerUrl(current.giftId), contentDescription = null,
+                    contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = Color(0xFFFFD84A))) { append(current.name) }
+                        append(" sent ")
+                        withStyle(SpanStyle(color = Color(0xFFFF8AD8))) {
+                            append(current.giftName + (if (current.count > 1) " x" + current.count else ""))
+                        }
+                        append(" to ")
+                        withStyle(SpanStyle(color = Color(0xFFFFD84A))) { append(current.toName) }
+                    },
+                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false
+                )
+                Spacer(Modifier.width(8.dp))
+                AsyncImage(
+                    model = stickerUrl(current.giftId), contentDescription = null,
+                    contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp)
+                )
                 if (showGo) {
                     Spacer(Modifier.width(6.dp))
+                    // Go icon: patti ke andar, uske end mein, patti ke sath chalta hai
                     Image(
                         painter = painterResource(R.drawable.icon_go_red), contentDescription = "Go",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(46.dp).clickable(
+                        modifier = Modifier.size(40.dp).clickable(
                             interactionSource = remember { MutableInteractionSource() }, indication = null
                         ) {
                             SoundManager.playClick()
@@ -574,6 +572,8 @@ fun GiftBannerOverlay(queue: List<GiftBannerEvent>) {
                             PartyStore.bannerQueue.removeAll { it.id == current.id }
                         }
                     )
+                } else {
+                    Spacer(Modifier.width(6.dp))
                 }
             }
         }
