@@ -27,6 +27,15 @@ android {
     // app/debug.keystore se sign hota hai, to SHA-1 hamesha ek hi rehta hai (Firebase mein
     // iska SHA-1 add hona zaroori hai). Yeh sirf DEBUG key hai (public), release key nahi.
     signingConfigs {
+        create("upload") {
+            val ksPath = System.getenv("UPLOAD_KEYSTORE_FILE")
+            if (!ksPath.isNullOrEmpty()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
+            }
+        }
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
@@ -38,7 +47,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (!System.getenv("UPLOAD_KEYSTORE_FILE").isNullOrEmpty()) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
         }
     }
 
