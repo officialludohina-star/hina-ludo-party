@@ -35,6 +35,9 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
+      - name: Build release AAB
+        run: gradle bundleRelease --stacktrace
+
       # APK goes to GitHub Releases (does not use Actions artifact storage quota)
       - name: Upload APK to Release
         if: github.event_name != 'pull_request'
@@ -44,7 +47,7 @@ jobs:
           TAG=build-${{ github.run_number }}
           for i in 1 2 3; do
             gh release delete "$TAG" --cleanup-tag -y 2>/dev/null || true
-            gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk \
+            gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk app/build/outputs/bundle/release/app-release.aab \
               --title "Voice Ludo Party build ${{ github.run_number }}" \
               --target "${{ github.sha }}" --prerelease && exit 0
             echo "Attempt $i failed, retrying..."
