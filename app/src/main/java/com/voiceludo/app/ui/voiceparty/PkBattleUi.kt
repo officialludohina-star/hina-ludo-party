@@ -18,7 +18,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,7 +40,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +63,11 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -204,14 +217,11 @@ fun PkScoreBar(red: Long, blue: Long, modifier: Modifier = Modifier) {
 
 // Seat ke neeche gift ka dabba: gift icon + kitne points mile (0 bhi dikhta hai). PK Battle aur Gift Scoring dono yahi pill use karte hain.
 @Composable
-fun PkGiftPill(score: Long, red: Boolean) {
+private fun PkPillBody(score: Long, red: Boolean, modifier: Modifier = Modifier) {
     val fill = if (red) Color(0xE6C93A68) else Color(0xE63A6FD0)
     val rim = if (red) Color(0xFFFF9DBB) else Color(0xFF9CC4FF)
     Row(
-        Modifier
-            .padding(top = 3.dp)
-            .wrapContentWidth(unbounded = true)
-            .widthIn(min = 52.dp)
+        modifier
             .clip(RoundedCornerShape(12.dp))
             .background(fill)
             .border(BorderStroke(1.dp, rim.copy(alpha = 0.55f)), RoundedCornerShape(12.dp))
@@ -222,6 +232,60 @@ fun PkGiftPill(score: Long, red: Boolean) {
         Image(painterResource(R.drawable.yalla_room_gift), null, Modifier.size(14.dp), contentScale = ContentScale.Fit)
         Spacer(Modifier.width(3.dp))
         Text(pkCompact(score), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    }
+}
+
+// PK ke har pill ki jagah (window ke pixel) + score — taake pill ko gift video / sticker / animation ke UPAR dobara bana sakein (hamesha nazar aaye)
+class PkPillPos(val x: Float, val y: Float, val w: Float, val score: Long, val red: Boolean)
+object PkPillTracker {
+    val pills = mutableStateMapOf<Int, PkPillPos>()
+    var suppress by mutableStateOf(false) // PK result screen khuli ho to score pill uske upar na aayein
+}
+
+// trackKey = seat number (PK board ke pill) -> asli pill sirf jagah/size batata hai (chhupa hua), dikhta pill PkPillTopLayer se sab se upar bante hain.
+// trackKey = null (Gift Scoring) -> pehle jaisa normal pill.
+@Composable
+fun PkGiftPill(score: Long, red: Boolean, trackKey: Int? = null) {
+    if (trackKey == null) {
+        PkPillBody(score, red, Modifier.padding(top = 3.dp).wrapContentWidth(unbounded = true).widthIn(min = 52.dp))
+        return
+    }
+    DisposableEffect(trackKey) { onDispose { PkPillTracker.pills.remove(trackKey) } }
+    PkPillBody(
+        score, red,
+        Modifier
+            .alpha(0f)
+            .padding(top = 3.dp)
+            .wrapContentWidth(unbounded = true)
+            .widthIn(min = 52.dp)
+            .onGloballyPositioned { c ->
+                val r = c.boundsInWindow()
+                val old = PkPillTracker.pills[trackKey]
+                if (old == null || old.x != r.left || old.y != r.top || old.w != r.width || old.score != score || old.red != red) {
+                    PkPillTracker.pills[trackKey] = PkPillPos(r.left, r.top, r.width, score, red)
+                }
+            }
+    )
+}
+
+// PK ke saare score pill sab se upar (gift video, sticker, banner ke bhi upar) — touch nahi rokta.
+@Composable
+fun PkPillTopLayer() {
+    val pills = PkPillTracker.pills
+    if (pills.isEmpty() || PkPillTracker.suppress) return
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val d = LocalDensity.current
+    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
+        for ((k, p) in pills.entries.toList()) {
+            key(k) {
+                PkPillBody(
+                    p.score, p.red,
+                    Modifier
+                        .offset { IntOffset((p.x - origin.x).toInt(), (p.y - origin.y).toInt()) }
+                        .width(with(d) { p.w.toDp() })
+                )
+            }
+        }
     }
 }
 
@@ -252,9 +316,221 @@ private fun PkTeamPanel(
                 for (i in row) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.height(96.dp)) {
                         seatSlot(i)
-                        PkGiftPill(if (seatTaken(i)) (pk.scores[seatGameId(i)] ?: 0L) else 0L, red) // har seat ke neeche (khali par 0)
+                        PkGiftPill(if (seatTaken(i)) (pk.scores[seatGameId(i)] ?: 0L) else 0L, red, trackKey = i) // har seat ke neeche (khali par 0); asli dikhne wala pill PkPillTopLayer se sab se upar
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PK Result screen — battle khatam hote hi (jashn ke waqt): jeetne wali team ka sab se zyada score wala NUMBER 1 (bada DP + naam),
+// phir baaki sab score ke hisaab se (pehle jeetne wali team, phir doosri). Neeche / upar Close button.
+// ---------------------------------------------------------------------------
+@Composable
+fun PkResultDialog(pk: PartyPkState, onClose: () -> Unit) {
+    DisposableEffect(Unit) {
+        PkPillTracker.suppress = true
+        onDispose { PkPillTracker.suppress = false }
+    }
+    val winColor = when (pk.winner) { "red" -> PK_RED; "blue" -> PK_BLUE; else -> Color(0xFFFFD84A) }
+    val title = when (pk.winner) { "red" -> "RED TEAM WINS"; "blue" -> "BLUE TEAM WINS"; else -> "DRAW" }
+    val top = pk.ranking.firstOrNull()
+    val rest = pk.ranking.drop(1)
+    Box(
+        Modifier.fillMaxSize().background(Color(0xCC000000))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF2B1B5A), Color(0xFF14103A))))
+                    .border(BorderStroke(1.5.dp, winColor.copy(alpha = 0.8f)), RoundedCornerShape(22.dp))
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    title, color = winColor, fontSize = 20.sp, fontWeight = FontWeight.Black,
+                    style = TextStyle(shadow = Shadow(Color(0xCC000000), Offset(1f, 1f), 4f))
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    pkCompact(pk.red) + "  vs  " + pkCompact(pk.blue),
+                    color = Color(0xFFD8D4FF), fontSize = 13.sp, fontWeight = FontWeight.Bold
+                )
+                if (top != null) {
+                    Spacer(Modifier.height(12.dp))
+                    val topTeam = if (top.team == "red") PK_RED else PK_BLUE
+                    Box(contentAlignment = Alignment.TopCenter) {
+                        Box(
+                            Modifier.padding(top = 18.dp).size(92.dp).clip(CircleShape)
+                                .border(BorderStroke(3.dp, Color(0xFFFFD84A)), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { AvatarImage(top.avatar, 86.dp) }
+                        Text("\uD83D\uDC51", fontSize = 28.sp, modifier = Modifier.align(Alignment.TopCenter))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "#1  " + top.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    PkPillBody(top.score, top.team == "red")
+                    Box(Modifier.padding(top = 4.dp).height(3.dp).width(46.dp).clip(RoundedCornerShape(2.dp)).background(topTeam))
+                }
+                if (rest.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        for (p in rest) {
+                            val tc = if (p.team == "red") PK_RED else PK_BLUE
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    .background(tc.copy(alpha = 0.22f))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("#" + p.rank, color = Color(0xFFFFD84A), fontSize = 14.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(34.dp))
+                                AvatarImage(p.avatar, 36.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    p.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                PkPillBody(p.score, p.team == "red")
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(20.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFFFFD36B), Color(0xFFFFA83A))))
+                        .clickable { SoundManager.playClick(); onClose() }
+                        .padding(horizontal = 40.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("Close", color = Color(0xFF5A3A00), fontSize = 15.sp, fontWeight = FontWeight.Black) }
+            }
+            // Upar-kone ka close (X)
+            Text(
+                "\u2715", color = Color(0xFFD8D4FF), fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                    .clickable { SoundManager.playClick(); onClose() }.padding(8.dp)
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Gift Scoring Result screen — time khatam: sab se zyada points wala "NO.1" (taaj + pankh wali frame ke andar bada DP, naam, points),
+// neeche 2, 3 ... (medal icon) DP + naam + points. Upar-right gold X se band. Frame / medal / X ki images reference screenshot se kaati hui.
+// ---------------------------------------------------------------------------
+private val GS_GIFT_YELLOW = Color(0xFFFFE23B)
+private val GS_GIFT_CYAN = Color(0xFF8FF3FF)
+
+@Composable
+private fun GsRankBadge(rank: Int) {
+    if (rank in 1..3) {
+        // Number icon mein pehle se bana hua hai (rank_no_1/2/3), upar alag se text nahi lagta
+        val res = when (rank) { 1 -> R.drawable.rank_no_1; 2 -> R.drawable.rank_no_2; else -> R.drawable.rank_no_3 }
+        Box(Modifier.width(32.dp).height(44.dp), contentAlignment = Alignment.Center) {
+            Image(painterResource(res), "Rank $rank", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        }
+    } else {
+        Box(Modifier.width(32.dp).height(44.dp), contentAlignment = Alignment.Center) {
+            Text("$rank", color = Color(0xFFD8FBFF), fontSize = 17.sp, fontWeight = FontWeight.Black)
+        }
+    }
+}
+
+@Composable
+fun GsResultDialog(g: PartyGsState, onClose: () -> Unit) {
+    val top = g.ranking.firstOrNull() ?: return
+    val rest = g.ranking.drop(1)
+    Box(
+        Modifier.fillMaxSize().background(Color(0x99000000))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+    ) {
+        BoxWithConstraints(Modifier.align(Alignment.Center).fillMaxWidth()) {
+            val frameW = maxWidth * 0.92f
+            val frameH = frameW * (254f / 633f)
+            val u = frameW / 633f // frame ke 1 pixel ke barabar dp
+            Box(Modifier.fillMaxWidth()) {
+                // ---- teal patti: frame ke ribbon ke beech se shuru ----
+                Column(
+                    Modifier.fillMaxWidth().padding(top = frameH * 0.70f).heightIn(min = 300.dp)
+                        .background(Brush.verticalGradient(listOf(Color(0xE61A9BA8), Color(0xE60E7C8A))))
+                ) {
+                    Spacer(Modifier.height(frameH * 0.30f + 8.dp))
+                    // Naam: halki chamakti patti par
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .background(Brush.horizontalGradient(listOf(Color(0x0037E0E8), Color(0x9937E0E8), Color(0x0037E0E8))))
+                            .padding(vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            top.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp),
+                            style = TextStyle(shadow = Shadow(Color(0x99000000), Offset(1f, 1f), 3f))
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Image(painterResource(R.drawable.yalla_room_gift), null, Modifier.size(22.dp), contentScale = ContentScale.Fit)
+                        Spacer(Modifier.width(6.dp))
+                        Text(pkCompact(top.score), color = GS_GIFT_YELLOW, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    }
+                    if (rest.isNotEmpty()) {
+                        Spacer(Modifier.height(14.dp))
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            for (p in rest) {
+                                Row(
+                                    Modifier.fillMaxWidth().background(Color(0x3337E0E8)).padding(horizontal = 18.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    GsRankBadge(p.rank)
+                                    Spacer(Modifier.width(12.dp))
+                                    AvatarImage(p.avatar, 42.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        p.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Image(painterResource(R.drawable.yalla_room_gift), null, Modifier.size(18.dp), contentScale = ContentScale.Fit)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(pkCompact(p.score), color = GS_GIFT_CYAN, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF7FEAF5)))
+                }
+                // ---- NO.1 ka DP (frame ke gol ke andar) aur uske upar frame ----
+                Box(Modifier.align(Alignment.TopCenter).width(frameW).height(frameH)) {
+                    Box(Modifier.offset(x = u * (316 - 90), y = u * (149 - 90)).size(u * 180).clip(CircleShape)) {
+                        AvatarImage(top.avatar, u * 180)
+                    }
+                    Image(painterResource(R.drawable.gs_rank_frame), "No.1", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                }
+                // ---- Close (gold X) screen ke right kinare par ----
+                Image(
+                    painterResource(R.drawable.gs_rank_close), "Close",
+                    Modifier.align(Alignment.TopEnd).width(54.dp)
+                        .clickable { SoundManager.playClick(); onClose() },
+                    contentScale = ContentScale.FillWidth
+                )
             }
         }
     }

@@ -483,7 +483,21 @@ fun GiftVideoOverlay() {
                 )
             }
             root.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            // PK Battle ke score pill video ke UPAR dobara (video native layer mein hai, Compose ke upar) — gift chalte waqt bhi score nazar aaye
+            val pkTop = GiftPassThroughFrame(act).apply {
+                isClickable = false
+                isFocusable = false
+                addView(
+                    androidx.compose.ui.platform.ComposeView(act).apply { setContent { PkPillTopLayer() } },
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                )
+            }
+            root.addView(pkTop, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             onDispose {
+                try {
+                    pkTop.removeAllViews()
+                    root.removeView(pkTop)
+                } catch (e: Exception) { }
                 try {
                     layer.removeAllViews()
                     root.removeView(layer)

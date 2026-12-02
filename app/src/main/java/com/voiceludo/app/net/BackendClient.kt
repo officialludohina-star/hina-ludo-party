@@ -316,6 +316,9 @@ sealed class ServerMessage {
     data class ShopOrderOk(val label: String, val price: Double, val currency: String, val gameId: Long) : ServerMessage()
     data class ShopOrders(val orders: List<ShopOrderRow>) : ServerMessage()
     data class ShopError(val message: String) : ServerMessage()
+    data class BillingResult(val ok: Boolean, val message: String, val productId: String, val label: String) : ServerMessage()
+    data class BillingReceipt(val orderId: String, val productId: String, val label: String, val price: Double, val currency: String, val status: String, val time: String)
+    data class BillingReceiptsMsg(val receipts: List<BillingReceipt>) : ServerMessage()
     data class OpponentLeft(val color: String) : ServerMessage()
     // Kisi opponent ne mid-game apna naam/avatar badla (updateProfile bheja) —
     // isay real-time update karne ke liye.
@@ -453,10 +456,15 @@ sealed class ServerMessage {
     object PartyChatClear : ServerMessage()
     // Room Clock (Stopwatch/Timer): mode "" = band. value = server ke hisaab se abhi ki ginti (sec); app khud har second badhata/ghatata hai.
     data class PartyClock(val mode: String, val running: Boolean, val value: Int, val total: Int, val by: String) : ServerMessage()
+    data class LuckyCand(val gid: Long, val name: String, val avatar: String)
+    data class LuckyRound(val seq: List<Long>, val winner: Long)
+    data class PartyLucky(val status: String, val mode: String, val participants: Int, val count: Int, val by: String, val elapsed: Long, val candidates: List<LuckyCand>, val rounds: List<LuckyRound>) : ServerMessage()
     // Gift Scoring: active=false -> band. phase "run" | "done". scores = game id -> points (1 diamond = 10, 1000 coins = 20).
-    data class PartyGs(val active: Boolean, val phase: String, val dur: Int, val remaining: Int, val scores: Map<Long, Long>, val by: String) : ServerMessage()
+    data class PartyGs(val active: Boolean, val phase: String, val dur: Int, val remaining: Int, val scores: Map<Long, Long>, val by: String, val gsId: Long = 0L, val ranking: List<PkRank> = emptyList()) : ServerMessage()
     // PK Battle (4 vs 4): active=false -> battle band. remaining = server ke hisaab se abhi baki sec; scores = game id -> mile hue diamonds.
-    data class PartyPk(val active: Boolean, val phase: String, val host: Boolean, val dur: Int, val remaining: Int, val red: Long, val blue: Long, val scores: Map<Long, Long>, val winner: String, val by: String) : ServerMessage()
+    data class PartyPk(val active: Boolean, val phase: String, val host: Boolean, val dur: Int, val remaining: Int, val red: Long, val blue: Long, val scores: Map<Long, Long>, val winner: String, val by: String, val battleId: Long = 0L, val ranking: List<PkRank> = emptyList()) : ServerMessage()
+    // PK result ki ek line: rank 1 = sab se ooper (jeetne wali team ka sab se zyada score wala)
+    data class PkRank(val rank: Int, val gameId: Long, val name: String, val avatar: String, val score: Long, val team: String)
     // Search screen: numeric Game ID dhoondne ka jawab (backend usersearch.go).
     // found=false -> is ID ka koi user nahi. room=null -> user hai lekin usne room nahi banaya.
     data class UserSearch(
@@ -483,6 +491,8 @@ sealed class ServerMessage {
     data class DmIn(val gameId: Long, val name: String, val avatar: String, val text: String, val at: Long) : ServerMessage()
     data class DmHistory(val gameId: Long, val messages: List<DmLine>) : ServerMessage()
     data class DmResult(val gameId: Long, val message: String) : ServerMessage()
+    // DM gift server ne mana/kaat liya: ab meri chat mein gift ki line dikhao
+    data class DmGiftOk(val gameId: Long, val text: String, val at: Long) : ServerMessage()
     object ConnectionOpened : ServerMessage()
     data class ConnectionClosed(val reason: String) : ServerMessage()
 }
@@ -537,6 +547,19 @@ object BackendClient {
     // DP hatne / wapas aane par badhta hai — Home / profile jaisi screens ise padh kar foran dobara draw hoti hain.
     var dpVersion by mutableStateOf(0)
         private set
+
+    // Admin ne meri DP hata di (avatar khali) ya nayi laga di: phone ki saari local copies wahi kar do. (DP "disabled" nahi hoti.)
+    private fun applyOwnDpFromAdmin(avatar: String) {
+        myAvatar = avatar
+        val ctx = ClientCache.appContext()
+        if (ctx != null) {
+            com.voiceludo.app.ui.voiceparty.ProfileStore.saveAvatar(ctx, avatar)
+            if (avatar.isBlank()) com.voiceludo.app.ui.voiceparty.ProfileStore.savePreset(ctx, 0)
+            SessionStore.saveAvatar(ctx, avatar)
+        }
+        ClientCache.onProfileEdited()
+        mainHandler.post { dpVersion++ }
+    }
 
     // Server ne meri DP hata di (disabled = true) ya wapas lauta di (disabled = false): phone ki saari local copies theek karo.
     private fun applyOwnDpFromServer(avatar: String, disabled: Boolean) {
@@ -1044,6 +1067,13 @@ object BackendClient {
     fun partyClockClose() {
         send(JSONObject().put("type", "party_clock").put("text", "close"))
     }
+    // Lucky Draw: sirf owner/admin chalate hain (server check). Result server chunta hai; sab ko "party_lucky" jata hai.
+    fun partyLuckyStart(mode: String, count: Int) {
+        send(JSONObject().put("type", "party_lucky").put("text", "start").put("mode", mode).put("value", count))
+    }
+    fun partyLuckyClose() {
+        send(JSONObject().put("type", "party_lucky").put("text", "close"))
+    }
     // Owner/admin ne chat saaf ki -> server room ke sab phones se chat saaf karwata hai.
     fun partyChatClear() {
         send(JSONObject().put("type", "party_chat_clear"))
@@ -1146,6 +1176,17 @@ object BackendClient {
         send(JSONObject().put("type", "shop_orders"))
     }
 
+    // ---- Google Play Billing (server: billing.go) ----
+    // Play se mili purchase ka token server ko bhejo; server Google se verify karke coins / diamonds deta hai.
+    // Server ok bole tabhi app purchase consume karti hai (warna Google 3 din mein refund kar deta hai).
+    fun billingVerify(productId: String, purchaseToken: String, orderId: String) {
+        send(JSONObject().put("type", "billing_verify").put("product_id", productId)
+            .put("purchase_token", purchaseToken).put("order_id", orderId))
+    }
+    fun billingReceipts() {
+        send(JSONObject().put("type", "billing_receipts"))
+    }
+
     fun eventsGet() {
         send(JSONObject().put("type", "events_get"))
     }
@@ -1222,6 +1263,12 @@ object BackendClient {
         val o = JSONObject().put("type", "user_report").put("game_id", gameId).put("str", reason)
         if (message.isNotBlank()) o.put("text", message.take(300))
         send(o)
+    }
+
+    // Dost ko chhota gift (diamond): paisa server katta hai, jawab "dm_gift_ok" (ya error "dm_result") aata hai.
+    fun sendDmGift(gameId: Long, giftId: String) {
+        if (gameId == 0L || giftId.isBlank()) return
+        send(JSONObject().put("type", "dm_gift").put("game_id", gameId).put("text", giftId))
     }
 
     fun sendDm(gameId: Long, text: String) {
@@ -1590,8 +1637,14 @@ object BackendClient {
             mainHandler.post { runCatching { FrameStore.ingest(obj); EntryFxStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj) } }
             when (obj.optString("type")) {
                 "auth" -> {
+                    val prevPid = playerId
+                    val prevGid = gameId
                     playerId = obj.optString("player_id")
                     gameId = obj.optLong("game_id")
+                    // Admin ne offline rehte ID badla ho: usi account ki purani chat naye ID par le aao
+                    if (prevGid > 0L && gameId > 0L && prevGid != gameId && prevPid == playerId) {
+                        ClientCache.appContext()?.let { c -> mainHandler.post { runCatching { com.voiceludo.app.ui.voiceparty.FriendsStore.renameOwner(c, prevGid, gameId) } } }
+                    }
                     authToken = obj.optString("auth_token")
                     coins = obj.optLong("coins")
                     diamonds = obj.optLong("diamonds")
@@ -1947,6 +2000,15 @@ object BackendClient {
                     ServerMessage.ShopOrders(list)
                 }
                 "shop_error" -> ServerMessage.ShopError(obj.optString("message", "Something went wrong."))
+                "billing_result" -> ServerMessage.BillingResult(obj.optBoolean("ok", false), obj.optString("message"), obj.optString("product_id"), obj.optString("label"))
+                "billing_receipts" -> {
+                    val arr = obj.optJSONArray("receipts")
+                    ServerMessage.BillingReceiptsMsg((0 until (arr?.length() ?: 0)).map { i ->
+                        val o = arr!!.getJSONObject(i)
+                        ServerMessage.BillingReceipt(o.optString("order_id"), o.optString("product_id"), o.optString("label"),
+                            o.optDouble("price"), o.optString("currency", "USD"), o.optString("status"), o.optString("time"))
+                    })
+                }
                 "events_state" -> ServerMessage.EvStateMsg(parseEvState(obj))
                 "events_error" -> ServerMessage.EvError(obj.optString("message", "Something went wrong."))
                 "party_trophy" -> {
@@ -1968,14 +2030,37 @@ object BackendClient {
                 "party_gs" -> {
                     val sc = HashMap<Long, Long>()
                     obj.optJSONArray("scores")?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { sc[it.optLong("g")] = it.optLong("s") } }
-                    ServerMessage.PartyGs(obj.optBoolean("active", false), obj.optString("phase"), obj.optInt("dur", 0), obj.optInt("remaining", 0), sc, obj.optString("by"))
+                    ServerMessage.PartyGs(obj.optBoolean("active", false), obj.optString("phase"), obj.optInt("dur", 0), obj.optInt("remaining", 0), sc, obj.optString("by"),
+                        obj.optLong("gs_id", 0L),
+                        obj.optJSONArray("ranking")?.let { ra -> (0 until ra.length()).mapNotNull { i -> ra.optJSONObject(i)?.let { o ->
+                            ServerMessage.PkRank(o.optInt("rank", i + 1), o.optLong("g"), o.optString("name"), o.optString("avatar"), o.optLong("score"), "") } } } ?: emptyList())
                 }
                 "party_pk" -> {
                     val sc = HashMap<Long, Long>()
                     obj.optJSONArray("scores")?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { sc[it.optLong("g")] = it.optLong("s") } }
-                    ServerMessage.PartyPk(obj.optBoolean("active", false), obj.optString("phase"), obj.optBoolean("host", false), obj.optInt("dur", 0), obj.optInt("remaining", 0), obj.optLong("red", 0L), obj.optLong("blue", 0L), sc, obj.optString("winner"), obj.optString("by"))
+                    ServerMessage.PartyPk(obj.optBoolean("active", false), obj.optString("phase"), obj.optBoolean("host", false), obj.optInt("dur", 0), obj.optInt("remaining", 0), obj.optLong("red", 0L), obj.optLong("blue", 0L), sc, obj.optString("winner"), obj.optString("by"),
+                        obj.optLong("battle_id", 0L),
+                        obj.optJSONArray("ranking")?.let { ra -> (0 until ra.length()).mapNotNull { i -> ra.optJSONObject(i)?.let { o ->
+                            ServerMessage.PkRank(o.optInt("rank", i + 1), o.optLong("g"), o.optString("name"), o.optString("avatar"), o.optLong("score"), o.optString("team")) } } } ?: emptyList())
                 }
                 "party_clock" -> ServerMessage.PartyClock(obj.optString("mode"), obj.optBoolean("running", false), obj.optInt("value", 0), obj.optInt("total", 0), obj.optString("by"))
+                "party_lucky" -> {
+                    val ca = obj.optJSONArray("candidates")
+                    val ra = obj.optJSONArray("rounds")
+                    ServerMessage.PartyLucky(
+                        obj.optString("status"), obj.optString("mode"), obj.optInt("participants", 0), obj.optInt("count", 0),
+                        obj.optString("by"), obj.optLong("elapsed", 0L),
+                        (0 until (ca?.length() ?: 0)).map { i ->
+                            val o = ca!!.getJSONObject(i)
+                            ServerMessage.LuckyCand(o.optLong("gid"), o.optString("name"), o.optString("avatar"))
+                        },
+                        (0 until (ra?.length() ?: 0)).map { i ->
+                            val o = ra!!.getJSONObject(i)
+                            val sa = o.optJSONArray("seq")
+                            ServerMessage.LuckyRound((0 until (sa?.length() ?: 0)).map { j -> sa!!.optLong(j) }, o.optLong("winner"))
+                        }
+                    )
+                }
                 "party_chat" -> ServerMessage.PartyChatMsg(obj.optString("name"), obj.optLong("game_id"), obj.optString("message"), obj.optBoolean("official", false), obj.optString("avatar"), obj.optInt("royal", 0), obj.optString("vip"), obj.optString("image"), obj.optBoolean("official_user", false), obj.optString("reply_name"), obj.optString("reply_text"), obj.optLong("reply_gid", 0L))
                 "party_rooms" -> {
                     val arr = obj.optJSONArray("rooms")
@@ -2049,6 +2134,7 @@ object BackendClient {
                     })
                 }
                 "dm_result" -> ServerMessage.DmResult(obj.optLong("game_id"), obj.optString("message"))
+                "dm_gift_ok" -> ServerMessage.DmGiftOk(obj.optLong("game_id"), obj.optString("text"), obj.optLong("at"))
                 "party_closed" -> {
                     inParty = false; partySeated = false
                     partyRoomId = null; partyWantedSeat = -1
@@ -2072,8 +2158,25 @@ object BackendClient {
                     ServerMessage.ForceLogout(obj.optString("message"))
                 }
                 // Server ne meri DP hata di / lauta di (Official ki report) — sirf dp_disabled wale message par kaam
+                // Admin ne mera Game ID badla (app khula hone par): foran naya ID, chat naye ID par, session mein save
+                "game_id_changed" -> {
+                    val ng = obj.optLong("game_id")
+                    if (ng > 0L && ng != gameId) {
+                        val old = gameId
+                        gameId = ng
+                        val c = ClientCache.appContext()
+                        if (c != null) {
+                            SessionStore.saveGameId(c, ng)
+                            mainHandler.post { runCatching { com.voiceludo.app.ui.voiceparty.FriendsStore.renameOwner(c, old, ng) } }
+                        }
+                        ClientCache.onProfileEdited()
+                        mainHandler.post { dpVersion++ }
+                    }
+                    null
+                }
                 "profile" -> {
                     if (obj.has("dp_disabled")) applyOwnDpFromServer(obj.optString("avatar"), obj.optBoolean("dp_disabled"))
+                    else if (obj.optBoolean("dp_admin", false)) applyOwnDpFromAdmin(obj.optString("avatar")) // admin ne meri DP hatayi / badli
                     null
                 }
                 // Kisi bhi user ki DP hat gayi / wapas aayi — friends list (league / cache apne ingest se) foran badlo

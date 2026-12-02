@@ -96,6 +96,9 @@ dependencies {
     // Opus codec (OpusCodec.kt) — Concentus, pure Java (koi NDK nahi). Package: org.concentus. Maven Central se aata hai.
     implementation("io.github.jaredmdobson:concentus:1.0.2")
 
+    // Google Play Billing (in-app purchases: packs / bills)
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
+
     // ---- Google login (Firebase Authentication + Credential Manager) ----
     implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
     implementation("com.google.firebase:firebase-auth")

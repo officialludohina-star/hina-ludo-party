@@ -63,6 +63,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -149,6 +150,10 @@ import com.voiceludo.app.net.ServerMessage
 import com.voiceludo.app.ui.common.CfgBgArt
 import com.voiceludo.app.ui.common.cfgColor
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlin.random.Random
 
 // ============================================================================
@@ -201,8 +206,8 @@ const val PARTY_WELCOME_TEXT = "Welcome to Voice Ludo Party. Please respect each
 // Room ka chalta Clock (server se). atMs = jab ye update mila (SystemClock.elapsedRealtime) — usse abhi ki ginti nikalte hain.
 // Room ka chalta PK Battle (server se). atMs = update milne ka waqt; remaining usi waqt ke baki sec.
 // Room ka chalta Gift Scoring (server se). phase "run" | "done". scores = game id -> points.
-data class PartyGsState(val phase: String, val dur: Int, val remaining: Int, val scores: Map<Long, Long>, val by: String, val atMs: Long)
-data class PartyPkState(val phase: String, val host: Boolean, val dur: Int, val remaining: Int, val red: Long, val blue: Long, val scores: Map<Long, Long>, val winner: String, val by: String, val atMs: Long)
+data class PartyGsState(val phase: String, val dur: Int, val remaining: Int, val scores: Map<Long, Long>, val by: String, val atMs: Long, val gsId: Long = 0L, val ranking: List<ServerMessage.PkRank> = emptyList())
+data class PartyPkState(val phase: String, val host: Boolean, val dur: Int, val remaining: Int, val red: Long, val blue: Long, val scores: Map<Long, Long>, val winner: String, val by: String, val atMs: Long, val battleId: Long = 0L, val ranking: List<ServerMessage.PkRank> = emptyList())
 data class PartyClockState(val mode: String, val running: Boolean, val value: Int, val total: Int, val by: String, val atMs: Long)
 data class PartyChatLine(val name: String, val text: String, val mine: Boolean, val official: Boolean = false, val gift: PartyGiftLine? = null, val avatar: String = "", val royal: Int = 0, val vip: String = "", val image: String = "", val officialUser: Boolean = false, val replyName: String = "", val replyText: String = "", val gameId: Long = 0L, val replyGid: Long = 0L)
 // Chat mein khadi rehne wali gift line (room chhodne par chat ke saath saaf ho jati hai)
@@ -246,6 +251,7 @@ object RecentRooms {
 
 object PartyStore {
     var clock by mutableStateOf<PartyClockState?>(null)
+    var lucky by mutableStateOf<PartyLuckyState?>(null) // Lucky Draw (null = koi draw nahi); server se aata hai
     var pk by mutableStateOf<PartyPkState?>(null) // PK Battle (null = koi battle nahi)
     var gs by mutableStateOf<PartyGsState?>(null) // Gift Scoring (null = band)
     var state by mutableStateOf<ServerMessage.PartyState?>(null)
@@ -356,6 +362,7 @@ object PartyStore {
                     chatOwnerGameId = BackendClient.gameId
                     info = null; joinBanner = null
                     clock = null // naye room ka clock server join ke baad bhejta hai
+                    lucky = null
                     pk = null    // naye room ka PK bhi server join ke baad bhejta hai
                     gs = null
                 }
@@ -366,16 +373,19 @@ object PartyStore {
             is ServerMessage.PartyChatClear -> chat.clear()
             is ServerMessage.PartyGs -> gs =
                 if (!msg.active) null
-                else PartyGsState(msg.phase, msg.dur, msg.remaining, msg.scores, msg.by, android.os.SystemClock.elapsedRealtime())
+                else PartyGsState(msg.phase, msg.dur, msg.remaining, msg.scores, msg.by, android.os.SystemClock.elapsedRealtime(), msg.gsId, msg.ranking)
             is ServerMessage.PartyPk -> pk =
                 if (!msg.active) null
-                else PartyPkState(msg.phase, msg.host, msg.dur, msg.remaining, msg.red, msg.blue, msg.scores, msg.winner, msg.by, android.os.SystemClock.elapsedRealtime())
+                else PartyPkState(msg.phase, msg.host, msg.dur, msg.remaining, msg.red, msg.blue, msg.scores, msg.winner, msg.by, android.os.SystemClock.elapsedRealtime(), msg.battleId, msg.ranking)
+            is ServerMessage.PartyLucky -> lucky =
+                if (msg.status.isBlank()) null
+                else PartyLuckyState(msg.mode, msg.participants, msg.count, msg.by, msg.candidates, msg.rounds, android.os.SystemClock.elapsedRealtime() - msg.elapsed)
             is ServerMessage.PartyClock -> clock =
                 if (msg.mode.isBlank()) null
                 else PartyClockState(msg.mode, msg.running, msg.value, msg.total, msg.by, android.os.SystemClock.elapsedRealtime())
             is ServerMessage.PartyChatMsg -> {
                 chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official, avatar = msg.avatar, royal = msg.royal, vip = msg.vip, image = msg.image, officialUser = msg.officialUser, replyName = msg.replyName, replyText = msg.replyText, gameId = msg.gameId, replyGid = msg.replyGid))
-                while (chat.size > 150) chat.removeAt(0)
+                if (chat.size > 150) repeat(30) { chat.removeAt(0) } // size har message par badalta rahe (auto-scroll isi par chalta hai)
             }
             is ServerMessage.PartyEmoji -> if (state != null && msg.seat in 0..9) {
                 emoji[msg.seat] = PartyEmojiEvent(System.nanoTime(), msg.emojiId)
@@ -397,7 +407,7 @@ object PartyStore {
                         vip = msg.vip.ifBlank { state?.users?.firstOrNull { it.gameId == msg.gameId }?.vip ?: "" }
                     )
                 ))
-                while (chat.size > 150) chat.removeAt(0)
+                if (chat.size > 150) repeat(30) { chat.removeAt(0) } // size har message par badalta rahe (auto-scroll isi par chalta hai)
                 // 17 (ya panel ka money_rain_min) ya zyada gift ek saath: lal LUDO money-gun 2 baar aakar paise udati hai aur chali jati hai
                 if (msg.count >= MoneyRain.minGifts()) MoneyRain.fire()
                 // Admin panel se lagi gift video phone mein ho to wahi chalti hai (count baar, max anim_max); warna purana sticker animation
@@ -459,6 +469,7 @@ object PartyStore {
         kept = false
         userMicOn = false
         clock = null
+        lucky = null
         pk = null
         gs = null
         chat.clear()
@@ -477,6 +488,7 @@ object PartyStore {
         com.voiceludo.app.ui.voiceparty.youtube.YouTubeRoomHostHolder.destroy() // room chhoda: YouTube player bhi band
         // Room left: chat saaf, taake dobara aane par room clean mile (purani chat / gift lines nahi)
         clock = null
+        lucky = null
         pk = null
         gs = null
         chat.clear()
@@ -1358,7 +1370,7 @@ fun PartyRoomScreen(navController: NavController) {
     var reportMsg by remember { mutableStateOf<PartyChatLine?>(null) } // menu se Report -> report dialog
     val clipboardMgr = androidx.compose.ui.platform.LocalClipboardManager.current
     val sendDraft: () -> Unit = {
-        BackendClient.partyChat(draft, replyTo?.name.orEmpty(), replyTo?.text.orEmpty(), replyTo?.gameId ?: 0L)
+        BackendClient.partyChat(draft, replyTo?.name.orEmpty(), DmSticker.preview(replyTo?.text.orEmpty()), replyTo?.gameId ?: 0L)
         draftV = androidx.compose.ui.text.input.TextFieldValue("")
         replyTo = null
     }
@@ -1375,13 +1387,17 @@ fun PartyRoomScreen(navController: NavController) {
     var giftTo by remember { mutableStateOf(0L) }            // chat ke return-gift icon se: sheet mein pehle se select hone wala banda (0 = koi nahi)
     var viewPhoto by remember { mutableStateOf<String?>(null) } // chat ki photo par tap -> poori screen par photo
     var showEmoji by remember { mutableStateOf(false) }     // mic ke sath wala emoji button -> neeche emoji (GIF) sheet
+    var showChatStickers by remember { mutableStateOf(false) } // chat box ke andar sticker icon -> GIF / Faces sheet (sab bhej sakte hain)
     var showGifts by remember { mutableStateOf(false) }     // gift icon -> neeche Stickers ka sheet (4-4 ki line)
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
     var showMusic by remember { mutableStateOf(false) }     // Music icon -> Local Music page (songs from the phone)
+    var showMiniMusic by remember { mutableStateOf(false) } // Music chal raha ho to Music icon par tap -> wahin chhota volume/play control
     var showGs by remember { mutableStateOf(false) }          // Gift Scoring screen
     var showPk by remember { mutableStateOf(false) }          // PK Battle ("Battle in Room") screen
+    var gsResultClosedId by remember { mutableStateOf(0L) }   // jis Gift Scoring ka result screen band kar diya (dobara na khule)
+    var pkResultClosedId by remember { mutableStateOf(0L) }   // jis battle ka result screen band kar diya (dobara na khule)
     var showGames by remember { mutableStateOf(false) }     // Gamepad icon -> Fun Center (Yalla-style games, pics copied, code apna)
     var showYt by remember { mutableStateOf(false) }        // YouTube icon -> co-watch panel (room sync)
     // YouTube player room ke saath jeeta hai (panel band hone par bhi chalta rehta hai); video 10 mic ke neeche dikhti hai
@@ -1634,6 +1650,8 @@ fun PartyRoomScreen(navController: NavController) {
                     mySeat < 0 -> toast(context, "Take a mic seat first to play music.")
                     !VoiceEngine.hasPermission -> toast(context, "Allow microphone access first to play music in the room.")
                     !MusicLibrary.hasPermission(context) -> audioPerm.launch(MusicLibrary.permissionName())
+                    // Music pehle se chal raha hai: Music page nahi, wahin chhota control (volume etc.); X se hide
+                    RoomMusicPlayer.current != null -> showMiniMusic = !showMiniMusic
                     else -> showMusic = true
                 }
             }
@@ -1860,11 +1878,20 @@ fun PartyRoomScreen(navController: NavController) {
                 liftTargetTopPx = seatsTopPx
             )
 
+            // ---- Lucky Draw: mic ke neeche, room ke SAB ko dikhta hai (server ka draw) ----
+            PartyStore.lucky?.let { LuckyInlinePanel(it, canClose = st?.isOwner == true || st?.isAdmin == true) }
+
             // ---- Welcome + chat ----
             Spacer(Modifier.height(14.dp))
             val listState = rememberLazyListState()
             val chat = PartyStore.chat
-            LaunchedEffect(chat.size) { if (chat.isNotEmpty()) listState.animateScrollToItem(chat.size - 1) }
+            // Naya message aate hi sach-much aakhri item tak (welcome / announcement ke extra items gin kar) neeche tak jao
+            LaunchedEffect(chat.size) { if (chat.isNotEmpty()) listState.scrollToChatBottom() }
+            // Keyboard khulne/band hone ya video ooper-neeche hone se chat ki jagah (height) badle to bhi neeche hi tiki rahe
+            LaunchedEffect(listState) {
+                snapshotFlow { listState.layoutInfo.viewportSize.height }.distinctUntilChanged().drop(1)
+                    .collect { if (PartyStore.chat.isNotEmpty()) listState.scrollToChatBottom() }
+            }
             Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { chatTopPx = it.positionInRoot().y }) {
             LazyColumn(
                 state = listState,
@@ -1936,42 +1963,35 @@ fun PartyRoomScreen(navController: NavController) {
                         }
                         return@items
                     }
-                    // Lamba message: ek poori-chaudai ki patti (strip) mein saaf, line-by-line likha hua dikhe (chhota message pehle jaisa wrap-content)
+                    // Normal message (apna bhi, doosron ka bhi): DP aage, uske saath upar naam + badges, neeche gehri patti (bubble) mein message.
+                    // Lamba message ho to patti poori chaudai ki, text lambi line mein; chhota ho to patti message jitni.
                     var multi by remember(idx) { mutableStateOf(false) }
-                    val badged = line.royal > 0 || line.vip.isNotEmpty() || line.officialUser
-                    if (badged) {
-                        // VIP / Royal user: patti (strip) ke ANDAR, message ke aage — DP, phir VIP tag aur Royal crown (dono jo bhi lage hon),
-                        // phir naam: message. Pehle DP/badge patti ke bahar neeche dikhte the.
-                        val vipLower = line.vip.lowercase()
-                        Row(
-                            modifier = (if (multi) Modifier.fillMaxWidth() else Modifier)
-                                .clip(RoundedCornerShape(12.dp)).background(Color(0x66000000)) // VIP/Royal line ki bhi patti
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AvatarImage(line.avatar, 28.dp)
-                            Spacer(Modifier.width(4.dp))
-                            if (vipLower == "knight" || vipLower == "baron") {
-                                VipTag(vipLower, 24.dp)
-                                Spacer(Modifier.width(2.dp))
+                    val vipLower = line.vip.lowercase()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        AvatarImage(line.avatar, 36.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (vipLower == "knight" || vipLower == "baron") { VipTag(vipLower, 22.dp); Spacer(Modifier.width(2.dp)) }
+                                if (line.royal in 1..5) { RoyalCrown(line.royal, 22.dp); Spacer(Modifier.width(2.dp)) }
+                                if (line.officialUser) { OfficialLogo(height = 20.dp); Spacer(Modifier.width(2.dp)) }
+                                Text(
+                                    line.name, color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontSize = 13.sp, fontWeight = FontWeight.Black,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(1f, 1f), 4f))
+                                )
                             }
-                            if (line.royal in 1..5) {
-                                RoyalCrown(line.royal, 24.dp)
-                                Spacer(Modifier.width(2.dp))
-                            }
-                            if (line.officialUser) {
-                                OfficialLogo(height = 22.dp)
-                                Spacer(Modifier.width(2.dp))
-                            }
+                            Spacer(Modifier.height(3.dp))
                             ChatBodyText(
                                 line, st?.users.orEmpty(), { u -> cardUser = u },
-                                Modifier.weight(1f, fill = multi),
+                                (if (multi) Modifier.fillMaxWidth() else Modifier)
+                                    .clip(RoundedCornerShape(12.dp)).background(Color(0x66000000))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
                                 onMultiLine = { multi = it },
-                                onReply = { msgMenu = it }
+                                onReply = { msgMenu = it },
+                                showName = false, fontSize = 14.sp, fontWeight = FontWeight.Bold
                             )
                         }
-                    } else {
-                        PartyChatLineText(line, st?.users.orEmpty(), onMentionTap = { u -> cardUser = u }, multi = multi, onMultiLine = { multi = it }, onReply = { msgMenu = it })
                     }
                 }
             }
@@ -1999,7 +2019,7 @@ fun PartyRoomScreen(navController: NavController) {
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Replying to " + rt.name, color = Color(0xFFFFD84A), fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(rt.text, color = Color(0xFFD6E6F2), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(DmSticker.preview(rt.text), color = Color(0xFFD6E6F2), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text("\u2715", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black,
                         modifier = Modifier.clickable { replyTo = null }.padding(horizontal = 10.dp, vertical = 4.dp))
@@ -2012,6 +2032,8 @@ fun PartyRoomScreen(navController: NavController) {
                 Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Keyboard khula ho (message likh rahe ho) to speaker / mic / skip hat jate hain taake input poori chaudai le (lambi line)
+                if (!imeUp) {
                 // Room mute / unmute (speaker): band hone par room ki awaz aani band, dobara dabane par wapas
                 // Pehle wala (original) speaker icon wapas — Yalla wala speaker hata diya (user ne bola purana lagao).
                 val roomMuted = VoiceEngine.roomMuted
@@ -2022,38 +2044,20 @@ fun PartyRoomScreen(navController: NavController) {
                     VoiceEngine.roomMuted = !roomMuted
                     toast(context, if (VoiceEngine.roomMuted) "Room muted" else "Room unmuted")
                 }) {
-                    Image(
-                        painter = painterResource(if (roomMuted) R.drawable.room_sound_mute else R.drawable.room_sound_on),
-                        contentDescription = if (roomMuted) "Unmute room" else "Mute room",
-                        modifier = Modifier.size(40.dp).clip(CircleShape)
-                    )
+                    RoomGlassIcon(if (roomMuted) R.drawable.rmb_speaker_off else R.drawable.rmb_speaker_on, if (roomMuted) "Unmute room" else "Mute room")
                 }
                 // Apna mic (sirf mic seat par baithe ho to): neela (firozi) icon — on = mic khula, off = slash wala. Sab ke liye same.
                 if (mySeat >= 0) {
-                    val micRes = if (userMicOn) R.drawable.room_ic_input_mic_blue else R.drawable.room_ic_input_mic_off_blue
+                    val micRes = if (userMicOn) R.drawable.rmb_mic_on else R.drawable.rmb_mic_off
                     Spacer(Modifier.width(4.dp))
                     CfgSlot("rmMic", 40.dp, 40.dp, navController,
                         imageOverride = if (userMicOn) AppConfigStore.element("rmMic").image else AppConfigStore.element("rmMicOff").image,
                         onTap = { SoundManager.playClick(); PartyStore.userMicOn = !PartyStore.userMicOn }) {
-                        Image(
-                            painter = painterResource(micRes),
-                            contentDescription = if (userMicOn) "Mute mic" else "Unmute mic",
-                            modifier = Modifier.size(40.dp).clip(CircleShape)
-                        )
+                        RoomGlassIcon(micRes, if (userMicOn) "Mute mic" else "Unmute mic")
                     }
                     // Emoji button (mic ke sath): tap par emoji sheet
                     Spacer(Modifier.width(4.dp))
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(Color(0xCC2A2A45))
-                            .border(1.dp, Color(0x55FFFFFF), CircleShape)
-                            .clickable { SoundManager.playClick(); showEmoji = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        coil.compose.AsyncImage(
-                            model = "file:///android_asset/emoji/thumb/grin.webp",
-                            contentDescription = "Emoji", modifier = Modifier.size(28.dp)
-                        )
-                    }
+                    RoomGlassIcon(R.drawable.rmb_emoji_mic, "Emoji", Modifier.clickable { SoundManager.playClick(); showEmoji = true })
                 }
                 // Gift ki VIDEO chal rahi ho to hi Skip dikhta hai: tap karte hi wo video gayab (sticker / banner nahi hatte)
                 if (GiftVideoQueue.current != null) {
@@ -2069,23 +2073,24 @@ fun PartyRoomScreen(navController: NavController) {
                         contentAlignment = Alignment.Center
                     ) { Text("Skip \u23ED", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black) }
                 }
+                }
                 Spacer(Modifier.width(6.dp))
                 Row(
-                    Modifier.weight(1f).cfgElement("rmChatBar").height(44.dp).clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xCC0A0A22)).border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(12.dp))
+                    Modifier.weight(1f).cfgElement("rmChatBar").heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x99000000)).border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(12.dp))
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Image(painterResource(R.drawable.yalla_room_pencil_v2), "Write", Modifier.size(18.dp), contentScale = ContentScale.Fit)
                     Spacer(Modifier.width(5.dp))
-                    Box(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f).padding(vertical = if (imeUp) 7.dp else 0.dp)) {
                         if (draft.isEmpty()) Text(
-                            "Say something", color = Color(0xFFE6E6FF), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            "Say something", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
                         )
                         BasicTextField(
                             value = draftV, onValueChange = { if (it.text.length <= 300) draftV = it },
-                            singleLine = true,
+                            singleLine = !imeUp, maxLines = if (imeUp) 4 else 1, // keyboard khula: poori chaudai ki lambi line, 4 line tak badhta hai
                             textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
                             cursorBrush = SolidColor(Color.White),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -2093,6 +2098,13 @@ fun PartyRoomScreen(navController: NavController) {
                             modifier = Modifier.fillMaxWidth().focusRequester(chatFocus)
                         )
                     }
+                    // Sticker (GIF / Faces) — room mein sab bhej sakte hain
+                    Spacer(Modifier.width(4.dp))
+                    Image(
+                        painterResource(R.drawable.dm_ic_emoji), "Stickers",
+                        Modifier.size(28.dp).clickable { SoundManager.playClick(); showChatStickers = true },
+                        contentScale = ContentScale.Fit
+                    )
                 }
                 Spacer(Modifier.width(6.dp))
                 // Game icon ab neeche bar mein nahi, right side ke shortcuts mein Messages ke upar hai (chat bar badi karne ke liye)
@@ -2124,22 +2136,14 @@ fun PartyRoomScreen(navController: NavController) {
                 }
                 // Game icon (message box ke bagal mein, gol): Fun Center kholta hai
                 val gameBtn: @Composable () -> Unit = {
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(Color(0xCC2A2A45))
-                            .border(1.dp, Color(0x55FFFFFF), CircleShape)
-                            .clickable { SoundManager.playClick(); showGames = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(painterResource(R.drawable.game_hand_shank), "Games", Modifier.size(28.dp), contentScale = ContentScale.Fit)
-                    }
+                    RoomGlassIcon(R.drawable.rmb_game, "Games", Modifier.clickable { SoundManager.playClick(); showGames = true })
                 }
-                if (typing) {
-                    // Message likhte hi: game icon ki jagah photo icon, gift ki jagah send button
-                    photoBtn()
-                    Spacer(Modifier.width(6.dp))
+                if (typing || imeUp) {
+                    // Message likhte hi: game icon ki jagah photo icon, gift ki jagah send button (keyboard khula ho to sirf send)
+                    if (!imeUp) { photoBtn(); Spacer(Modifier.width(6.dp)) }
                     Box(
                         Modifier.size(46.dp).cfgElement("rmGift").clip(CircleShape).background(Color(0xFF2E8BFF))
-                            .clickable { SoundManager.playClick(); sendDraft() },
+                            .clickable { SoundManager.playClick(); if (typing) sendDraft() },
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -2241,6 +2245,14 @@ fun PartyRoomScreen(navController: NavController) {
                 navController = navController,
                 modifier = Modifier.windowInsetsPadding(roomInsets),
                 onClose = { showMusic = false }
+            )
+        }
+
+        if (showMiniMusic && !showMusic && RoomMusicPlayer.current != null) {
+            RoomMusicMini(
+                modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(roomInsets).padding(end = 76.dp, bottom = 74.dp),
+                onClose = { showMiniMusic = false },
+                onOpenList = { showMiniMusic = false; showMusic = true }
             )
         }
 
@@ -2402,6 +2414,14 @@ fun PartyRoomScreen(navController: NavController) {
         GiftVideoOverlay()
         MoneyRainOverlay()
         GiftBannerOverlay(PartyStore.bannerQueue, topPx = chatTopPx)
+        // PK Battle ke score pill sab animation / sticker / banner ke upar — hamesha nazar aayein
+        PkPillTopLayer()
+        if (showChatStickers) {
+            DmStickerSheet(
+                onPick = { token -> BackendClient.partyChat(token); showChatStickers = false },
+                onDismiss = { showChatStickers = false }
+            )
+        }
         if (showEmoji) {
             EmojiSheet(
                 onPick = { id ->
@@ -2453,6 +2473,16 @@ fun PartyRoomScreen(navController: NavController) {
         if (showGames) FunCenterDialog(canControl = st?.isOwner == true || st?.isAdmin == true, onPkBattle = { showGames = false; showPk = true }, onGiftScoring = { showGames = false; showGs = true }, onYouTube = { showGames = false; ytHost.ensure(); showYt = true }, onDismiss = { showGames = false })
         if (showGs) GsSheet(canControl = st?.isOwner == true || st?.isAdmin == true, onDismiss = { showGs = false })
         if (showPk) PkBattleSheet(canControl = st?.isOwner == true || st?.isAdmin == true, onDismiss = { showPk = false })
+        // Gift Scoring ka time khatam: sab se zyada points wala "NO.1" (DP + naam + points), neeche 2, 3 ... ; X se band (har baar ek hi baar)
+        val gsRes = PartyStore.gs
+        if (gsRes != null && gsRes.phase == "done" && gsRes.ranking.isNotEmpty() && gsRes.gsId != gsResultClosedId) {
+            GsResultDialog(gsRes, onClose = { gsResultClosedId = gsRes.gsId })
+        }
+        // PK khatam hote hi result: jeetne wali team ka sab se zyada score wala sab se ooper (naam + DP), phir baaki; Close se band (har battle ek hi baar)
+        val pkRes = PartyStore.pk
+        if (pkRes != null && pkRes.phase == "celebrate" && pkRes.ranking.isNotEmpty() && pkRes.battleId != pkResultClosedId) {
+            PkResultDialog(pkRes, onClose = { pkResultClosedId = pkRes.battleId })
+        }
         // Admin panel ke aage / sabse upar wale items (icons, GIF, text, buttons)
         ConfigScreenElements("room", navController, "front")
         ConfigScreenElements("room", navController, "top")
@@ -2951,35 +2981,88 @@ private fun NightSky() {
 }
 
 
-// Profile se song ke notes (♪ ♫) nikalte hue — seat par music chal raha ho to.
+// Music chalane wale ki profile par: DP ke upar-right kone mein chamakta (dhadakta) music badge + profile se rang-birange
+// music notes upar uthte hue. Music band hote hi (server ka seat.music = false) sab kuch hat jata hai.
 @Composable
 private fun MusicNotes(modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "notes")
-    val notes = listOf("\u266A", "\u266B", "\u266A")
-    val colors = listOf(Color(0xFFFF7AD9), Color(0xFF7AE7FF), Color(0xFFFFE27A))
+    val colors = listOf(Color(0xFFFF7AD9), Color(0xFF7AE7FF), Color(0xFFFFE27A), Color(0xFFB69CFF))
+    val pulse by t.animateFloat(
+        initialValue = 1f, targetValue = 1.2f,
+        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "badgePulse"
+    )
     Box(modifier.size(MIC_SEAT_SIZE)) {
-        for (i in 0 until 3) {
+        for (i in 0 until 4) {
             val prog by t.animateFloat(
                 initialValue = 0f, targetValue = 1f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(1800, delayMillis = i * 600, easing = LinearEasing),
+                    animation = tween(2200, delayMillis = i * 550, easing = LinearEasing),
                     repeatMode = RepeatMode.Restart
                 ),
                 label = "note$i"
             )
-            val sway = when (i) { 0 -> -14f; 1 -> 6f; else -> 16f }
-            Text(
-                notes[i], color = colors[i], fontSize = (15 + i * 2).sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.TopCenter).graphicsLayer {
-                    translationY = -prog * 34.dp.toPx() - 4.dp.toPx()
-                    translationX = (sway + kotlin.math.sin(prog * 6.28f) * 5f) * density * (0.6f + prog * 0.6f)
+            val sway = when (i) { 0 -> -16f; 1 -> 4f; 2 -> 18f; else -> -4f }
+            Canvas(
+                Modifier.align(Alignment.TopCenter).size((15 + (i % 2) * 5).dp).graphicsLayer {
+                    translationY = -prog * 40.dp.toPx() - 2.dp.toPx()
+                    translationX = (sway + kotlin.math.sin(prog * 6.28f) * 6f) * density * (0.6f + prog * 0.6f)
                     alpha = (1f - prog).coerceIn(0f, 1f)
                     scaleX = 0.8f + prog * 0.5f
                     scaleY = 0.8f + prog * 0.5f
+                    rotationZ = sway * prog
                 }
-            )
+            ) { drawMusicNote(colors[i]) }
         }
+        // Chamakta music badge (gola, gradient, safed kinara) — door se hi pata chal jata hai ke is ne music chalaya hai
+        Box(
+            Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-3).dp).size(22.dp)
+                .graphicsLayer { scaleX = pulse; scaleY = pulse }
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFFFF4FA3), Color(0xFF8A4DFF))))
+                .border(1.5.dp, Color.White, CircleShape),
+            contentAlignment = Alignment.Center
+        ) { Canvas(Modifier.size(13.dp)) { drawMusicNotePair(Color.White) } }
     }
+}
+
+// Ek music note (gola sir + dandi + jhanda)
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMusicNote(color: Color) {
+    val w = size.width
+    val h = size.height
+    val headR = w * 0.22f
+    val hx = w * 0.36f
+    val hy = h * 0.78f
+    drawOval(color, topLeft = Offset(hx - headR * 1.25f, hy - headR * 0.9f), size = Size(headR * 2.5f, headR * 1.8f))
+    val sx = hx + headR * 1.1f
+    drawLine(color, Offset(sx, hy - headR * 0.2f), Offset(sx, h * 0.1f), strokeWidth = w * 0.11f, cap = StrokeCap.Round)
+    val flag = androidx.compose.ui.graphics.Path().apply {
+        moveTo(sx, h * 0.1f)
+        cubicTo(sx + w * 0.38f, h * 0.2f, sx + w * 0.42f, h * 0.46f, sx + w * 0.2f, h * 0.56f)
+        cubicTo(sx + w * 0.32f, h * 0.4f, sx + w * 0.16f, h * 0.3f, sx, h * 0.32f)
+        close()
+    }
+    drawPath(flag, color)
+}
+
+// Do jude hue notes (♫): do sir, do dandiyan, upar mota beam
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMusicNotePair(color: Color) {
+    val w = size.width
+    val h = size.height
+    val r = w * 0.17f
+    val h1 = Offset(w * 0.26f, h * 0.8f)
+    val h2 = Offset(w * 0.76f, h * 0.7f)
+    drawOval(color, topLeft = Offset(h1.x - r * 1.25f, h1.y - r * 0.9f), size = Size(r * 2.5f, r * 1.8f))
+    drawOval(color, topLeft = Offset(h2.x - r * 1.25f, h2.y - r * 0.9f), size = Size(r * 2.5f, r * 1.8f))
+    val s1 = h1.x + r * 1.1f
+    val s2 = h2.x + r * 1.1f
+    val sw = w * 0.1f
+    drawLine(color, Offset(s1, h1.y - r * 0.2f), Offset(s1, h * 0.22f), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(s2, h2.y - r * 0.2f), Offset(s2, h * 0.12f), strokeWidth = sw, cap = StrokeCap.Round)
+    val beam = androidx.compose.ui.graphics.Path().apply {
+        moveTo(s1, h * 0.22f); lineTo(s2, h * 0.1f); lineTo(s2, h * 0.28f); lineTo(s1, h * 0.4f); close()
+    }
+    drawPath(beam, color)
 }
 
 
@@ -3151,7 +3234,7 @@ private fun FunCenterDialog(canControl: Boolean, onPkBattle: () -> Unit, onGiftS
                         }
                     }
                 }
-                1 -> LuckyDrawGame()
+                1 -> LuckyDrawGame(canControl) { onDismiss() }
                 5 -> ClockTimerGame(canControl, clockMode) { clockMode = it }
             }
         }
@@ -3363,65 +3446,180 @@ private fun CountdownTimerView() {
     }
 }
 
-// Lucky Draw (Lucky Number): 1-6 mein se apna number chuno, phir Draw dabao.
-// Random number nikalta hai — mil gaya to jeet gaye! (Local draw, maze ke liye — coins ka backend hisaab baad mein.)
-@Composable
-private fun LuckyDrawGame() {
-    var picked by remember { mutableStateOf(0) } // 0 = abhi chuna nahi
-    var drawing by remember { mutableStateOf(false) }
-    var drawn by remember { mutableStateOf(0) }
-    var result by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
-    LaunchedEffect(drawing) {
-        if (!drawing) return@LaunchedEffect
-        var n = 0
-        repeat(14) { i ->
-            n = (1..6).random()
-            drawn = n
-            delay(if (i < 10) 90L else 180L)
-        }
-        result = if (picked == 0) "Pehle apna lucky number chuno!"
-        else if (drawn == picked) "\uD83C\uDF89 Jeet gaye! Lucky number $drawn nikla!"
-        else "Number $drawn nikla — aapka $picked tha. Dobara try karo!"
-        drawing = false
+// Lucky Draw (client): server draw ka result dikhata hai. Range/number chunne aur Start ka kaam owner/admin ka hai.
+// Sirf setup ke liye counts: kitne users us range mein hain (asli chunav server karta hai).
+private fun luckyModeCount(mode: String): Int {
+    val s = PartyStore.state ?: return 0
+    return when (mode) {
+        "mic" -> s.seats.count { it.taken }
+        "members" -> s.users.count { !it.banned && it.role != "guest" }
+        else -> s.users.count { !it.banned }
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Apna lucky number chuno (1-6):", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (1..6).forEach { n ->
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape)
-                        .background(if (picked == n) Color(0xFFFFC107) else Color(0x22FFFFFF))
-                        .border(1.dp, if (picked == n) Color(0xFFFFC107) else Color(0x55FFFFFF), CircleShape)
-                        .clickable { if (!drawing) { picked = n; result = null } },
-                    contentAlignment = Alignment.Center
-                ) { Text("$n", color = if (picked == n) Color.Black else Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black) }
+}
+
+data class PartyLuckyState(
+    val mode: String, val participants: Int, val count: Int, val by: String,
+    val cands: List<ServerMessage.LuckyCand>, val rounds: List<ServerMessage.LuckyRound>, val startedMs: Long
+)
+
+@Composable
+private fun LuckyOption(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) Color(0xFFFFC107) else Color(0x22FFFFFF))
+            .border(1.dp, if (selected) Color(0xFFFFC107) else Color(0x55FFFFFF), RoundedCornerShape(12.dp))
+            .clickable { SoundManager.playClick(); onClick() }
+            .padding(vertical = 12.dp, horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = if (selected) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// Fun Center > Lucky Draw: owner/admin range + number chunte hain, Start par server draw shuru karta hai.
+// Start ke baad popup band ho jata hai aur result room mein mic ke neeche dikhta hai.
+@Composable
+private fun LuckyDrawGame(canControl: Boolean, onStarted: () -> Unit) {
+    val context = LocalContext.current
+    var mode by remember { mutableStateOf<String?>(null) }
+    var count by remember { mutableStateOf(1) }
+    if (!canControl) {
+        Text(
+            "Lucky Draw sirf room ke owner ya admin chala sakte hain. Jab bhi chalega, result room mein mic ke neeche dikhega.",
+            color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+        )
+        return
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Range of Lucky Users", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        listOf("mic" to "Users on mic", "members" to "Members in room", "all" to "All users in room").forEach { (k, label) ->
+            LuckyOption("$label (${luckyModeCount(k)})", selected = mode == k, modifier = Modifier.fillMaxWidth()) { mode = k }
+            Spacer(Modifier.height(8.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Number of Lucky Users", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            (1..3).forEach { n ->
+                LuckyOption("$n", selected = count == n, modifier = Modifier.weight(1f)) { count = n }
             }
         }
         Spacer(Modifier.height(20.dp))
+        val m = mode
+        val canStart = m != null
         Box(
-            Modifier.size(84.dp).clip(CircleShape).background(Color(0xFF2B1B5A)).border(2.dp, Color(0xFFFFC107), CircleShape),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(if (canStart) Color(0xFFFFC107) else Color(0x33FFFFFF))
+                .clickable {
+                    if (m == null) return@clickable
+                    if (luckyModeCount(m) == 0) { toast(context, "Is range mein koi user nahi hai"); return@clickable }
+                    SoundManager.playClick()
+                    BackendClient.partyLuckyStart(m, count)
+                    onStarted()
+                }
+                .padding(vertical = 12.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(if (drawn == 0) "?" else "$drawn", color = Color(0xFFFFC107), fontSize = 36.sp, fontWeight = FontWeight.Black)
+            Text("Start", color = if (canStart) Color.Black else Color(0x99FFFFFF), fontSize = 16.sp, fontWeight = FontWeight.Black)
         }
-        Spacer(Modifier.height(16.dp))
-        Box(
-            Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xFFFFC107))
-                .clickable {
-                    if (drawing) return@clickable
-                    if (picked == 0) { toast(context, "Pehle apna lucky number chuno!"); return@clickable }
-                    SoundManager.playClick()
-                    result = null
-                    drawing = true
+    }
+}
+
+// Room mein mic ke neeche ka Lucky Draw panel. Sab users ki DP ghoomti hai, dheere hoti hai, jis par ruke wahi winner.
+// Late join par spin skip karke seedha result dikhta hai. Result ke 30 sec baad panel apne aap chhup jata hai.
+@Composable
+private fun LuckyInlinePanel(st: PartyLuckyState, canClose: Boolean) {
+    val cands = remember(st) { st.cands.associateBy { it.gid } }
+    var winnersDone by remember(st) { mutableStateOf(0) }
+    var spot by remember(st) { mutableStateOf<Long?>(null) }
+    var hidden by remember(st) { mutableStateOf(false) }
+
+    LaunchedEffect(st) {
+        val late = android.os.SystemClock.elapsedRealtime() - st.startedMs > 1500L
+        if (late) {
+            winnersDone = st.rounds.size
+        } else {
+            for (rd in st.rounds) {
+                val seq = rd.seq
+                for ((i, gid) in seq.withIndex()) {
+                    spot = gid
+                    val p = i.toFloat() / seq.size
+                    delay((70 + p * p * 420).toLong())
                 }
-                .padding(horizontal = 28.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) { Text(if (drawing) "Draw ho raha hai..." else "\uD83C\uDFB2 Draw Karo", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Black) }
-        if (result != null) {
-            Spacer(Modifier.height(14.dp))
-            Text(result!!, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                delay(1000L) // winner par thodi der rukna
+                winnersDone += 1
+            }
+        }
+        spot = null
+        delay(30_000L)
+        hidden = true
+    }
+
+    if (hidden) return
+    val finished = winnersDone >= st.rounds.size
+    val remaining = st.rounds.getOrNull(winnersDone)?.seq?.distinct() ?: emptyList()
+    val modeLabel = when (st.mode) { "mic" -> "Users on mic"; "members" -> "Members in room"; else -> "All users in room" }
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xE614103A))
+            .border(1.dp, Color(0x66FFC107), RoundedCornerShape(14.dp))
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                "Lucky Draw · $modeLabel · Participants: ${st.participants}",
+                color = Color(0xFFE0D6FF), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+            Text(
+                "\u2715", color = Color(0xFFB8B8D8), fontSize = 16.sp,
+                modifier = Modifier.clickable { if (canClose) BackendClient.partyLuckyClose() else hidden = true }.padding(start = 6.dp)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        if (!finished) {
+            val cur = spot?.let { cands[it] }
+            Box(Modifier.size(70.dp).clip(CircleShape).border(3.dp, Color(0xFFFFC107), CircleShape), contentAlignment = Alignment.Center) {
+                if (cur != null) AvatarImage(cur.avatar, 62.dp)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(cur?.name ?: "", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            remaining.mapNotNull { cands[it] }.chunked(8).forEach { chunk ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    chunk.forEach { c ->
+                        val hi = spot == c.gid
+                        Box(
+                            Modifier.size(34.dp).graphicsLayer { alpha = if (hi) 1f else 0.45f }
+                                .clip(CircleShape)
+                                .border(2.dp, if (hi) Color(0xFFFFC107) else Color.Transparent, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { AvatarImage(c.avatar, 30.dp) }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+        val wins = st.rounds.take(winnersDone).mapNotNull { cands[it.winner] }
+        if (wins.isNotEmpty()) {
+            if (!finished) Spacer(Modifier.height(6.dp))
+            Text(if (finished) "Lucky users: ${wins.size}" else "Winner: ", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+                wins.forEach { w ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(70.dp)) {
+                        Box(Modifier.size(46.dp).clip(CircleShape).border(2.dp, Color(0xFFFFC107), CircleShape), contentAlignment = Alignment.Center) {
+                            AvatarImage(w.avatar, 42.dp)
+                        }
+                        Text(w.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
     }
 }
@@ -3505,6 +3703,14 @@ fun KeptRoomBubble(navController: NavController, modifier: Modifier = Modifier) 
     }
 }
 
+// Chat list ko sach-much aakhri item ke neeche tak le jao (header items ya bahut lambe aakhri message ke bawajood). Room + DM dono.
+internal suspend fun androidx.compose.foundation.lazy.LazyListState.scrollToChatBottom() {
+    val last = layoutInfo.totalItemsCount - 1
+    if (last < 0) return
+    scrollToItem(last)
+    scrollBy(100_000f) // aakhri item viewport se bada ho to uska neeche wala hissa bhi dikhe
+}
+
 // Room chat ki ek line ka text (naam: message). Normal aur VIP/Royal dono lines mein yahi use hota hai.
 @Composable
 private fun PartyChatLineText(
@@ -3546,12 +3752,33 @@ private fun ChatBodyText(
     onMentionTap: (ServerMessage.PartyUser) -> Unit,
     modifier: Modifier = Modifier,
     onMultiLine: (Boolean) -> Unit = {},
-    onReply: (PartyChatLine) -> Unit = {}
+    onReply: (PartyChatLine) -> Unit = {},
+    showName: Boolean = true,                                   // false = naam alag upar dikhaya ja chuka hai, yahan sirf message
+    fontSize: androidx.compose.ui.unit.TextUnit = 13.sp,
+    fontWeight: FontWeight? = null
 ) {
     val context = LocalContext.current
     val myGid = BackendClient.gameId
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    val prefix = line.name + ": "
+    val prefix = if (showName) line.name + ": " else ""
+    // Sticker message (GIF / face): naam + chhoti si tasveer, text nahi
+    val stk = DmSticker.parse(line.text)
+    if (stk != null) {
+        Row(
+            modifier.clickable(enabled = !line.mine) { onReply(line) },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                prefix, color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontSize = 13.sp, fontWeight = FontWeight.Black,
+                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(1f, 1f), 4f))
+            )
+            coil.compose.AsyncImage(
+                model = stk.url, contentDescription = "Sticker", contentScale = ContentScale.Fit,
+                modifier = Modifier.size(if (stk.kind == "gif") 84.dp else 52.dp)
+            )
+        }
+        return
+    }
     val mentions = remember(line.text, users) {
         val found = ArrayList<Triple<Int, Int, ServerMessage.PartyUser>>()
         // lamba naam pehle, taa-ke "@Ali Khan" aur "@Ali" mein sahi wala mile
@@ -3614,7 +3841,7 @@ private fun ChatBodyText(
     val textStyle = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(1f, 1f), 4f))
     if (!hasReply) {
         Text(
-            annotated, color = Color.White, fontSize = 13.sp, style = textStyle, lineHeight = 18.sp,
+            annotated, color = Color.White, fontSize = fontSize, fontWeight = fontWeight, style = textStyle, lineHeight = 19.sp,
             onTextLayout = { layout = it; onMultiLine(it.lineCount > 1) },
             modifier = outer.then(bodyMod)
         )
@@ -3634,7 +3861,7 @@ private fun ChatBodyText(
             }
             Spacer(Modifier.height(3.dp))
             Text(
-                annotated, color = Color.White, fontSize = 13.sp, style = textStyle, lineHeight = 18.sp,
+                annotated, color = Color.White, fontSize = fontSize, fontWeight = fontWeight, style = textStyle, lineHeight = 19.sp,
                 onTextLayout = { layout = it; onMultiLine(it.lineCount > 1) },
                 modifier = bodyMod
             )
@@ -3659,4 +3886,15 @@ private fun compressChatPhoto(context: Context, uri: android.net.Uri): ByteArray
     bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
     bmp.recycle()
     return out.toByteArray()
+}
+
+// Room bottom bar ka gol "glass" button (screenshot jaisa): halka safed shaffaf circle + safed glyph
+@Composable
+private fun RoomGlassIcon(res: Int, desc: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    Box(
+        modifier.size(size).clip(CircleShape).background(Color(0x40FFFFFF)).border(1.dp, Color(0x66FFFFFF), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(painterResource(res), desc, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    }
 }

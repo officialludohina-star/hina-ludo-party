@@ -491,3 +491,55 @@ private fun SkipIcon(next: Boolean, dp: Dp, color: Color) {
         drawRect(color, Offset(barX, w * 0.15f), Size(w * 0.1f, w * 0.7f))
     }
 }
+
+
+// Room mein Music icon par tap (jab music chal raha ho): wahin chhota control aata hai — volume - / +, slider,
+// previous / play / next, upar X (hide) aur "Songs" (poori music page). Dobara music page mein jaane ki zaroorat nahi.
+@Composable
+fun RoomMusicMini(modifier: Modifier = Modifier, onClose: () -> Unit, onOpenList: () -> Unit) {
+    val song = RoomMusicPlayer.current ?: return
+    val sliderColors = SliderDefaults.colors(
+        thumbColor = Color.White, activeTrackColor = PlayerCyan, inactiveTrackColor = Color(0x553A6670)
+    )
+    Column(
+        modifier.width(240.dp).clip(RoundedCornerShape(16.dp)).background(PlayerBg).padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                song.title, color = PlayerCyan, fontSize = 14.sp, fontWeight = FontWeight.Black,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+            Box(Modifier.size(30.dp).clip(CircleShape).clickable { onClose() }, contentAlignment = Alignment.Center) {
+                Text("\u2715", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clickable { RoomMusicPlayer.skip(-1) }, contentAlignment = Alignment.Center) { SkipIcon(false, 22.dp, PlayerCyan) }
+            Box(
+                Modifier.size(46.dp).clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1E9BE0), Color(0xFF2FD0D8))))
+                    .clickable { RoomMusicPlayer.togglePause() },
+                contentAlignment = Alignment.Center
+            ) { PlayPauseIcon(RoomMusicPlayer.playing, 22.dp, Color.White) }
+            Box(Modifier.size(40.dp).clickable { RoomMusicPlayer.skip(1) }, contentAlignment = Alignment.Center) { SkipIcon(true, 22.dp, PlayerCyan) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).clickable { RoomMusicPlayer.volume = (RoomMusicPlayer.volume - 0.1f).coerceIn(0f, 1f) },
+                contentAlignment = Alignment.Center
+            ) { Text("\u2212", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
+            Slider(
+                value = RoomMusicPlayer.volume, onValueChange = { RoomMusicPlayer.volume = it },
+                colors = sliderColors, modifier = Modifier.weight(1f).height(24.dp).padding(horizontal = 4.dp)
+            )
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).clickable { RoomMusicPlayer.volume = (RoomMusicPlayer.volume + 0.1f).coerceIn(0f, 1f) },
+                contentAlignment = Alignment.Center
+            ) { Text("+", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
+        }
+        Text(
+            "Songs", color = PlayerCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.CenterHorizontally).clickable { onOpenList() }.padding(horizontal = 12.dp, vertical = 4.dp)
+        )
+    }
+}

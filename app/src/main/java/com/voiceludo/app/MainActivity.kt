@@ -355,6 +355,7 @@ class MainActivity : ComponentActivity() {
                             composable("vp_league") { com.voiceludo.app.ui.voiceparty.LeagueScreen(navController) }
                             composable("vp_events") { EventsScreen(navController) }
                             composable("vp_shop") { ShopScreen(navController) }
+                            composable("vp_bills") { com.voiceludo.app.billing.PlayBillingScreen(navController) }
                             composable("vp_store") { com.voiceludo.app.ui.voiceparty.StoreScreen(navController) }
                             composable("vp_entry_fx") { com.voiceludo.app.ui.voiceparty.EntryEffectsScreen(navController) }
                             composable("vp_royal") { RoyalLevelScreen(navController) }
@@ -441,7 +442,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        BackendClient.onAppBackground()
+        // Background jate waqt kuch bhi phanse to app crash na ho (onStart / onResume ki tarah)
+        runCatching { BackendClient.onAppBackground() }
     }
 
     override fun onPause() {
@@ -451,7 +453,7 @@ class MainActivity : ComponentActivity() {
         // jaye — pehle sirf screen se nikalne (composable dispose) par rukta
         // tha, app minimize karne par nahi (Compose tree tab bhi zinda rehta
         // hai, isliye music bajta reh jata tha).
-        com.voiceludo.app.audio.SoundManager.pauseLobbyMusic()
+        runCatching { com.voiceludo.app.audio.SoundManager.pauseLobbyMusic() }
     }
 
     override fun onResume() {
@@ -463,7 +465,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        com.voiceludo.app.audio.SoundManager.release()
-        com.voiceludo.app.ui.voiceparty.youtube.YouTubeRoomHostHolder.destroy()
+        // Back / band hote waqt release ke dauran koi exception ho to bhi crash na ho
+        runCatching { com.voiceludo.app.audio.SoundManager.release() }
+        runCatching { com.voiceludo.app.ui.voiceparty.youtube.YouTubeRoomHostHolder.destroy() }
     }
 }

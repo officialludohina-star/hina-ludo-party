@@ -49,11 +49,10 @@ fun YouTubeRoomPanel(
     // Phone ka back button bhi seedha room par le jata hai (video 10 mic ke neeche)
     BackHandler { onCloseNow() }
 
-    // Browse mein video tap hua: control walon ke liye room mein load (panel khula rehta hai,
-    // user Back dabakar video dekhta hai), baaki ko sirf message
-    // Browse (YouTube search) sirf owner/admin ke liye; baaki ke liye WebView banta hi nahi.
-    val browser = remember(canControl) {
-        if (!canControl) null else createYouTubeBrowseWebView(ctx) { id ->
+    // Browse (YouTube search) sirf owner/admin ke liye. WebView controller ke paas rehta hai: panel band karke dobara
+    // kholo to pehli search / results / page waise hi milte hain (dobara search nahi karni padti).
+    val browser = remember(canControl, controller) {
+        if (!canControl) null else controller.obtainBrowse { id ->
             if (canCtl) {
                 controller.localLoad(id)
             } else {
@@ -62,11 +61,12 @@ fun YouTubeRoomPanel(
         }
     }
 
-    // Panel band hone par sirf browse WebView band. Player controller room ke paas hai, wo chalta rehta hai.
+    // Panel band hone par browse WebView destroy nahi hota: sirf is panel se alag (detach) hota hai aur pause.
     DisposableEffect(browser) {
+        browser?.onResume()
         onDispose {
-            browser?.stopLoading()
-            browser?.destroy()
+            browser?.onPause()
+            (browser?.parent as? android.view.ViewGroup)?.removeView(browser)
         }
     }
 
@@ -95,14 +95,6 @@ fun YouTubeRoomPanel(
                 fontSize = 18.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f)
-            )
-        }
-
-        if (hasVideo) {
-            Text(
-                text = "Video load ho gayi. Back dabao: video 10 mic ke neeche sab ko dikhegi.",
-                color = Color(0xFF81C784),
-                fontSize = 13.sp
             )
         }
 
@@ -146,15 +138,12 @@ fun YouTubeRoomPanel(
         }
 
         if (browser != null) {
-            Text(
-                text = "Search for a video on YouTube below and tap it. It will play in sync for everyone in the room.",
-                color = Color.White.copy(alpha = 0.7f),
-                fontSize = 13.sp
-            )
-
             // YouTube browse: search, channel, sab kuch. Bacha hua height ye le leta hai.
             AndroidView(
-                factory = { browser },
+                factory = {
+                    (browser.parent as? android.view.ViewGroup)?.removeView(browser) // purane parent se alag, phir lagao
+                    browser
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)

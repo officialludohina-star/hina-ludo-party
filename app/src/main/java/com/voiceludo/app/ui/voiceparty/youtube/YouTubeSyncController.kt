@@ -38,6 +38,19 @@ class YtTrack(val key: String, val name: String)
 
 class YouTubeSyncController(context: Context) {
 
+    // ---- YouTube search/browse WebView: panel band hone par destroy NAHI hota (pehli search + page wahin rehta hai) ----
+    // Room chhodne / controller destroy par hi khatam. Panel dobara khule to wahi WebView wapas lagta hai.
+    private val browseCtx: Context = context.applicationContext
+    private var browseView: android.webkit.WebView? = null
+    private var browsePick: (String) -> Unit = {}
+    fun obtainBrowse(onPick: (String) -> Unit): android.webkit.WebView {
+        browsePick = onPick
+        browseView?.let { return it }
+        val wv = createYouTubeBrowseWebView(browseCtx) { id -> browsePick(id) }
+        browseView = wv
+        return wv
+    }
+
     // ---- UI state (Compose recompose hota hai jab ye badlein) ----
     var videoId by mutableStateOf<String?>(null); private set
     var playing by mutableStateOf(false); private set
@@ -181,6 +194,12 @@ class YouTubeSyncController(context: Context) {
         releaseRemoteLock()
         webView.stopLoading()
         webView.destroy()
+        browseView?.let { b ->
+            (b.parent as? android.view.ViewGroup)?.removeView(b)
+            b.stopLoading()
+            b.destroy()
+        }
+        browseView = null
     }
 
     // ------------------------------------------------------------------

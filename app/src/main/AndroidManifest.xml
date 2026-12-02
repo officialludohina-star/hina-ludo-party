@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="com.android.vending.BILLING" />
     <!-- NetworkMonitor.kt phone ka internet on/off pata karne ke liye
          ConnectivityManager.registerNetworkCallback use karta hai — is ke
          bagair app khulte hi SecurityException se crash ho jati thi. -->

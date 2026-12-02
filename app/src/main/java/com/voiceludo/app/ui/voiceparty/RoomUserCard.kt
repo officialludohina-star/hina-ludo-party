@@ -395,14 +395,36 @@ internal fun RoomUserCardSheet(
     }
 }
 
-// ID level: screenshot wali shield image, number uske upar
+// ID level: level ke hisaab se shield (1-9 hara, 10-19 firozi, 20-29 neela, 30-39 jamni, 40-49 pankh, 50-59 laal, 60-69, 70-89, 90+),
+// aur level ka number theek shield ke andar beech mein likha hota hai.
+internal fun levelIconRes(level: Long): Int = when {
+    level >= 90 -> R.drawable.icon_level_91_95_ic
+    level >= 70 -> R.drawable.icon_level_70_89_ic
+    level >= 60 -> R.drawable.icon_level_60_69_ic
+    level >= 50 -> R.drawable.icon_level_50_59_ic
+    level >= 40 -> R.drawable.icon_level_40_49_ic
+    level >= 30 -> R.drawable.icon_level_30_39_ic
+    level >= 20 -> R.drawable.icon_level_20_29_ic
+    level >= 10 -> R.drawable.icon_level_10_19_ic
+    else -> R.drawable.icon_level_1_9_ic
+}
+
 @Composable
-private fun UcLevelBadge(level: Long) {
+internal fun LevelBadge(level: Long, height: androidx.compose.ui.unit.Dp = 26.dp) {
+    val digits = level.toString().length
+    // Number shield ke andar wali jagah mein hi rahe: height ke hisaab se size (3 digit mein thoda chhota)
+    val textSize = with(androidx.compose.ui.platform.LocalDensity.current) { (height * (if (digits >= 3) 0.28f else 0.38f)).toSp() }
     Box(contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.uc_ic_level), null, Modifier.height(26.dp))
-        Text("$level", color = Color.White, fontSize = if (level >= 100) 8.sp else 10.sp, fontWeight = FontWeight.Black)
+        Image(painterResource(levelIconRes(level)), null, Modifier.height(height))
+        Text(
+            "$level", color = Color.White, fontSize = textSize, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+            style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 1f), 3f))
+        )
     }
 }
+
+@Composable
+private fun UcLevelBadge(level: Long) = LevelBadge(level, 26.dp)
 
 // Gender: screenshot wale gol icon (female gulabi, male neela)
 @Composable

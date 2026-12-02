@@ -4,6 +4,7 @@ import com.voiceludo.app.ui.common.safePop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,12 +42,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.voiceludo.app.R
 import com.voiceludo.app.audio.SoundManager
 import com.voiceludo.app.net.BackendClient
 import java.text.SimpleDateFormat
@@ -63,8 +73,11 @@ import java.util.Locale
 // "Message" button yahan late hain. Data FriendsStore se (backend friends.go).
 // ============================================================================
 
-private val DmTop = Color(0xFF14574C)
-private val DmBody = Color(0xFF1F8A6A)
+private val DmBody = Color(0xFF185847)  // body solid green (screenshot se)
+private val DmScrollBg = Color(0xFFE3D08F)
+private val DmScrollEdge = Color(0xFF0F5A2E)
+private val DmMineBg = Color(0xFFFFF1D0)
+private val DmMineEdge = Color(0xFFE04A2F)
 private const val DM_MAX_CHARS = 500
 
 @Composable
@@ -72,6 +85,8 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
     val context = LocalContext.current
     val gid = gameIdArg.toLongOrNull() ?: 0L
     var draft by remember { mutableStateOf("") }
+    var showStickers by remember { mutableStateOf(false) }
+    var showGifts by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     FriendsStore.ensure(context)
@@ -88,8 +103,14 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
         // Friend list abhi load nahi hui (seedha notification/profile se aaye) to naam/DP ke liye mangwao.
         if (FriendsStore.peer(gid) == null) BackendClient.requestFriendList()
     }
-    LaunchedEffect(lines.size) {
-        if (lines.isNotEmpty()) listState.animateScrollToItem(lines.size - 1)
+    // Naya message (ya history load) aate hi sach-much aakhri item tak neeche jao. Limit (MAX_LINES) par size nahi badalta, isliye aakhri line bhi key hai.
+    LaunchedEffect(lines.size, lines.lastOrNull()) {
+        if (lines.isNotEmpty()) listState.scrollToChatBottom()
+    }
+    // Keyboard khulne/band hone se list ki height badle to bhi neeche hi tiki rahe
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.layoutInfo.viewportSize.height }.distinctUntilChanged().drop(1)
+            .collect { if (FriendsStore.thread(gid).isNotEmpty()) listState.scrollToChatBottom() }
     }
 
     val send = {
@@ -113,18 +134,17 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
         onDispose { if (win != null && oldMode != null) win.setSoftInputMode(oldMode) }
     }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(DmTop, DmBody)))) {
+    val myAvatar = remember { ProfileStore.get(context).avatarUri.takeIf { it.startsWith("http") } ?: "" }
+
+    Box(Modifier.fillMaxSize().background(DmBody)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(dmInsets)) {
-            // ---- Top bar ----
+            // ---- Top bar: DP + naam | 3 dots | X ----
             Row(
-                Modifier.fillMaxWidth().background(Color(0x33000000)).padding(horizontal = 6.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1F674F), Color(0xFF237358), Color(0xFF1C825B), Color(0xFF239363))))
+                    .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).clickable { SoundManager.playClick(); if (onBack != null) onBack() else navController.safePop() },
-                    contentAlignment = Alignment.Center
-                ) { Text("\u2039", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black) }
-                // DP ya naam par tap -> dost ki profile khule
                 Row(
                     Modifier.weight(1f).clickable {
                         SoundManager.playClick()
@@ -132,17 +152,34 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                     },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AvatarImage(peer?.avatar ?: "", 42.dp)
+                    AvatarImage(peer?.avatar ?: "", 52.dp)
                     Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            peer?.name?.ifBlank { null } ?: "ID:$gid", color = Color.White, fontSize = 19.sp,
-                            fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        Text("ID:$gid", color = Color(0xFFBFF3E1), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Text(
+                        peer?.name?.ifBlank { null } ?: "ID:$gid", color = Color.White, fontSize = 20.sp,
+                        fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
                 }
+                // 3 dots (profile kholta hai)
+                Row(
+                    Modifier.clip(RoundedCornerShape(12.dp)).clickable {
+                        SoundManager.playClick()
+                        if (gid != 0L) navController.openUserProfile(gid, peer?.name ?: "", peer?.avatar ?: "", peer?.royal ?: 0, peer?.vip ?: "")
+                    }.padding(horizontal = 10.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) { repeat(3) { Box(Modifier.size(11.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF9FF0C4), Color(0xFF5DCB92))))) } }
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.width(1.dp).height(46.dp).background(Color(0x3347B07F)))
+                Spacer(Modifier.width(8.dp))
+                // X (band) - screenshot se cut kiya hua icon
+                Image(
+                    painterResource(R.drawable.dm_ic_x), "Close",
+                    Modifier.size(46.dp).clickable { SoundManager.playClick(); if (onBack != null) onBack() else navController.safePop() },
+                    contentScale = ContentScale.Fit
+                )
             }
+            // header ki neeche wali roshan line + halka saya
+            Box(Modifier.fillMaxWidth().height(3.dp).background(Color(0xFF2CA16C)))
+            Box(Modifier.fillMaxWidth().height(4.dp).background(Brush.verticalGradient(listOf(Color(0xFF0D563B), DmBody))))
 
             // ---- Messages ----
             if (lines.isEmpty()) {
@@ -152,30 +189,98 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     item { Spacer(Modifier.height(6.dp)) }
-                    itemsIndexed(lines) { _, line ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.fromMe) Arrangement.End else Arrangement.Start) {
-                            Column(
-                                Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(14.dp))
-                                    .background(if (line.fromMe) Color(0xFF22B488) else Color(0xFFDDF3EA))
-                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    itemsIndexed(lines) { i, line ->
+                        // Time sirf pehle message par ya 5 minute se zyada gap ke baad, beech mein
+                        val prev = lines.getOrNull(i - 1)
+                        if (prev == null || line.at - prev.at > 5 * 60 * 1000L) {
+                            Text(
+                                dmTime(line.at), color = Color(0xFFBFE0D0), fontSize = 15.sp,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), textAlign = TextAlign.Center
+                            )
+                        }
+                        val stk = DmSticker.parse(line.text)
+                        if (stk != null) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (line.fromMe) Arrangement.End else Arrangement.Start,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val roomCard = RoomCard.parse(line.text)
-                                if (roomCard != null) {
-                                    RoomCardBubble(roomCard, line.fromMe)
-                                } else {
-                                    Text(
-                                        line.text, color = if (line.fromMe) Color.White else Color(0xFF14574C),
-                                        fontSize = 16.sp, fontWeight = FontWeight.Bold
+                                if (!line.fromMe) { AvatarImage(peer?.avatar ?: "", 54.dp); Spacer(Modifier.width(10.dp)) }
+                                coil.compose.AsyncImage(
+                                    model = stk.url, contentDescription = "Sticker", contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(if (stk.kind == "gif") 110.dp else 64.dp)
+                                )
+                                if (line.fromMe) { Spacer(Modifier.width(10.dp)); AvatarImage(myAvatar, 54.dp) }
+                            }
+                            return@itemsIndexed
+                        }
+                        val giftId = DmGift.parse(line.text)
+                        if (giftId != null) {
+                            // Gift: tasveer + naam, bubble ke andar
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (line.fromMe) Arrangement.End else Arrangement.Start,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (!line.fromMe) { AvatarImage(peer?.avatar ?: "", 54.dp); Spacer(Modifier.width(10.dp)) }
+                                Column(
+                                    Modifier.clip(RoundedCornerShape(12.dp)).background(if (line.fromMe) DmMineBg else DmScrollBg)
+                                        .border(2.dp, if (line.fromMe) DmMineEdge else DmScrollEdge, RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    coil.compose.AsyncImage(model = stickerUrl(giftId), contentDescription = "Gift", contentScale = ContentScale.Fit, modifier = Modifier.size(76.dp))
+                                    Text((if (line.fromMe) "You sent " else "Sent you ") + DmGift.name(giftId), color = Color(0xFF4A3F2A), fontSize = 14.sp, fontWeight = FontWeight.Black)
+                                }
+                                if (line.fromMe) { Spacer(Modifier.width(10.dp)); AvatarImage(myAvatar, 54.dp) }
+                            }
+                            return@itemsIndexed
+                        }
+                        val roomCard = RoomCard.parse(line.text)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (line.fromMe) Arrangement.End else Arrangement.Start,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!line.fromMe) {
+                                AvatarImage(peer?.avatar ?: "", 54.dp)
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            if (line.fromMe) {
+                                // Meri taraf: cream bubble + laal border
+                                Box(
+                                    Modifier.weight(1f, fill = false).widthIn(max = 260.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(DmMineBg).border(2.dp, DmMineEdge, RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    if (roomCard != null) RoomCardBubble(roomCard, false)
+                                    else Text(line.text, color = Color(0xFF4A3F2A), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                AvatarImage(myAvatar, 54.dp)
+                            } else {
+                                // Samne wale ki taraf: parchment (scroll) bubble, daayen kinare par hari roll
+                                Row(
+                                    Modifier.weight(1f, fill = false).widthIn(max = 280.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                                ) {
+                                    Box(
+                                        Modifier.weight(1f, fill = false)
+                                            .background(DmScrollBg).border(2.dp, DmScrollEdge)
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        if (roomCard != null) RoomCardBubble(roomCard, false)
+                                        else Text(line.text, color = Color(0xFF4A3F2A), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                                    }
+                                    Box(
+                                        Modifier.width(12.dp).fillMaxHeight().padding(vertical = 0.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Brush.horizontalGradient(listOf(Color(0xFF0F5A2E), Color(0xFF2E8B3A), Color(0xFF0F5A2E))))
                                     )
                                 }
-                                Text(
-                                    dmTime(line.at), color = if (line.fromMe) Color(0xFFD3F7E9) else Color(0xFF6FAF9B),
-                                    fontSize = 11.sp, modifier = Modifier.align(Alignment.End)
-                                )
                             }
                         }
                     }
@@ -183,38 +288,65 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                 }
             }
 
-            // ---- Input bar ----
+            // ---- Neeche: Say something (safed box + sticker) | game | gift ----
+            Box(Modifier.fillMaxWidth().height(3.dp).background(Color(0xFF35A773)))
             Row(
-                Modifier.fillMaxWidth().background(Color(0x33000000)).padding(horizontal = 10.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1F885F), Color(0xFF167C57), Color(0xFF174B3F))))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp))
-                        .background(Color(0xFF1B6E58)).border(1.dp, Color(0xFF2FA383), RoundedCornerShape(23.dp))
-                        .padding(horizontal = 16.dp),
+                    Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(10.dp))
+                        .background(Color.White).border(2.dp, Color(0xFFBFD8CC), RoundedCornerShape(10.dp)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.weight(1f)) {
-                        if (draft.isEmpty()) Text("Message...", color = Color(0xFF7CF0CD), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.weight(1f).padding(start = 14.dp)) {
+                        if (draft.isEmpty()) Text("Say something", color = Color(0xFFB4B4B4), fontSize = 20.sp, fontWeight = FontWeight.Black, maxLines = 1)
                         BasicTextField(
                             value = draft, onValueChange = { if (it.length <= DM_MAX_CHARS) draft = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
-                            cursorBrush = SolidColor(Color.White),
+                            textStyle = TextStyle(color = Color(0xFF333333), fontSize = 18.sp),
+                            cursorBrush = SolidColor(Color(0xFF333333)),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = { send() }),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                    // Sticker/emoji button (box ke andar, daayen kinare)
+                    Box(
+                        Modifier.width(66.dp).fillMaxHeight().background(Color(0xFFB9D0C6))
+                            .clickable { SoundManager.playClick(); showStickers = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(painterResource(R.drawable.dm_ic_emoji), "Sticker", Modifier.size(38.dp), contentScale = ContentScale.Fit)
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier.size(46.dp).clip(CircleShape).background(Color(0xFFFFC21A))
-                        .clickable { SoundManager.playClick(); send() },
-                    contentAlignment = Alignment.Center
-                ) { Text("\u27A4", color = Color(0xFF7A4A00), fontSize = 22.sp, fontWeight = FontWeight.Black) }
+                Image(
+                    painterResource(R.drawable.dm_ic_game), "Game",
+                    Modifier.size(54.dp)
+                        .clickable { SoundManager.playClick(); Toast.makeText(context, "Game invite jald aa raha hai", Toast.LENGTH_SHORT).show() },
+                    contentScale = ContentScale.Fit
+                )
+                Spacer(Modifier.width(6.dp))
+                Image(
+                    painterResource(R.drawable.dm_ic_gift), "Gift",
+                    Modifier.size(54.dp)
+                        .clickable { SoundManager.playClick(); showGifts = true },
+                    contentScale = ContentScale.Fit
+                )
             }
         }
+        if (showStickers) DmStickerSheet(
+            onPick = { token -> if (gid != 0L) FriendsStore.sendDm(gid, token); showStickers = false },
+            onDismiss = { showStickers = false }
+        )
+        if (showGifts) DmGiftSheet(
+            peerName = peer?.name?.ifBlank { null } ?: "ID:$gid",
+            onSend = { giftId -> BackendClient.sendDmGift(gid, giftId); showGifts = false },
+            onDismiss = { showGifts = false }
+        )
     }
 }
 

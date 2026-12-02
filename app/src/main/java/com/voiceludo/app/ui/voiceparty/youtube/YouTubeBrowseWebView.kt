@@ -79,6 +79,12 @@ internal fun createYouTubeBrowseWebView(context: Context, onPick: (String) -> Un
         settings.allowContentAccess = false
         settings.setSupportMultipleWindows(false)
         settings.javaScriptCanOpenWindowsAutomatically = false
+        // WebView ka default user-agent ("; wv") dekh kar YouTube ajeeb / adhoori mobile site deta hai.
+        // Asli Chrome Mobile jaisa user-agent lagane se wahi official YouTube (search, thumbnails, channels) aata hai.
+        settings.userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/126.0.0.0 Mobile Safari/537.36"
+        settings.setSupportZoom(false)
+        settings.builtInZoomControls = false
         webChromeClient = WebChromeClient()
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {

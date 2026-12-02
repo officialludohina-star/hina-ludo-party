@@ -278,7 +278,7 @@ fun YouTubeInlinePlayer(
 
     // Video band ho jaye ya control ki ijazat chali jaye to overlay hata do
     val canClose = isOwner || isOfficial
-    LaunchedEffect(hasVideo, canControl, canClose) { if (!hasVideo || !(canControl || canClose)) showControls = false }
+    LaunchedEffect(hasVideo) { if (!hasVideo) showControls = false }
     // 4 sec baad controls khud chhup jate hain (seek bar kheenchte waqt nahi)
     LaunchedEffect(showControls, touchTick, dragging) {
         if (showControls && !dragging) {
@@ -332,10 +332,10 @@ fun YouTubeInlinePlayer(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
-                        if (canControl || canClose) {
-                            showControls = !showControls
-                            touchTick++
-                        }
+                        // Tap = CC / AUDIO buttons (sab users ke liye) aate hain; owner/admin ko saath mein play/seek controls bhi.
+                        // Dobara tap = chhup jate hain; 4 sec baad khud bhi chhup jate hain.
+                        showControls = !showControls
+                        touchTick++
                     }
             )
 
@@ -366,8 +366,9 @@ fun YouTubeInlinePlayer(
             }
 
             // CC (subtitles) + AUDIO (dubbed audio language): sab users ke liye. Sirf apni screen par badalta hai.
+            // Ye buttons tab aate hain jab video ki screen par 1-2 baar tap karein (showControls); baaki waqt screen saaf rehti hai.
             // AUDIO button tab aata hai jab YouTube is video ke liye 2 ya zyada audio languages de.
-            Row(
+            if (showControls) Row(
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -375,18 +376,17 @@ fun YouTubeInlinePlayer(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(Color(0x99000000))
-                        .clickable { showLang = true }
+                        .clickable { showLang = true; touchTick++ }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) { Text("CC", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp) }
-                if (c.audioTracks.size > 1) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0x99000000))
-                            .clickable { showAudio = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) { Text("AUDIO", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp) }
-                }
+                // AUDIO button hamesha (tap karne par) aata hai; video mein dusri audio language na ho to list mein wahi likha aata hai.
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0x99000000))
+                        .clickable { showAudio = true; touchTick++ }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) { Text("AUDIO", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp) }
             }
 
             if (showAudio) YtLangDialog(c, audioOnly = true) { showAudio = false }
@@ -429,6 +429,10 @@ private fun YtLangDialog(c: YouTubeSyncController, audioOnly: Boolean = false, o
                     val idx = t.key.toIntOrNull() ?: -1
                     YtLangRow(t.name, idx == c.audioCurrent) { c.setAudio(idx); onDismiss() }
                 }
+            } else if (audioOnly) {
+                Text("Audio language", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                Text("This video has no other audio languages.", color = Color(0xFFB0B0B8), fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 6.dp))
             }
             Spacer(Modifier.height(10.dp))
             Text("This only changes your own screen.", color = Color(0xFF8A8A94), fontSize = 11.sp)

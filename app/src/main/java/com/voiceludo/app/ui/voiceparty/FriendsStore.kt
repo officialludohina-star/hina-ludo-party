@@ -82,6 +82,21 @@ object FriendsStore {
         if (gameId != 0L) loadThreads()
     }
 
+    // Admin ne is user ka Game ID badla: purane ID ki chat file naye ID ke naam se copy karo (apni chat na jaye).
+    // Main thread par bulao.
+    fun renameOwner(context: Context, oldId: Long, newId: Long) {
+        if (oldId == 0L || newId == 0L || oldId == newId) return
+        val ctx = context.applicationContext
+        appCtx = ctx
+        runCatching {
+            val raw = ctx.getSharedPreferences("voiceludo_dm_$oldId", Context.MODE_PRIVATE).getString("threads", null)
+            if (raw != null) {
+                ctx.getSharedPreferences("voiceludo_dm_$newId", Context.MODE_PRIVATE).edit().putString("threads", raw).apply()
+            }
+        }
+        if (owner == oldId) owner = newId // memory ki chat wahi rahe, sirf ID badle
+    }
+
     private fun dmPrefs() = appCtx?.getSharedPreferences("voiceludo_dm_$owner", Context.MODE_PRIVATE)
 
     private fun saveThreads() {
@@ -226,6 +241,11 @@ object FriendsStore {
                 }
             }
             is ServerMessage.DmResult -> toast(msg.message)
+            is ServerMessage.DmGiftOk -> {
+                // Gift chala gaya (server ne diamonds kaat liye): meri chat mein line
+                threads[msg.gameId] = (thread(msg.gameId) + ServerMessage.DmLine(true, msg.text, if (msg.at > 0L) msg.at else System.currentTimeMillis())).takeLast(MAX_LINES)
+                saveThreads()
+            }
             is ServerMessage.Auth -> BackendClient.requestFriendList()
             else -> {}
         }

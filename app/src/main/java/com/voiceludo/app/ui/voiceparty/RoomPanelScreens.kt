@@ -499,13 +499,7 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo, onEditPhoto: () -> Unit)
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Room Level", color = PnHint, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-            Box(contentAlignment = Alignment.Center) {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.uc_ic_level),
-                    contentDescription = null, modifier = Modifier.height(30.dp)
-                )
-                Text("${info.level}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-            }
+            LevelBadge(info.level.toLong(), 30.dp)
             Spacer(Modifier.width(6.dp))
             val frac = if (info.expMax > 0) (info.exp.toFloat() / info.expMax.toFloat()).coerceIn(0f, 1f) else 0f
             Box(Modifier.width(130.dp).height(18.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF0A1622))) {
@@ -704,13 +698,7 @@ private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Un
                                 contentDescription = null, modifier = Modifier.height(20.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Box(contentAlignment = Alignment.Center) {
-                                androidx.compose.foundation.Image(
-                                    painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.uc_ic_level),
-                                    contentDescription = null, modifier = Modifier.height(22.dp)
-                                )
-                                Text("${card.level}", color = Color.White, fontSize = if (card.level >= 100) 7.sp else 9.sp, fontWeight = FontWeight.Black)
-                            }
+                            LevelBadge(card.level.toLong(), 22.dp)
                             Spacer(Modifier.width(6.dp))
                             if (card.royal in 1..5) {
                                 RoyalCrown(card.royal, 26.dp)

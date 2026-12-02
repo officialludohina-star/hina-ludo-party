@@ -39,6 +39,11 @@ object SessionStore {
             .apply()
     }
 
+    // Admin ne Game ID badla: saved session mein bhi naya ID rahe.
+    fun saveGameId(context: Context, gameId: Long) {
+        if (gameId > 0L) prefs(context).edit().putLong("game_id", gameId).apply()
+    }
+
     fun getToken(context: Context): String? = prefs(context).getString("auth_token", null)
     fun getPlayerId(context: Context): String? = prefs(context).getString("player_id", null)
     fun getGameId(context: Context): Long = prefs(context).getLong("game_id", 0)

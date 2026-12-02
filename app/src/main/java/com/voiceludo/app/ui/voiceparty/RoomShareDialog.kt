@@ -60,7 +60,7 @@ object RoomCard {
     }
 
     // Chat list / notification mein poora code nahi, chhota naam dikhao
-    fun preview(text: String): String = parse(text)?.let { "[Room] " + it.name } ?: text
+    fun preview(text: String): String = parse(text)?.let { "[Room] " + it.name } ?: DmSticker.preview(text)
 }
 
 // DM chat ke andar room ka card: tap = us room mein enter (login/home ready hone par MainActivity join karwa deti hai)
