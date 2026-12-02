@@ -2998,16 +2998,19 @@ private fun MicSeat(
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(MIC_SEAT_W)) {
         // Fixed MIC_SEAT_SIZE ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
         Box(modifier = Modifier.size(MIC_SEAT_SIZE), contentAlignment = Alignment.Center) {
+        // Jiski awaaz aa rahi ho uski DP ke around ripple chalti hai; mic off / chup ho to band.
+        // Ab ripple SAB SE PEHLE draw hoti hai = sab se peeche. Magic Card laga ho to card ripple ke UPAR (saamne)
+        // nazar aata hai — bolte waqt card ripple ke peeche nahi chhupta. Ripple (80dp) card (70dp) se badi hai,
+        // is liye card ke bahar ripple ka kinara phir bhi dikhta hai.
+        if (taken && speaking && !muted) MicSpeakingRipple(MIC_SEAT_SIZE, royal, Modifier.requiredSize(80.dp))
         // Magic Card: is seat wale par laga card (server party_state -> seat.magic -> MagicStore).
-        // DP aur awaaz wali ripple se PEHLE draw hota hai = sab se peeche: DP poori nazar aati hai, card sirf uske gird.
-        // Crown/VIP aur emoji bhi isse upar rehte hain.
+        // Ripple ke BAAD (upar) aur DP se PEHLE (neeche) draw hota hai: card ripple ke saamne, DP card ke upar
+        // poori nazar aati hai, card sirf uske gird. Crown/VIP aur emoji bhi isse upar rehte hain.
+        // Size / lift pehle jaisa hi hai.
         if (magicCard.isNotBlank()) MagicCardOverlay(
             magicCard, photoSize = MIC_SEAT_SIZE, maxTotal = MAGIC_CARD_MAX,
             modifier = Modifier.offset(y = MAGIC_CARD_LIFT)
         )
-        // Jiski awaaz aa rahi ho uski DP ke around sirf on_mic.svga chalti hai; mic off / chup ho to band
-        // (card ke upar draw hoti hai, is liye card laga ho tab bhi awaaz wali roshni pehle jaisi nazar aati hai)
-        if (taken && speaking && !muted) MicSpeakingRipple(MIC_SEAT_SIZE, royal, Modifier.requiredSize(80.dp))
         Box(
             Modifier.size(photoSize).clip(CircleShape)
                 // Baithe hue user ki DP par koi gola/ring/frame nahi — sirf DP. Khali seat par pehle jaisa.
