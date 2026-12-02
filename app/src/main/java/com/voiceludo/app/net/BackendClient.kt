@@ -316,6 +316,8 @@ sealed class ServerMessage {
     data class ShopOrderOk(val label: String, val price: Double, val currency: String, val gameId: Long) : ServerMessage()
     data class ShopOrders(val orders: List<ShopOrderRow>) : ServerMessage()
     data class ShopError(val message: String) : ServerMessage()
+    data class MagicCardItem(val id: String, val price: Long)
+    data class MagicList(val cards: List<MagicCardItem>) : ServerMessage()
     data class BillingResult(val ok: Boolean, val message: String, val productId: String, val label: String) : ServerMessage()
     data class BillingReceipt(val orderId: String, val productId: String, val label: String, val price: Double, val currency: String, val status: String, val time: String)
     data class BillingReceiptsMsg(val receipts: List<BillingReceipt>) : ServerMessage()
@@ -1187,6 +1189,15 @@ object BackendClient {
         send(JSONObject().put("type", "billing_receipts"))
     }
 
+    // ---- Magic Card (server: party_magic.go) ----
+    fun magicList() {
+        send(JSONObject().put("type", "magic_list"))
+    }
+    // cardId = jaise "m001"; toGameId = jis user ki mic seat par lagana hai
+    fun magicUse(cardId: String, toGameId: Long) {
+        send(JSONObject().put("type", "magic_use").put("text", cardId).put("game_id", toGameId))
+    }
+
     fun eventsGet() {
         send(JSONObject().put("type", "events_get"))
     }
@@ -2000,6 +2011,13 @@ object BackendClient {
                     ServerMessage.ShopOrders(list)
                 }
                 "shop_error" -> ServerMessage.ShopError(obj.optString("message", "Something went wrong."))
+                "magic_list" -> {
+                    val arr = obj.optJSONArray("cards")
+                    ServerMessage.MagicList((0 until (arr?.length() ?: 0)).map { i ->
+                        val o = arr!!.getJSONObject(i)
+                        ServerMessage.MagicCardItem(o.optString("id"), o.optLong("price"))
+                    })
+                }
                 "billing_result" -> ServerMessage.BillingResult(obj.optBoolean("ok", false), obj.optString("message"), obj.optString("product_id"), obj.optString("label"))
                 "billing_receipts" -> {
                     val arr = obj.optJSONArray("receipts")

@@ -56,6 +56,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -202,7 +211,7 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), textAlign = TextAlign.Center
                             )
                         }
-                        val stk = DmSticker.parse(line.text)
+                        val stk = DmSticker.parse(line.text)?.takeIf { it.kind == "gif" }
                         if (stk != null) {
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -258,7 +267,7 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                                         .padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
                                     if (roomCard != null) RoomCardBubble(roomCard, false)
-                                    else Text(line.text, color = Color(0xFF4A3F2A), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                                    else DmMessageText(line.text, Color(0xFF4A3F2A), 15.sp)
                                 }
                                 Spacer(Modifier.width(10.dp))
                                 AvatarImage(myAvatar, 54.dp)
@@ -273,7 +282,7 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                                             .padding(horizontal = 14.dp, vertical = 10.dp)
                                     ) {
                                         if (roomCard != null) RoomCardBubble(roomCard, false)
-                                        else Text(line.text, color = Color(0xFF4A3F2A), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                                        else DmMessageText(line.text, Color(0xFF4A3F2A), 15.sp)
                                     }
                                     Box(
                                         Modifier.width(12.dp).fillMaxHeight().padding(vertical = 0.dp)
@@ -306,7 +315,8 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                         BasicTextField(
                             value = draft, onValueChange = { if (it.length <= DM_MAX_CHARS) draft = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = Color(0xFF333333), fontSize = 18.sp),
+                            textStyle = TextStyle(color = Color(0xFF333333), fontSize = 15.sp),
+                            visualTransformation = FaceDraftTransformation(),
                             cursorBrush = SolidColor(Color(0xFF333333)),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = { send() }),
@@ -339,7 +349,15 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
             }
         }
         if (showStickers) DmStickerSheet(
-            onPick = { token -> if (gid != 0L) FriendsStore.sendDm(gid, token); showStickers = false },
+            onPick = { token ->
+                if (DmSticker.parse(token)?.kind == "face") {
+                    // Face: message box mein jud jata hai (text ke beech emoji ki tarah), sheet khula rehta hai
+                    if (draft.length + token.length <= DM_MAX_CHARS) draft += token
+                } else {
+                    if (gid != 0L) FriendsStore.sendDm(gid, token)
+                    showStickers = false
+                }
+            },
             onDismiss = { showStickers = false }
         )
         if (showGifts) DmGiftSheet(
@@ -352,3 +370,73 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
 
 private fun dmTime(at: Long): String =
     if (at <= 0L) "" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))
+
+// ---- Face (emoji) tokens: bubble mein chhote emoji ki tarah text ke beech mein ----
+private val FaceTokenRe = Regex("\\[\\[VPSTK\\|face\\|(face\\d{1,3})\\]\\]")
+private const val FACE_GLYPH = "\u263A" // message box mein face ki jagah ek chhota nishan (bubble mein asli face dikhta hai)
+
+@Composable
+private fun DmMessageText(text: String, color: Color, fontSize: TextUnit) {
+    val matches = FaceTokenRe.findAll(text).toList()
+    if (matches.isEmpty()) {
+        Text(text, color = color, fontSize = fontSize, fontWeight = FontWeight.Black)
+        return
+    }
+    val inline = HashMap<String, InlineTextContent>()
+    val ann = buildAnnotatedString {
+        var last = 0
+        matches.forEachIndexed { i, m ->
+            append(text.substring(last, m.range.first))
+            val id = "dmface$i"
+            appendInlineContent(id, FACE_GLYPH)
+            val url = DmSticker.Ref("face", m.groupValues[1]).url
+            inline[id] = InlineTextContent(Placeholder(22.sp, 22.sp, PlaceholderVerticalAlign.TextCenter)) {
+                coil.compose.AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(22.dp))
+            }
+            last = m.range.last + 1
+        }
+        append(text.substring(last))
+    }
+    Text(ann, color = color, fontSize = fontSize, fontWeight = FontWeight.Black, inlineContent = inline)
+}
+
+// Message box mein face token ko ek chhota nishan dikhata hai (raw text wahi rehta hai, sirf dikhawa badalta hai)
+private class FaceDraftTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        val ms = FaceTokenRe.findAll(raw).toList()
+        if (ms.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
+        val starts = IntArray(ms.size) { ms[it].range.first }
+        val ends = IntArray(ms.size) { ms[it].range.last + 1 }
+        val outStarts = IntArray(ms.size)
+        val out = StringBuilder()
+        var last = 0
+        for (i in ms.indices) {
+            out.append(raw, last, starts[i])
+            outStarts[i] = out.length
+            out.append(FACE_GLYPH)
+            last = ends[i]
+        }
+        out.append(raw, last, raw.length)
+        val mapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int {
+                var shift = 0
+                for (i in ms.indices) {
+                    if (offset <= starts[i]) break
+                    if (offset < ends[i]) return outStarts[i] + 1
+                    shift += 1 - (ends[i] - starts[i])
+                }
+                return offset + shift
+            }
+            override fun transformedToOriginal(offset: Int): Int {
+                var shift = 0
+                for (i in ms.indices) {
+                    if (offset <= outStarts[i]) break
+                    shift += (ends[i] - starts[i]) - 1
+                }
+                return offset + shift
+            }
+        }
+        return TransformedText(AnnotatedString(out.toString()), mapping)
+    }
+}

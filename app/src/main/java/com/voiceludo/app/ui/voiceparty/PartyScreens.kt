@@ -128,6 +128,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -525,15 +528,56 @@ internal fun BlankAvatar(size: Dp, bg: Color = Color(0xFFDADADA), fg: Color = Co
 internal fun absAvatarUrl(u: String): String = if (u.startsWith("/")) HTTP_BASE + u else u
 
 @Composable
-internal fun AvatarImage(url: String, size: Dp) {
-    if (url.isBlank()) {
-        BlankAvatar(size)
-    } else {
-        Box(Modifier.size(size).clip(CircleShape).background(Color(0xFFDADADA))) {
-            AsyncImage(
-                model = absAvatarUrl(url), contentDescription = null,
-                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-            )
+internal fun AvatarImage(url: String, size: Dp, gameId: Long = 0L) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        if (url.isBlank()) {
+            BlankAvatar(size)
+        } else {
+            Box(Modifier.size(size).clip(CircleShape).background(Color(0xFFDADADA))) {
+                AsyncImage(
+                    model = absAvatarUrl(url), contentDescription = null,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        if (gameId > 0L) IdBadgeOverlay(gameId, size)
+    }
+}
+
+// Kis ID ko badge mila: 0 = nahi, 1..3 = tier (idbadge_max1..3 ki hadd ke andar)
+internal fun idBadgeTier(gameId: Long): Int {
+    if (gameId <= 0L) return 0
+    for (t in listOf(3, 2, 1)) {
+        val max = AppConfigStore.setting("idbadge_max$t", "").toLongOrNull() ?: continue
+        if (gameId <= max) return t
+    }
+    return 0
+}
+
+// Badge wale ID ka number: bada, neeli gradient, peeli chamak (jaise profile ki photo mein)
+@Composable
+internal fun StyledIdText(gameId: Long, fontSize: TextUnit) {
+    Text(
+        "ID:$gameId",
+        fontSize = fontSize,
+        fontWeight = FontWeight.Black,
+        style = TextStyle(
+            brush = Brush.verticalGradient(listOf(Color(0xFFD7F1FF), Color(0xFF3FA8FF), Color(0xFF1456C8))),
+            shadow = Shadow(color = Color(0xFFFFD84A), offset = Offset(0f, 0f), blurRadius = 8f)
+        )
+    )
+}
+
+// ID badge: chhote game ID wale users ki DP par GIF. Admin panel: idBadge1..3 (GIF) + settings idbadge_max1..3 (ID ki hadd).
+// ID <= idbadge_max3 -> idBadge3, ID <= idbadge_max2 -> idBadge2, ID <= idbadge_max1 -> idBadge1; baaki par kuch nahi.
+@Composable
+internal fun IdBadgeOverlay(gameId: Long, size: Dp) {
+    for (t in listOf(3, 2, 1)) {
+        val max = AppConfigStore.setting("idbadge_max$t", "").toLongOrNull() ?: continue
+        if (gameId <= max) {
+            val img = AppConfigStore.element("idBadge$t").image
+            if (img.isNotBlank()) RemoteArt(img, Modifier.size(size * 1.35f), ContentScale.Fit)
+            return
         }
     }
 }
@@ -1757,7 +1801,7 @@ fun PartyRoomScreen(navController: NavController) {
                                     Modifier.size(40.dp).clip(CircleShape)
                                         .clickable { SoundManager.playClick(); cardUser = u },
                                     contentAlignment = Alignment.Center
-                                ) { AvatarImage(u.avatar, 40.dp) }
+                                ) { AvatarImage(u.avatar, 40.dp, u.gameId) }
                                 DpBadgeRow(u.royal, u.vip, 20.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 10.dp))
                                 if (u.banned) BanBadge(17.dp, Modifier.align(Alignment.TopEnd))
                             }
@@ -1797,6 +1841,7 @@ fun PartyRoomScreen(navController: NavController) {
                             muted = isMe && !userMicOn, locked = locked, // doosron ka mute icon nahi dikhta (sirf apna)
                             music = (seat?.music == true) || (isMe && VoiceEngine.musicOn),
                             royal = seat?.royal ?: 0, vip = seat?.vip ?: "", official = seat?.officialUser ?: false,
+                            gameId = seat?.gameId ?: 0L,
                             frame = com.voiceludo.app.net.FrameStore.frameOf(seat?.gameId ?: 0L),
                             takeMic = PartyStore.takeMic[i],
                             emoji = PartyStore.emoji[i]
@@ -1877,6 +1922,9 @@ fun PartyRoomScreen(navController: NavController) {
                 lifted = imeUp,                                             // message likhte waqt video ooper, baad mein wapis
                 liftTargetTopPx = seatsTopPx
             )
+
+            // ---- Magic Card picker (user card se khulta hai) ----
+            MagicCardPickerHost()
 
             // ---- Lucky Draw: mic ke neeche, room ke SAB ko dikhta hai (server ka draw) ----
             PartyStore.lucky?.let { LuckyInlinePanel(it, canClose = st?.isOwner == true || st?.isAdmin == true) }
@@ -1968,7 +2016,7 @@ fun PartyRoomScreen(navController: NavController) {
                     var multi by remember(idx) { mutableStateOf(false) }
                     val vipLower = line.vip.lowercase()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        AvatarImage(line.avatar, 36.dp)
+                        AvatarImage(line.avatar, 36.dp, line.gameId)
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2026,6 +2074,7 @@ fun PartyRoomScreen(navController: NavController) {
                 }
             }
 
+            val typing = draft.isNotBlank() // message likh rahe ho (draft mein text hai)
             // ---- Bottom bar: speaker | Say something | game | gift ----
             Row(
                 // Speaker / mic / emoji ab thode LEFT par (start padding kam) taake "Say something" bar left-right se badi ho
@@ -2033,7 +2082,7 @@ fun PartyRoomScreen(navController: NavController) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Keyboard khula ho (message likh rahe ho) to speaker / mic / skip hat jate hain taake input poori chaudai le (lambi line)
-                if (!imeUp) {
+                if (!typing) {
                 // Room mute / unmute (speaker): band hone par room ki awaz aani band, dobara dabane par wapas
                 // Pehle wala (original) speaker icon wapas — Yalla wala speaker hata diya (user ne bola purana lagao).
                 val roomMuted = VoiceEngine.roomMuted
@@ -2044,11 +2093,11 @@ fun PartyRoomScreen(navController: NavController) {
                     VoiceEngine.roomMuted = !roomMuted
                     toast(context, if (VoiceEngine.roomMuted) "Room muted" else "Room unmuted")
                 }) {
-                    RoomGlassIcon(if (roomMuted) R.drawable.rmb_speaker_off else R.drawable.rmb_speaker_on, if (roomMuted) "Unmute room" else "Mute room")
+                    RoomGlassIcon(if (roomMuted) R.drawable.room_sound_mute else R.drawable.rmb_speaker_on, if (roomMuted) "Unmute room" else "Mute room")
                 }
                 // Apna mic (sirf mic seat par baithe ho to): neela (firozi) icon — on = mic khula, off = slash wala. Sab ke liye same.
                 if (mySeat >= 0) {
-                    val micRes = if (userMicOn) R.drawable.rmb_mic_on else R.drawable.rmb_mic_off
+                    val micRes = if (userMicOn) R.drawable.ic_voice_mic_on else R.drawable.ic_voice_mic_off
                     Spacer(Modifier.width(4.dp))
                     CfgSlot("rmMic", 40.dp, 40.dp, navController,
                         imageOverride = if (userMicOn) AppConfigStore.element("rmMic").image else AppConfigStore.element("rmMicOff").image,
@@ -2111,39 +2160,15 @@ fun PartyRoomScreen(navController: NavController) {
                 // Message likhte hi: game icon ki jagah photo-send icon, gift icon ki jagah message-send icon
                 // Message likhte hi: game icon ki jagah photo icon, gift ki jagah send button. Admin ki image / "tap par kaam"
                 // is halat mein nahi lagti (warna admin ka gift icon dikhta rehta aur tap par gifts khulte) — sirf jagah (position) wahi rehti hai.
-                val typing = draft.isNotBlank()
-                // Photo button sab ko dikhta hai (game ke bagal mein), lekin bhej sirf Baron VIP sakta hai: baqi tap karein to error (server bhi rok deta hai)
-                val iAmBaron = st?.users?.firstOrNull { it.gameId == BackendClient.gameId }?.vip?.lowercase() == "baron"
-                val photoBtn: @Composable () -> Unit = {
-                    Box(
-                        Modifier.size(38.dp).clip(CircleShape).background(Color(0xCC2A2A45))
-                            .border(1.dp, Color(0x55FFFFFF), CircleShape)
-                            .clickable {
-                                SoundManager.playClick()
-                                if (!iAmBaron) toast(context, "Only Baron VIP users can send photos in the room")
-                                else if (sendingChatPhoto) toast(context, "Sending photo...")
-                                else pickChatPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.chat_photo_btn),
-                            contentDescription = "Send photo",
-                            modifier = Modifier.size(24.dp),
-                            contentScale = ContentScale.Fit
-                        )
-                    }
-                }
-                // Game icon (message box ke bagal mein, gol): Fun Center kholta hai
+                // Message likhte hi: game + emoji ki jagah sirf SEND button. Khali box: emoji (photo ki jagah), game, gift.
+                // Photo button room se hata diya gaya hai.
                 val gameBtn: @Composable () -> Unit = {
                     RoomGlassIcon(R.drawable.rmb_game, "Games", Modifier.clickable { SoundManager.playClick(); showGames = true })
                 }
-                if (typing || imeUp) {
-                    // Message likhte hi: game icon ki jagah photo icon, gift ki jagah send button (keyboard khula ho to sirf send)
-                    if (!imeUp) { photoBtn(); Spacer(Modifier.width(6.dp)) }
+                if (typing) {
                     Box(
                         Modifier.size(46.dp).cfgElement("rmGift").clip(CircleShape).background(Color(0xFF2E8BFF))
-                            .clickable { SoundManager.playClick(); if (typing) sendDraft() },
+                            .clickable { SoundManager.playClick(); sendDraft() },
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -2154,7 +2179,19 @@ fun PartyRoomScreen(navController: NavController) {
                         )
                     }
                 } else {
-                    photoBtn()
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape).background(Color(0xCC2A2A45))
+                            .border(1.dp, Color(0x55FFFFFF), CircleShape)
+                            .clickable { SoundManager.playClick(); showChatStickers = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.dm_ic_emoji),
+                            contentDescription = "Emoji",
+                            modifier = Modifier.size(24.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
                     Spacer(Modifier.width(6.dp))
                     gameBtn()
                     Spacer(Modifier.width(6.dp))
@@ -2825,6 +2862,7 @@ private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
     speaking: Boolean, muted: Boolean, locked: Boolean = false, music: Boolean = false,
     royal: Int = 0, vip: String = "", official: Boolean = false, frame: String = "", emoji: PartyEmojiEvent? = null,
+    gameId: Long = 0L,
     takeMic: PartyTakeMicEvent? = null, onClick: () -> Unit
 ) {
     // Mic seat par koi profile frame nahi dikhta (sirf DP)
@@ -2845,7 +2883,7 @@ private fun MicSeat(
             }
             if (taken) {
                 // Emoji GIF chal rahi ho to DP chhupa do: GIF ke khali (transparent) hisson se DP nazar na aaye
-                if (emoji == null) AvatarImage(avatar, MIC_SEAT_SIZE)
+                if (emoji == null) AvatarImage(avatar, MIC_SEAT_SIZE, gameId)
                 if (muted) {
                     // Mic band: naya kala outline "mic off" (slash wala) icon DP ke BEECH mein (poori DP par), badge/crown ke peeche chhupta nahi.
                     // Peela _fame icon hata diya — user ke bheje hue icon se badla (room_ic_input_mic_off.webp).

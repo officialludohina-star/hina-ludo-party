@@ -238,7 +238,8 @@ internal fun RoomUserCardSheet(
                 }.padding(horizontal = 8.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("ID:${user.gameId}", color = Color(0xFFB9BCE8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                if (idBadgeTier(user.gameId) > 0) StyledIdText(user.gameId, 17.sp)
+                else Text("ID:${user.gameId}", color = Color(0xFFB9BCE8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(6.dp))
                 Text("\u2398", color = Color(0xFFB9BCE8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
@@ -270,7 +271,7 @@ internal fun RoomUserCardSheet(
                     UcAction(R.drawable.uc_ic_gift, "Send Gifts") { onDismiss(); onSendGift(user.gameId) }
                 }
                 UcAction(R.drawable.uc_ic_magic, "Magic Card") {
-                    Toast.makeText(context, "Magic Card coming soon", Toast.LENGTH_SHORT).show()
+                    if (user.gameId != 0L) { onDismiss(); MagicStore.open(user.gameId) }
                 }
                 if (canFriendAction && (isFriend || !user.banned)) {
                     if (isFriend) {
@@ -338,8 +339,8 @@ internal fun RoomUserCardSheet(
             val cardFrame = com.voiceludo.app.net.FrameStore.frameOf(user.gameId)
             val hasCardFrame = cardFrame.isNotBlank() && cardFrame != FrameCatalog.CLASSIC
             // Frame ho to frame ka poora size = UcDpBox (DP ke barabar), DP uske andar wali gol jagah mein
-            if (hasCardFrame) AvatarImage(user.avatar, frameFitPhoto(cardFrame, UcDpBox, UcDpBox))
-            else AvatarImage(user.avatar, UcDpBox * 0.9f)
+            if (hasCardFrame) AvatarImage(user.avatar, frameFitPhoto(cardFrame, UcDpBox, UcDpBox), user.gameId)
+            else AvatarImage(user.avatar, UcDpBox * 0.9f, user.gameId)
             if (cardFrame.isNotBlank()) {
                 FrameOverlay(cardFrame, frameFitPhoto(cardFrame, UcDpBox, UcDpBox))
                 Box(
