@@ -45,6 +45,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // PartyRoomScreen (bahut bada composable) debug-mode dexing (D8 --debug) mein VerifyError deta tha
+            // ("copy-reference ... PositiveByteConstant") aur app khulte hi crash ho jati thi.
+            // isDebuggable = false se D8 release mode mein dex karta hai (wahi bug nahi aata).
+            // Signing wahi fixed debug.keystore rehti hai, isliye Google login SHA-1 nahi badalta.
+            isDebuggable = false
+        }
         release {
             isMinifyEnabled = false
             signingConfig = if (!System.getenv("UPLOAD_KEYSTORE_FILE").isNullOrEmpty()) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
