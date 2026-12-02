@@ -544,14 +544,33 @@ internal fun AvatarImage(url: String, size: Dp, gameId: Long = 0L) {
     }
 }
 
-// Kis ID ko badge mila: 0 = nahi, 1..3 = tier (idbadge_max1..3 ki hadd ke andar)
-internal fun idBadgeTier(gameId: Long): Int {
+// Tier t ki ID-hadd (idbadge_max<t>). Key ka case / beech ke "_" / space ka farq nahi padta
+// ("idBadge_max2", "idbadge max 2", "IDBADGE_MAX2" sab chalte hain), value mein comma/space bhi chal jata hai ("9,999").
+private fun idBadgeMax(t: Int): Long? {
+    val want = "idbadgemax$t"
+    val s = AppConfigStore.config.settings
+    val raw = s["idbadge_max$t"] ?: s.entries.firstOrNull { (k, _) ->
+        k.lowercase().filter { it.isLetterOrDigit() } == want
+    }?.value ?: return null
+    return raw.filter { it.isDigit() }.toLongOrNull()?.takeIf { it > 0L }
+}
+
+// Kis ID ko badge mila: 0 = nahi, 1..3 = tier.
+// Pehle tiers 3 -> 2 -> 1 ki fixed tarteeb mein dekhe jaate the, isliye agar hadd ulti likhi ho (max2 > max1)
+// ya kisi tier ki GIF khali ho to doosre tier ki GIF kabhi nahi aati thi. Ab: jis tier ki hadd mein ID aati hai
+// unmein se SABSE CHHOTI hadd wala tier (sabse khaas range) jeet'ta hai — tarteeb koi bhi ho.
+// needImage = true: sirf wo tier jiski GIF admin mein lagi ho (khali GIF wala tier agle tier ko na roke).
+internal fun idBadgeTier(gameId: Long, needImage: Boolean = false): Int {
     if (gameId <= 0L) return 0
-    for (t in listOf(3, 2, 1)) {
-        val max = AppConfigStore.setting("idbadge_max$t", "").toLongOrNull() ?: continue
-        if (gameId <= max) return t
+    var best = 0
+    var bestMax = Long.MAX_VALUE
+    for (t in 1..3) {
+        val max = idBadgeMax(t) ?: continue
+        if (gameId > max || max >= bestMax) continue
+        if (needImage && AppConfigStore.element("idBadge$t").image.isBlank()) continue
+        best = t; bestMax = max
     }
-    return 0
+    return best
 }
 
 // Badge wale ID ka number: bada, neeli gradient, peeli chamak (jaise profile ki photo mein)
@@ -572,14 +591,9 @@ internal fun StyledIdText(gameId: Long, fontSize: TextUnit) {
 // ID <= idbadge_max3 -> idBadge3, ID <= idbadge_max2 -> idBadge2, ID <= idbadge_max1 -> idBadge1; baaki par kuch nahi.
 @Composable
 internal fun IdBadgeOverlay(gameId: Long, size: Dp) {
-    for (t in listOf(3, 2, 1)) {
-        val max = AppConfigStore.setting("idbadge_max$t", "").toLongOrNull() ?: continue
-        if (gameId <= max) {
-            val img = AppConfigStore.element("idBadge$t").image
-            if (img.isNotBlank()) RemoteArt(img, Modifier.size(size * 1.35f), ContentScale.Fit)
-            return
-        }
-    }
+    val t = idBadgeTier(gameId, needImage = true)
+    if (t == 0) return
+    RemoteArt(AppConfigStore.element("idBadge$t").image, Modifier.size(size * 1.35f), ContentScale.Fit)
 }
 
 // Room ki DP: gol nahi, rounded square (chaar kone wala dabba)
@@ -1470,6 +1484,7 @@ fun PartyRoomScreen(navController: NavController) {
     val roomInsets = WindowInsets.displayCutout.union(WindowInsets.ime)
     // Keyboard khula hai (user message likh raha hai) -> YouTube video ooper chali jati hai taake chat/message neeche se saaf dikhe
     val imeUp = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    ChatKeyboardGuard(imeUp) // keyboard band hote hi chat box ka focus hata do (keyboard baar baar na khule)
     var chatTopPx by remember { mutableStateOf(0f) }    // chat area ka top (window Y): gift patti iske upar-neeche mic ke NEECHE chalti hai
     var seatsTopPx by remember { mutableStateOf(0f) }   // seats ka top (window Y): video itni ooper tak jati hai
     val roomActivity = LocalContext.current as? android.app.Activity
@@ -1923,8 +1938,8 @@ fun PartyRoomScreen(navController: NavController) {
                 liftTargetTopPx = seatsTopPx
             )
 
-            // ---- Magic Card picker (user card se khulta hai) ----
-            MagicCardPickerHost()
+            // (Magic Card picker + "card laga" popup ab neeche root layer par hain — Column ke andar fillMaxSize
+            //  hone se chat neeche khisak jati thi.)
 
             // ---- Lucky Draw: mic ke neeche, room ke SAB ko dikhta hai (server ka draw) ----
             PartyStore.lucky?.let { LuckyInlinePanel(it, canClose = st?.isOwner == true || st?.isAdmin == true) }
@@ -2093,16 +2108,22 @@ fun PartyRoomScreen(navController: NavController) {
                     VoiceEngine.roomMuted = !roomMuted
                     toast(context, if (VoiceEngine.roomMuted) "Room muted" else "Room unmuted")
                 }) {
-                    RoomGlassIcon(if (roomMuted) R.drawable.room_sound_mute else R.drawable.rmb_speaker_on, if (roomMuted) "Unmute room" else "Mute room")
+                    // Naye icons (user ke bheje hue): room mute = room_ic_input_sound_off, room chalu = room_ic_input_sound.
+                    // In icons ka apna gol background hai, isliye upar se glass circle nahi lagta (glass = false).
+                    RoomGlassIcon(
+                        if (roomMuted) R.drawable.room_ic_input_sound_off else R.drawable.room_ic_input_sound,
+                        if (roomMuted) "Unmute room" else "Mute room", glass = false
+                    )
                 }
                 // Apna mic (sirf mic seat par baithe ho to): neela (firozi) icon — on = mic khula, off = slash wala. Sab ke liye same.
                 if (mySeat >= 0) {
-                    val micRes = if (userMicOn) R.drawable.ic_voice_mic_on else R.drawable.ic_voice_mic_off
+                    // Naye icons: mic khula = room_ic_input_mic, mic mute = room_ic_room_mic_self_mute
+                    val micRes = if (userMicOn) R.drawable.room_ic_input_mic else R.drawable.room_ic_room_mic_self_mute
                     Spacer(Modifier.width(4.dp))
                     CfgSlot("rmMic", 40.dp, 40.dp, navController,
                         imageOverride = if (userMicOn) AppConfigStore.element("rmMic").image else AppConfigStore.element("rmMicOff").image,
                         onTap = { SoundManager.playClick(); PartyStore.userMicOn = !PartyStore.userMicOn }) {
-                        RoomGlassIcon(micRes, if (userMicOn) "Mute mic" else "Unmute mic")
+                        RoomGlassIcon(micRes, if (userMicOn) "Mute mic" else "Unmute mic", glass = false)
                     }
                     // Emoji button (mic ke sath): tap par emoji sheet
                     Spacer(Modifier.width(4.dp))
@@ -2147,13 +2168,7 @@ fun PartyRoomScreen(navController: NavController) {
                             modifier = Modifier.fillMaxWidth().focusRequester(chatFocus)
                         )
                     }
-                    // Sticker (GIF / Faces) — room mein sab bhej sakte hain
-                    Spacer(Modifier.width(4.dp))
-                    Image(
-                        painterResource(R.drawable.dm_ic_emoji), "Stickers",
-                        Modifier.size(28.dp).clickable { SoundManager.playClick(); showChatStickers = true },
-                        contentScale = ContentScale.Fit
-                    )
+                    // (Message box ke andar wala peela emoji icon hata diya — sticker sheet bahar wale emoji button se khulti hai)
                 }
                 Spacer(Modifier.width(6.dp))
                 // Game icon ab neeche bar mein nahi, right side ke shortcuts mein Messages ke upar hai (chat bar badi karne ke liye)
@@ -2166,15 +2181,17 @@ fun PartyRoomScreen(navController: NavController) {
                     RoomGlassIcon(R.drawable.rmb_game, "Games", Modifier.clickable { SoundManager.playClick(); showGames = true })
                 }
                 if (typing) {
+                    // Naya send icon (hara paper-plane, room_ic_message_send). Purane neele gole ki zaroorat nahi —
+                    // icon khud transparent hai; 46dp ka box sirf tap ki jagah ke liye.
                     Box(
-                        Modifier.size(46.dp).cfgElement("rmGift").clip(CircleShape).background(Color(0xFF2E8BFF))
+                        Modifier.size(46.dp).cfgElement("rmGift").clip(CircleShape)
                             .clickable { SoundManager.playClick(); sendDraft() },
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
-                            painter = painterResource(R.drawable.chat_send_btn),
+                            painter = painterResource(R.drawable.room_ic_message_send),
                             contentDescription = "Send",
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(36.dp),
                             contentScale = ContentScale.Fit
                         )
                     }
@@ -2450,9 +2467,13 @@ fun PartyRoomScreen(navController: NavController) {
         StickerOverlay(PartyStore.stickerQueue)
         GiftVideoOverlay()
         MoneyRainOverlay()
+        // Magic Card laga: sab ke saamne bada card (kaun sa, kis ne kis par, 10 min), ~3.5 sec
+        MagicAnnounceOverlay()
         GiftBannerOverlay(PartyStore.bannerQueue, topPx = chatTopPx)
         // PK Battle ke score pill sab animation / sticker / banner ke upar — hamesha nazar aayein
         PkPillTopLayer()
+        // Magic Card picker (user card se khulta hai) — poori screen par neeche se sheet
+        MagicCardPickerHost()
         if (showChatStickers) {
             DmStickerSheet(
                 onPick = { token -> BackendClient.partyChat(token); showChatStickers = false },
@@ -2917,6 +2938,13 @@ private fun MicSeat(
                 )
             }
         }
+            // Magic Card: is seat wale par laga card DP ke gird (server party_state -> seat.magic -> MagicStore).
+            // Pehle card kharida to jata tha (diamonds katte the) lekin seat par kahin dikhaya hi nahi jata tha.
+            // Crown/VIP aur emoji isse UPAR (baad mein) draw hote hain.
+            if (taken && gameId != 0L) {
+                val magicCard = com.voiceludo.app.net.MagicStore.cardOf(gameId)
+                if (magicCard.isNotBlank()) MagicCardOverlay(magicCard, photoSize = MIC_SEAT_SIZE, maxTotal = MIC_SEAT_SIZE * 1.9f)
+            }
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe.
             // Mic seat par Official logo NAHI dikhta (sirf crown/VIP, crown thoda right side par pehle jaisa).
             // Emoji GIF ke PEECHE rakha hai (emoji overlay se pehle draw hota hai), isliye emoji chalne par crown uske neeche rehta hai.
@@ -3770,6 +3798,19 @@ private fun PartyChatLineText(
     )
 }
 
+// Keyboard band (back / dialog) hone ke baad bhi chat box ka focus bacha rehta tha. Focus bacha ho to
+// window ka focus wapas aate hi (message par tap -> menu dialog band hone par, gift / emoji sheet band hone par waghera)
+// keyboard apne aap dobara khul jata hai. Isliye keyboard band hote hi focus hata do.
+@Composable
+private fun ChatKeyboardGuard(imeUp: Boolean) {
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    var wasUp by remember { mutableStateOf(false) }
+    LaunchedEffect(imeUp) {
+        if (wasUp && !imeUp) focusManager.clearFocus()
+        wasUp = imeUp
+    }
+}
+
 // Message menu (Reply / Copy / Report) ki ek line
 @Composable
 private fun MsgMenuRow(label: String, color: Color, onClick: () -> Unit) {
@@ -3928,9 +3969,11 @@ private fun compressChatPhoto(context: Context, uri: android.net.Uri): ByteArray
 
 // Room bottom bar ka gol "glass" button (screenshot jaisa): halka safed shaffaf circle + safed glyph
 @Composable
-private fun RoomGlassIcon(res: Int, desc: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+private fun RoomGlassIcon(res: Int, desc: String, modifier: Modifier = Modifier, size: Dp = 40.dp, glass: Boolean = true) {
+    // glass = false: icon ka apna gol background hai (naye room_ic_* icons), to upar se safed glass circle/border nahi
     Box(
-        modifier.size(size).clip(CircleShape).background(Color(0x40FFFFFF)).border(1.dp, Color(0x66FFFFFF), CircleShape),
+        modifier.size(size).clip(CircleShape)
+            .then(if (glass) Modifier.background(Color(0x40FFFFFF)).border(1.dp, Color(0x66FFFFFF), CircleShape) else Modifier),
         contentAlignment = Alignment.Center
     ) {
         Image(painterResource(res), desc, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)

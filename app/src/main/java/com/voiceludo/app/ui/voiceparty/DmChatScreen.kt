@@ -299,20 +299,24 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
             }
 
             // ---- Neeche: Say something (safed box + sticker) | game | gift ----
+            // Message likhte waqt (draft khali nahi): game + gift hat jate hain, input bar poori chaudai leti hai
+            // aur aakhir mein naya send icon (room_ic_message_send, room wala) aata hai. Khali ho to game + gift wapis.
+            // Sab size chhote kiye (bar 50->42dp, icons 54->40dp, emoji 38->28dp, placeholder 20->15sp).
+            val typing = draft.isNotBlank()
             Box(Modifier.fillMaxWidth().height(3.dp).background(Color(0xFF35A773)))
             Row(
                 Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color(0xFF1F885F), Color(0xFF167C57), Color(0xFF174B3F))))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(10.dp))
-                        .background(Color.White).border(2.dp, Color(0xFFBFD8CC), RoundedCornerShape(10.dp)),
+                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(10.dp))
+                        .background(Color.White).border(1.5.dp, Color(0xFFBFD8CC), RoundedCornerShape(10.dp)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.weight(1f).padding(start = 14.dp)) {
-                        if (draft.isEmpty()) Text("Say something", color = Color(0xFFB4B4B4), fontSize = 20.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    Box(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
+                        if (draft.isEmpty()) Text("Say something", color = Color(0xFFB4B4B4), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         BasicTextField(
                             value = draft, onValueChange = { if (it.length <= DM_MAX_CHARS) draft = it },
                             singleLine = true,
@@ -326,27 +330,37 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                     }
                     // Sticker/emoji button (box ke andar, daayen kinare)
                     Box(
-                        Modifier.width(66.dp).fillMaxHeight().background(Color(0xFFB9D0C6))
+                        Modifier.width(46.dp).fillMaxHeight().background(Color(0xFFB9D0C6))
                             .clickable { SoundManager.playClick(); showStickers = true },
                         contentAlignment = Alignment.Center
                     ) {
-                        Image(painterResource(R.drawable.dm_ic_emoji), "Sticker", Modifier.size(38.dp), contentScale = ContentScale.Fit)
+                        Image(painterResource(R.drawable.dm_ic_emoji), "Sticker", Modifier.size(28.dp), contentScale = ContentScale.Fit)
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                Image(
-                    painterResource(R.drawable.dm_ic_game), "Game",
-                    Modifier.size(54.dp)
-                        .clickable { SoundManager.playClick(); Toast.makeText(context, "Game invite jald aa raha hai", Toast.LENGTH_SHORT).show() },
-                    contentScale = ContentScale.Fit
-                )
-                Spacer(Modifier.width(6.dp))
-                Image(
-                    painterResource(R.drawable.dm_ic_gift), "Gift",
-                    Modifier.size(54.dp)
-                        .clickable { SoundManager.playClick(); showGifts = true },
-                    contentScale = ContentScale.Fit
-                )
+                if (typing) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier.size(42.dp).clip(CircleShape).clickable { SoundManager.playClick(); send() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(painterResource(R.drawable.room_ic_message_send), "Send", Modifier.size(34.dp), contentScale = ContentScale.Fit)
+                    }
+                } else {
+                    Spacer(Modifier.width(8.dp))
+                    Image(
+                        painterResource(R.drawable.dm_ic_game), "Game",
+                        Modifier.size(40.dp)
+                            .clickable { SoundManager.playClick(); Toast.makeText(context, "Game invite jald aa raha hai", Toast.LENGTH_SHORT).show() },
+                        contentScale = ContentScale.Fit
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Image(
+                        painterResource(R.drawable.dm_ic_gift), "Gift",
+                        Modifier.size(40.dp)
+                            .clickable { SoundManager.playClick(); showGifts = true },
+                        contentScale = ContentScale.Fit
+                    )
+                }
             }
         }
         if (showStickers) DmStickerSheet(

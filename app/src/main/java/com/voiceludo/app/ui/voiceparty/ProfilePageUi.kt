@@ -145,9 +145,9 @@ private fun PfHeader(navController: NavController) {
                 else Image(painterResource(R.drawable.pf_crown), "Royal", Modifier.fillMaxSize())
             }
             Spacer(Modifier.width(22.dp))
-            PfPill(R.drawable.pf_coin, coins.toString(), Modifier.weight(1f))
+            PfPill(R.drawable.pf_coin, com.voiceludo.app.ui.ludo.formatCoins(coins), Modifier.weight(1f))
             Spacer(Modifier.width(18.dp))
-            PfPill(R.drawable.pf_diamond, diamonds.toString(), Modifier.weight(1f))
+            PfPill(R.drawable.pf_diamond, com.voiceludo.app.ui.ludo.formatCoins(diamonds), Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
             Image(
                 painterResource(R.drawable.pf_close), "Close",
@@ -165,9 +165,11 @@ private fun PfPill(icon: Int, text: String, modifier: Modifier) {
             Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0C3C30)),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                modifier = Modifier.padding(start = 22.dp, end = 6.dp)
+            // Rakam kitni bhi badi ho, pill ke andar hi rahe (font khud chhota hota hai)
+            com.voiceludo.app.ui.common.FitText(
+                text, color = Color.White, maxFontSize = 15.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 6.dp)
             )
         }
         Image(painterResource(icon), null, Modifier.size(30.dp).offset(x = (-4).dp))

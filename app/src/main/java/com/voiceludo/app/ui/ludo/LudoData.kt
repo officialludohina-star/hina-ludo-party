@@ -158,21 +158,27 @@ const val GEM_ICON = "file:///android_asset/img/diamond.png"
 fun gemIconUrl(): String = com.voiceludo.app.net.AppConfigStore.element("gemPill").image.ifBlank { GEM_ICON }
 const val GOLDEN_DICE_ICON = "file:///android_asset/img/icon-golden-dice.webp"
 
-// Coins/bet ko chhota karke dikhata hai: 10000 se neeche poora (500, 2000), uske baad
-// 10k, 10.2k, 250k, 1M, 2.5M ... (decimal truncate hota hai, round nahi).
+// Coins/bet ko chhota karke dikhata hai: 10000 se neeche poora (500, 2000, 9999), uske baad
+// 10k, 10.2k, 250k, 1M, 2.5M, 1B, 1.5T (kharab), 2Q, 9.2Qi ... (decimal truncate hota hai, round nahi).
+// Kitni bhi badi rakam ho, text zyada se zyada ~6 akshar ("999.9T") — dabbe se bahar nahi nikalta.
+// (Pehle 1B ke baad unit nahi badalti thi: 1 kharab = "1000B", aur bahut badi rakam par n*10 overflow ho kar minus aata tha.)
+private val COIN_UNITS = listOf(
+    1_000_000_000_000_000_000L to "Qi",
+    1_000_000_000_000_000L to "Q",
+    1_000_000_000_000L to "T",
+    1_000_000_000L to "B",
+    1_000_000L to "M",
+    1_000L to "k"
+)
 fun formatCoins(n: Long): String {
-    fun short(v: Long, div: Long, suffix: String): String {
-        val tenths = (v * 10) / div
+    if (n == Long.MIN_VALUE) return "-9.2Qi"
+    val a = Math.abs(n)
+    val s = if (a < 10_000L) a.toString() else {
+        val (div, suffix) = COIN_UNITS.first { a >= it.first }
+        val tenths = a / (div / 10)            // overflow nahi (pehle a*10 hota tha)
         val whole = tenths / 10
         val frac = tenths % 10
-        return if (frac == 0L) "$whole$suffix" else "$whole.$frac$suffix"
-    }
-    val a = Math.abs(n)
-    val s = when {
-        a >= 1_000_000_000L -> short(a, 1_000_000_000L, "B")
-        a >= 1_000_000L -> short(a, 1_000_000L, "M")
-        a >= 10_000L -> short(a, 1_000L, "k")
-        else -> a.toString()
+        if (frac == 0L) "$whole$suffix" else "$whole.$frac$suffix"
     }
     return if (n < 0) "-$s" else s
 }

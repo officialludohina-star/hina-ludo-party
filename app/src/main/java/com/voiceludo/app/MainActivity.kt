@@ -123,22 +123,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Sabse pehle: koi bhi crash ho to uska error file mein save ho (agli baar screen par dikhega)
-        CrashCatcher.install(this)
         super.onCreate(savedInstanceState)
-        // Pichli baar crash hui thi to baaki app shuru kiye bagair error dikhao
-        val lastCrash = CrashCatcher.read(this)
-        if (lastCrash != null) {
-            setContent {
-                MaterialTheme {
-                    CrashReportScreen(lastCrash) {
-                        CrashCatcher.clear(this@MainActivity)
-                        recreate()
-                    }
-                }
-            }
-            return
-        }
         // Share link (https://.../r/<roomId> ya voiceparty://room/<roomId>) se app khuli ho to room yaad rakho
         com.voiceludo.app.net.RoomLink.parse(intent)?.let { com.voiceludo.app.net.RoomLink.pending = it }
         applyImmersiveFullScreen()
@@ -370,7 +355,7 @@ class MainActivity : ComponentActivity() {
                             composable("vp_league") { com.voiceludo.app.ui.voiceparty.LeagueScreen(navController) }
                             composable("vp_events") { EventsScreen(navController) }
                             composable("vp_shop") { ShopScreen(navController) }
-                            composable("vp_bills") { com.voiceludo.app.billing.PlayBillingScreen(navController) }
+                            // "vp_bills" (Purchases & Bills / transaction list) hata diya — payment ab sirf shop se Google Play par
                             composable("vp_store") { com.voiceludo.app.ui.voiceparty.StoreScreen(navController) }
                             composable("vp_entry_fx") { com.voiceludo.app.ui.voiceparty.EntryEffectsScreen(navController) }
                             composable("vp_royal") { RoyalLevelScreen(navController) }

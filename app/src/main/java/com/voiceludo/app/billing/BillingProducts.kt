@@ -5,10 +5,9 @@ package com.voiceludo.app.billing
 data class BillingPack(val productId: String, val title: String, val fallbackPrice: String)
 
 object BillingProducts {
-    val packs = listOf(
-        BillingPack("gold_pack_small", "Golds Pack S", "$0.99"),
-        BillingPack("gold_pack_big", "Golds Pack L", "$4.99"),
-        BillingPack("diamond_pack_small", "Diamonds Pack S", "$1.99")
-    )
+    // Purane placeholder packs hata diye: ab shop ke asli packs (server shop_state ka "play_id", jaise vl_c1 .. vl_d6,
+    // vl_vip_knight, vl_vip_baron) PlayBillingManager.setProducts se aate hain. Ye list sirf purani "Purchases & Bills"
+    // screen ke liye hai (jo ab game se hata di gayi hai).
+    val packs = emptyList<BillingPack>()
     fun titleOf(productId: String): String = packs.firstOrNull { it.productId == productId }?.title ?: productId
 }

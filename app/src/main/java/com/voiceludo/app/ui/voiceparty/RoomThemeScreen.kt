@@ -78,7 +78,7 @@ fun RoomThemeOverlay(onClose: () -> Unit) {
                 d.themes.isEmpty() -> Text("No themes yet. Please check back soon.", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
                 else -> {
                     Text(
-                        "\uD83D\uDC8E ${BackendClient.diamonds}" + if (d.canManage) "" else if (d.canSet) "   \u2022   You can change the theme (only the room owner can buy themes)" else "   \u2022   View only (only the room owner can buy or change themes)",
+                        "\uD83D\uDC8E ${com.voiceludo.app.ui.ludo.formatCoins(BackendClient.diamonds)}" + if (d.canManage) "" else if (d.canSet) "   \u2022   You can change the theme (only the room owner can buy themes)" else "   \u2022   View only (only the room owner can buy or change themes)",
                         color = Color(0xFFFFE08A), fontSize = 14.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                     )

@@ -56,63 +56,11 @@ object MagicStore {
     }
 }
 
+// Room mein user card se "Magic Card" dabane par khulta hai: ab assets/magic ki images wali list (MagicCardSheet) dikhti hai.
+// (Pehle yahan sirf text wali purani list thi, isliye app mein add kiye hue cards ki tasveerein dikhti hi nahi thi.)
 @Composable
 fun MagicCardPickerHost() {
     val target = MagicStore.targetGid ?: return
-    DisposableEffect(target) {
-        val main = Handler(Looper.getMainLooper())
-        val l: (ServerMessage) -> Unit = { m ->
-            if (m is ServerMessage.MagicList) main.post { MagicStore.cards = m.cards }
-        }
-        BackendClient.addListener(l)
-        onDispose { BackendClient.removeListener(l) }
-    }
-    val cards = MagicStore.cards
-    Box(
-        Modifier.fillMaxSize().background(Color(0x99000000)).clickable(
-            interactionSource = remember { MutableInteractionSource() }, indication = null
-        ) { MagicStore.close() },
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            Modifier.fillMaxWidth(0.9f)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF2B1B5A), Color(0xFF14103A))))
-                .border(1.dp, Color(0x66FFC107), RoundedCornerShape(18.dp))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
-                .padding(16.dp)
-        ) {
-            Text("Magic Card", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.height(4.dp))
-            Text("Card chuno, diamonds katenge aur card us user ki mic seat par lag jayega.", color = Color(0xFFB8B8D8), fontSize = 12.sp)
-            Spacer(Modifier.height(10.dp))
-            if (cards.isEmpty()) {
-                Text("Cards load ho rahe hain...", color = Color(0xFFE0D6FF), fontSize = 13.sp)
-            } else {
-                LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(cards) { card ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x22FFFFFF)).padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(card.id.uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("${card.price} diamonds", color = Color(0xFFFFC107), fontSize = 13.sp, fontWeight = FontWeight.Black)
-                            Spacer(Modifier.width(10.dp))
-                            Box(
-                                Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFFFC107))
-                                    .clickable {
-                                        val gid = target
-                                        BackendClient.magicUse(card.id, gid)
-                                        MagicStore.close()
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                            ) {
-                                Text("Lagao", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    val name = PartyStore.state?.users?.firstOrNull { it.gameId == target }?.name.orEmpty()
+    MagicCardSheet(targetName = name, targetGameId = target, onDismiss = { MagicStore.close() })
 }

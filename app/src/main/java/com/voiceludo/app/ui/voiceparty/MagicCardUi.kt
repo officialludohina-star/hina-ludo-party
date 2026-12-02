@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -55,6 +56,8 @@ import com.voiceludo.app.net.MagicItem
 import com.voiceludo.app.net.MagicStore
 import com.voiceludo.app.net.ServerMessage
 import com.voiceludo.app.ui.common.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // ============================================================================
 // Magic Card
@@ -206,6 +209,21 @@ internal fun MagicCardSheet(targetName: String, targetGameId: Long, onDismiss: (
                 "For $targetName", color = Color(0xFFB9BCE8), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
+            Text("Each card lasts 10 minutes", color = McGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            // Is user par pehle se laga card (agar hai): kaun sa + kitne minute baqi. Naya card lagao to purana hat jata hai.
+            val activeCard = MagicStore.cardOf(targetGameId)
+            if (activeCard.isNotBlank()) {
+                val leftMin = ((MagicStore.secondsLeft(targetGameId) + 59L) / 60L).coerceAtLeast(1L)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x332FA4FF)).padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AsyncImage(model = MagicCatalog.asset(activeCard), contentDescription = null, modifier = Modifier.size(28.dp), contentScale = ContentScale.Fit)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Active now \u2022 $leftMin min left \u2022 a new card replaces it", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             Spacer(Modifier.height(10.dp))
             val cards = MagicStore.cards
             if (cards.isEmpty()) {
@@ -261,6 +279,52 @@ internal fun MagicCardSheet(targetName: String, targetGameId: Long, onDismiss: (
                         Text("${p.price}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
                     }
                 }
+            }
+        }
+    }
+}
+
+// Magic Card lagte hi room mein SAB ke saamne bada card (kaun sa card, kis ne kis par, 10 min) — ~3.5 sec phir khud gayab.
+// Tap ko nahi rokta (neeche room chalta rehta hai). Server: "party_magic" -> MagicStore.announce.
+@Composable
+fun MagicAnnounceOverlay() {
+    val a = MagicStore.announce ?: return
+    androidx.compose.runtime.key(a.nonce) {
+        val scale = remember { androidx.compose.animation.core.Animatable(0.3f) }
+        val alpha = remember { androidx.compose.animation.core.Animatable(0f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            launch { alpha.animateTo(1f, androidx.compose.animation.core.tween(250)) }
+            scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 300f))
+            delay(3000)
+            alpha.animateTo(0f, androidx.compose.animation.core.tween(400))
+            MagicStore.clearAnnounce(a.nonce)
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value; this.alpha = alpha.value }
+                    .clip(RoundedCornerShape(18.dp)).background(Color(0xCC0B1530))
+                    .border(1.5.dp, McGold, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Magic Card", color = McGold, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(6.dp))
+                AsyncImage(
+                    model = MagicCatalog.asset(a.card), contentDescription = null,
+                    modifier = Modifier.size(170.dp), contentScale = ContentScale.Fit
+                )
+                Spacer(Modifier.height(6.dp))
+                val who = when {
+                    a.byName.isNotBlank() && a.toName.isNotBlank() -> "${a.byName}  \u2794  ${a.toName}"
+                    a.toName.isNotBlank() -> a.toName
+                    else -> ""
+                }
+                if (who.isNotBlank()) Text(
+                    who, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                )
+                val mins = (a.seconds / 60L).coerceAtLeast(1L)
+                Text("for $mins minutes", color = Color(0xFFB9BCE8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

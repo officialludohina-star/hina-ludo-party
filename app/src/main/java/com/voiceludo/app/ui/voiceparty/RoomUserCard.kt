@@ -110,10 +110,8 @@ private fun roleColor(role: String): Color = when (role) {
 // DP ke upar chhota 🚫 (ban lagne par) — card, upar ki DP list, sab jagah wahi.
 @Composable
 internal fun BanBadge(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    Box(
-        modifier.size(size).clip(CircleShape).background(Color(0xE6000000)),
-        contentAlignment = Alignment.Center
-    ) { Text("\uD83D\uDEAB", fontSize = (size.value * 0.62f).sp) }
+    // Banned user ki DP par naya ban icon (room_ic_ban.webp, user ka bheja hua) - pehle text emoji kale gole par tha
+    Image(painterResource(R.drawable.room_ic_ban), "Banned", modifier.size(size), contentScale = ContentScale.Fit)
 }
 
 @Composable
@@ -271,7 +269,18 @@ internal fun RoomUserCardSheet(
                     UcAction(R.drawable.uc_ic_gift, "Send Gifts") { onDismiss(); onSendGift(user.gameId) }
                 }
                 UcAction(R.drawable.uc_ic_magic, "Magic Card") {
-                    if (user.gameId != 0L) { onDismiss(); MagicStore.open(user.gameId) }
+                    // Magic Card sirf mic par baithe user par lagta hai: mic par nahi to sheet kholne ke bajaye seedha bata do
+                    // (warna card chun kar "Use" dabane ke baad server mana karta tha).
+                    val onMic = st?.seats?.any { it.taken && it.gameId == user.gameId } == true
+                    when {
+                        user.gameId == 0L -> {}
+                        !onMic -> Toast.makeText(
+                            context,
+                            if (isSelf) "Take a mic seat first to use a Magic Card" else "${user.name} is not on a mic. Magic Cards work only on mic seats.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        else -> { onDismiss(); MagicStore.open(user.gameId) }
+                    }
                 }
                 if (canFriendAction && (isFriend || !user.banned)) {
                     if (isFriend) {

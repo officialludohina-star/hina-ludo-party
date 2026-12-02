@@ -220,14 +220,18 @@ private fun PriceTag(price: Int, coin: Boolean, iconSize: Dp, fontSize: Int) {
 private fun BalancePill(coin: Boolean) {
     val text = if (coin) BackendClient.coinsText.ifBlank { formatCoins(BackendClient.coins) }
     else BackendClient.diamondsText.ifBlank { formatCoins(BackendClient.diamonds) }
+    // Pill zyada se zyada 110dp; rakam kitni bhi badi ho, andar hi rahe (font khud chhota hota hai)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.height(30.dp).clip(RoundedCornerShape(15.dp))
+        modifier = Modifier.height(30.dp).widthIn(max = 110.dp).clip(RoundedCornerShape(15.dp))
             .background(Color(0x33FFFFFF)).padding(horizontal = 9.dp)
     ) {
         if (coin) CoinIcon(16.dp) else GemIcon(16.dp)
         Spacer(Modifier.width(4.dp))
-        Text(text, color = if (coin) COIN_TEXT else GEM_TEXT, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        com.voiceludo.app.ui.common.FitText(
+            text, color = if (coin) COIN_TEXT else GEM_TEXT, maxFontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f, fill = false)
+        )
     }
 }
 

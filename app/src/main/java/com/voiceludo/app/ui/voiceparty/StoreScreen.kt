@@ -84,7 +84,7 @@ fun StoreScreen(navController: NavController) {
     }
     BackHandler { navController.safePop() }
 
-    val diamondText = BackendClient.diamondsText.ifBlank { diamonds.toString() }
+    val diamondText = BackendClient.diamondsText.ifBlank { com.voiceludo.app.ui.ludo.formatCoins(diamonds) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF177656))) {
         val s = maxWidth.value / REF_W
@@ -115,9 +115,10 @@ fun StoreScreen(navController: NavController) {
                 diamondText.length <= 7 -> 21f
                 else -> 17f
             }
-            Text(
-                diamondText, color = Color.White, fontWeight = FontWeight.Black,
-                fontSize = (fs * s).sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center
+            // Dabbe (76 x 66 ref) ke andar hi rahe — lamba ho to font aur chhota (FitText)
+            com.voiceludo.app.ui.common.FitText(
+                diamondText, color = Color.White, maxFontSize = (fs * s).sp,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
             )
         }
         // "+" : diamond khareedne wali screen

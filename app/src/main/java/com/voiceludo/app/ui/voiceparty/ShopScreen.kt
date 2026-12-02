@@ -87,8 +87,9 @@ import com.voiceludo.app.ui.ludo.gemIconUrl
 import kotlinx.coroutines.delay
 
 // Shop (Yalla Ludo jaisa): Golds / Diamonds / Subscriptions (VIP Knight + Baron, 30 din).
-// Payment: order dete hain, owner ka bataya hua tareeqa (Settings: shop_pay_info) se paise bhejte hain,
-// admin /admin/orders par Approve karta hai to coins / diamonds / VIP khud mil jate hain (shop.go).
+// Payment: Google Play Billing. Pack dabate hi Play ka payment sheet khulta hai; payment ke baad server (billing.go)
+// Google se purchase pakki karta hai aur coins / diamonds / VIP khud de deta hai.
+// (Pehle wala manual order — "Confirm order", Transaction ID, "Order placed", "My orders" — game se hata diya gaya hai.)
 // Admin panel: Screens > Shop (wallpaper + extra icons / buttons).
 
 // Original Voice Party ka font Poppins (Bold) se match hota hai. Ab text phone ke system font (MiSans / Samsung wagera)
@@ -115,6 +116,16 @@ private fun shopShort(n: Long): String = when {
 
 private fun shopPriceText(cur: String, p: Double): String = cur + " " + String.format("%.2f", p)
 
+// Pack ki qeemat: Google Play ki local qeemat (user ke mulk ki currency) mil gayi ho to wohi, warna server wali
+private fun shopItemPrice(it: ShopItem, cur: String): String =
+    com.voiceludo.app.billing.PlayBillingManager.prices[it.playId] ?: shopPriceText(cur, it.price)
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 private fun shopLabel(it: ShopItem): String = when (it.kind) {
     "coins" -> shopShort(it.amount) + " Coins"
     "diamonds" -> shopShort(it.amount) + " Diamonds"
@@ -128,12 +139,16 @@ fun ShopScreen(navController: NavController) {
     var coins by remember { mutableStateOf(BackendClient.coins) }
     var diamonds by remember { mutableStateOf(BackendClient.diamonds) }
     var vipTab by remember { mutableStateOf(0) } // 0 = Knight, 1 = Baron
-    var confirm by remember { mutableStateOf<ShopItem?>(null) }
-    var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var orderOk by remember { mutableStateOf<ServerMessage.ShopOrderOk?>(null) }
-    var orders by remember { mutableStateOf<List<ShopOrderRow>?>(null) }
-    var showOrders by remember { mutableStateOf(false) }
+    // Pack kharido: seedha Google Play ka payment sheet (koi order / transaction screen nahi)
+    val buy: (ShopItem) -> Unit = { item ->
+        val act = context.findActivity()
+        when {
+            item.playId.isBlank() -> Toast.makeText(context, "This pack is not available right now", Toast.LENGTH_SHORT).show()
+            act == null -> Toast.makeText(context, "Could not open Google Play", Toast.LENGTH_SHORT).show()
+            else -> com.voiceludo.app.billing.PlayBillingManager.buy(act, item.playId)
+        }
+    }
     var rewardPopup by remember { mutableStateOf<Triple<String, Long, Long>?>(null) } // VIP daily bonus collect
 
     DisposableEffect(Unit) {
@@ -142,13 +157,6 @@ fun ShopScreen(navController: NavController) {
             when (m) {
                 is ServerMessage.ShopStateMsg -> main.post { shop = m.s; RoyalStore.state = m.s.royal }
                 is ServerMessage.RoyalStateMsg -> main.post { RoyalStore.state = m.r }
-                is ServerMessage.ShopOrderOk -> main.post {
-                    busy = false
-                    confirm = null
-                    note = ""
-                    orderOk = m
-                }
-                is ServerMessage.ShopOrders -> main.post { orders = m.orders }
                 is ServerMessage.VipActivated -> main.post { BackendClient.shopGet() } // popup MainActivity ka global hai
                 is ServerMessage.EvStateMsg -> main.post {
                     busy = false
@@ -175,8 +183,24 @@ fun ShopScreen(navController: NavController) {
         }
         BackendClient.addListener(l)
         BackendClient.shopGet()
+        com.voiceludo.app.billing.PlayBillingManager.start(context)
         onDispose { BackendClient.removeListener(l) }
     }
+    // Shop ke packs ke Play product IDs -> Play se local qeemat / details
+    LaunchedEffect(shop) {
+        shop?.let { st -> com.voiceludo.app.billing.PlayBillingManager.setProducts(st.items.map { it.playId }) }
+    }
+    // Play / server ka jawab (kamyab, cancel, pending, error) toast mein
+    val billNotice = com.voiceludo.app.billing.PlayBillingManager.notice
+    LaunchedEffect(billNotice) {
+        if (billNotice != null) {
+            Toast.makeText(context, billNotice, Toast.LENGTH_LONG).show()
+            com.voiceludo.app.billing.PlayBillingManager.clearNotice()
+        }
+    }
+    // Kharid kamyab: VIP / shop taza (coins / diamonds wallet message se khud badalte hain)
+    val billOk = com.voiceludo.app.billing.PlayBillingManager.successCount
+    LaunchedEffect(billOk) { if (billOk > 0) BackendClient.shopGet() }
     LaunchedEffect(busy) {
         if (busy) {
             delay(8000L)
@@ -189,10 +213,7 @@ fun ShopScreen(navController: NavController) {
             rewardPopup = null
         }
     }
-    BackHandler(enabled = confirm != null || orderOk != null || showOrders || rewardPopup != null) {
-        if (rewardPopup != null) rewardPopup = null
-        else if (orderOk != null) orderOk = null else if (confirm != null) confirm = null else showOrders = false
-    }
+    BackHandler(enabled = rewardPopup != null) { rewardPopup = null }
 
     val s = shop
     val tab = ShopStore.tab
@@ -212,131 +233,17 @@ fun ShopScreen(navController: NavController) {
             if (s == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading...", color = Color(0xFFD6F5EA), fontSize = 15.sp) }
             } else if (tab == 2) {
-                ShopVipTab(s, cur, vipTab, { vipTab = it }, { confirm = it }, busy, { busy = true; BackendClient.eventsClaim("vip_bonus:" + it) }) { showOrders = true; orders = null; BackendClient.shopOrders() }
+                ShopVipTab(s, cur, vipTab, { vipTab = it }, buy, busy, { busy = true; BackendClient.eventsClaim("vip_bonus:" + it) }) {
+                    Toast.makeText(context, "Purchases are made with Google Play. You can see them in Play Store > Payments & subscriptions.", Toast.LENGTH_LONG).show()
+                }
             } else {
                 val kind = if (tab == 0) "coins" else "diamonds"
-                ShopPackGrid(s.items.filter { it.kind == kind }, cur, tab == 0, royal, { navController.safeNavigate("vp_royal") }) { confirm = it }
+                ShopPackGrid(s.items.filter { it.kind == kind }, cur, tab == 0, royal, { navController.safeNavigate("vp_royal") }, buy)
             }
         }
 
-        // ---- neeche ki "Golds / Diamonds Details >>" patti (Golds / Diamonds tab par) ----
-        if (s != null && tab != 2) {
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) {
-                CfgItem("shpDetailsBtn") {
-                    Text(
-                        cfgLabel("shpDetailsBtn", if (tab == 0) "Golds Details >>" else "Diamonds Details >>"),
-                        color = Color(0xFF3AA883), fontSize = cfgFont("shpDetailsBtn", 16).sp, fontWeight = FontWeight.Black,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.width(188.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1B7C60))
-                            .border(1.dp, Color(0xFF2B9A78), RoundedCornerShape(18.dp))
-                            .clickable { showOrders = true; orders = null; BackendClient.shopOrders() }
-                            .padding(vertical = 5.dp)
-                    )
-                }
-            }
-        }
-
-        // ---- order confirm ----
-        val ci = confirm
-        if (ci != null && s != null) {
-            ShopDialog(onClose = { if (!busy) confirm = null }) {
-                Text("Confirm order", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                Spacer(Modifier.height(10.dp))
-                Text(shopLabel(ci), color = EvGold, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                Text(shopPriceText(cur, ci.price), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
-                Text("How to make a payment:", color = Color(0xFFD6F5EA), fontSize = 12.sp)
-                Text(
-                    if (s.payInfo.isBlank()) "Order ke baad owner aap se rabta karega." else s.payInfo,
-                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 4.dp)
-                )
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x44000000))
-                        .border(1.5.dp, Color(0x55FFFFFF), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    if (note.isEmpty()) Text("Transaction ID / note (optional)", color = Color(0xFF9CC9BA), fontSize = 14.sp)
-                    BasicTextField(
-                        value = note, onValueChange = { if (it.length <= 120) note = it }, singleLine = true,
-                        textStyle = TextStyle(color = Color.White, fontSize = 14.sp), modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    EvButton("Cancel", Color(0xFF5E7F75), Color.White, enabled = !busy) { confirm = null }
-                    EvButton(if (busy) "..." else "Place order", EvGold, Color(0xFF5A3A00), enabled = !busy) {
-                        busy = true
-                        BackendClient.shopOrder(ci.id, note.trim())
-                    }
-                }
-            }
-        }
-
-        // ---- order ho gaya ----
-        val ok = orderOk
-        if (ok != null) {
-            ShopDialog(onClose = { orderOk = null }) {
-                Text("\u2714 Order placed", color = Color(0xFF7CFFA1), fontSize = 20.sp, fontWeight = FontWeight.Black)
-                Spacer(Modifier.height(10.dp))
-                Text(ok.label, color = EvGold, fontSize = 17.sp, fontWeight = FontWeight.Black)
-                Text(shopPriceText(ok.currency, ok.price), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("Your Game ID: " + ok.gameId, color = Color(0xFFD6F5EA), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                Spacer(Modifier.height(10.dp))
-                Text("1. Payment karo:", color = Color(0xFFD6F5EA), fontSize = 12.sp)
-                Text(
-                    if (s == null || s.payInfo.isBlank()) "Owner ke bataye hue tareeqe se." else s.payInfo,
-                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 3.dp)
-                )
-                Text("2. Send the payment screenshot and your Game ID to the owner.", color = Color(0xFFD6F5EA), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                Text("3. You will get the item as soon as it is approved.", color = Color(0xFFD6F5EA), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-                Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    val wa = s?.whatsapp?.filter { it.isDigit() } ?: ""
-                    if (wa.isNotEmpty()) {
-                        EvButton("WhatsApp", EvGreenBtn, Color.White) {
-                            val text = "Hi, I placed an order: " + ok.label + " (" + shopPriceText(ok.currency, ok.price) + "). My Game ID: " + ok.gameId
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + wa + "?text=" + Uri.encode(text))))
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Could not open WhatsApp", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-                    EvButton("OK", EvGold, Color(0xFF5A3A00)) { orderOk = null }
-                }
-            }
-        }
-
-        // ---- mere orders ----
-        if (showOrders) {
-            EvSheet("My orders", onClose = { showOrders = false }) {
-                val list = orders
-                if (list == null) {
-                    Text("Loading...", color = Color(0xFFD6F5EA), fontSize = 14.sp)
-                } else if (list.isEmpty()) {
-                    Text("No orders yet.", color = Color(0xFFD6F5EA), fontSize = 14.sp)
-                } else {
-                    for (o in list) {
-                        val col = when (o.status) {
-                            "approved" -> Color(0xFF7CFFA1)
-                            "rejected" -> Color(0xFFFF9B9B)
-                            else -> Color(0xFFFFE08A)
-                        }
-                        Row(
-                            Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x33000000)).padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(o.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                                Text(shopPriceText(o.currency, o.price), color = Color(0xFFD6F5EA), fontSize = 12.sp)
-                                if (o.note.isNotBlank()) Text(o.note, color = Color(0xFFB8E8D6), fontSize = 11.sp)
-                            }
-                            Text(o.status.replaceFirstChar { it.uppercase() }, color = col, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                        }
-                    }
-                }
-            }
-        }
+        // (Neeche ki "Golds / Diamonds Details >>" patti, "Confirm order" / Transaction ID, "Order placed" aur "My orders"
+        //  hata diye — ab payment sirf Google Play se hoti hai, koi manual transaction screen nahi.)
 
         val rp = rewardPopup
         if (rp != null) EvRewardPopup("\uD83C\uDF89", "You got", "", rp.second, rp.third) { rewardPopup = null }
@@ -413,9 +320,9 @@ private fun ShopHeader(coins: Long, diamonds: Long, royalLevel: Int, onRoyal: ()
             }
         }
         Spacer(Modifier.width(14.dp))
-        ShopPill(Modifier.weight(1f), "shpCoinPill", coins.toString(), true)
+        ShopPill(Modifier.weight(1f), "shpCoinPill", com.voiceludo.app.ui.ludo.formatCoins(coins), true)
         Spacer(Modifier.width(12.dp))
-        ShopPill(Modifier.weight(1f), "shpGemPill", diamonds.toString(), false)
+        ShopPill(Modifier.weight(1f), "shpGemPill", com.voiceludo.app.ui.ludo.formatCoins(diamonds), false)
         Spacer(Modifier.width(10.dp))
         CfgIcon("shpClose", 36.dp, 36.dp, onTap = onClose) {
             Text("\u2715", color = Color(0xFF7BE8A0), fontSize = 30.sp, fontWeight = FontWeight.Black)
@@ -429,7 +336,13 @@ private fun ShopPill(modifier: Modifier, key: String, text: String, isCoin: Bool
         Box(
             Modifier.padding(start = 16.dp).fillMaxWidth().height(26.dp).clip(RoundedCornerShape(13.dp)).background(ShpPill),
             contentAlignment = Alignment.Center
-        ) { Text(text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 12.dp)) }
+        ) {
+            // Rakam kitni bhi badi ho, pill ke andar hi rahe (font khud chhota hota hai)
+            com.voiceludo.app.ui.common.FitText(
+                text, color = Color.White, maxFontSize = 11.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp)
+            )
+        }
         CfgIcon(key, 36.dp, 36.dp) { if (isCoin) ShopCoinArt(Modifier.fillMaxSize()) else ShopGemArt(Modifier.fillMaxSize()) }
     }
 }
@@ -577,7 +490,7 @@ private fun ShopPackCard(modifier: Modifier, it: ShopItem, cur: String, isCoin: 
                 contentAlignment = Alignment.Center
             ) {
                 CfgBgArt("shpPriceBtn")
-                Text(shopPriceText(cur, it.price), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                Text(shopItemPrice(it, cur), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
             }
         }
         if (it.tag.isNotBlank()) ShopTag(it.tag, Modifier.align(Alignment.TopEnd))
@@ -780,7 +693,7 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
                     ) {
                         CfgBgArt("shpSubBtn")
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(shopVipPrice(cur, item.price), color = Color(0xFFA47509), fontSize = 14.5.sp, fontWeight = FontWeight.Black)
+                            Text(com.voiceludo.app.billing.PlayBillingManager.prices[item.playId] ?: shopVipPrice(cur, item.price), color = Color(0xFFA47509), fontSize = 14.5.sp, fontWeight = FontWeight.Black)
                             ShopText("shpSubText", (if (active) "Renew for " else "Subscribe for ") + period, Color(0xFFA77409), 8f)
                         }
                     }

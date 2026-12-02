@@ -467,14 +467,7 @@ internal fun Pill(
     addContent: @Composable () -> Unit
 ) {
     // Pill ki chaurai HAMESHA ek jaisi (coins / diamonds kitne bhi hon) — patti chhoti-badi nahi hoti, settings icon nahi dabta.
-    // Number lamba ho to sirf uska font chhota hota hai.
-    val fs = when {
-        value.length <= 4 -> 13f
-        value.length == 5 -> 12f
-        value.length == 6 -> 10.5f
-        value.length == 7 -> 9.5f
-        else -> 8.5f
-    }
+    // Number lamba ho to sirf uska font chhota hota hai (FitText: jitna zaroori ho utna, dabbe se bahar kabhi nahi).
     Box(modifier = Modifier.width(100.dp)) {
         AsyncImage(
             model = PILL_BG_IMG,
@@ -490,9 +483,8 @@ internal fun Pill(
         ) {
             RemoteArt(url = iconUrl, contentDescription = null, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(3.dp))
-            Text(
-                value, color = valueColor, fontWeight = FontWeight.Black, fontSize = fs.sp,
-                maxLines = 1, softWrap = false,
+            com.voiceludo.app.ui.common.FitText(
+                value, color = valueColor, maxFontSize = 13.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.weight(1f)
             )

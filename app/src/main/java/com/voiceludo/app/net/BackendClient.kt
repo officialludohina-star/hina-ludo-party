@@ -153,7 +153,8 @@ data class EvState(
 // ---- Shop (Golds / Diamonds / Subscriptions) ----
 data class ShopItem(
     val id: String, val kind: String, val amount: Long, val price: Double, val tag: String,
-    val tier: String, val days: Long, val dailyC: Long, val dailyD: Long
+    val tier: String, val days: Long, val dailyC: Long, val dailyD: Long,
+    val playId: String = "" // Google Play product ID (server billing.go), jaise "vl_c1"
 )
 data class ShopOrderRow(val id: String, val label: String, val price: Double, val currency: String, val status: String, val note: String)
 // ---- Royal Level (server: royal.go) — points sirf diamonds kharidne se; fayde server se aate hain ----
@@ -201,7 +202,8 @@ internal fun parseShopState(o: JSONObject): ShopState {
             items.add(
                 ShopItem(
                     x.optString("id"), x.optString("kind"), x.optLong("amount"), x.optDouble("price"), x.optString("tag"),
-                    x.optString("tier"), x.optLong("days"), x.optLong("daily_c"), x.optLong("daily_d")
+                    x.optString("tier"), x.optLong("days"), x.optLong("daily_c"), x.optLong("daily_d"),
+                    x.optString("play_id")
                 )
             )
         }
@@ -1645,7 +1647,7 @@ object BackendClient {
             // cache bharo / badalne wali cheezein invalidate (notify se pehle). Cache mein koi bhi masla ho to bhi message kabhi nahi rukta.
             if (!replay) runCatching { ClientCache.onServerMessage(obj, text) }
             // Profile frames: server ka frame se juda har message FrameStore mein (UI wahin se dekhta hai)
-            mainHandler.post { runCatching { FrameStore.ingest(obj); EntryFxStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj) } }
+            mainHandler.post { runCatching { FrameStore.ingest(obj); EntryFxStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj); MagicStore.ingest(obj) } }
             when (obj.optString("type")) {
                 "auth" -> {
                     val prevPid = playerId

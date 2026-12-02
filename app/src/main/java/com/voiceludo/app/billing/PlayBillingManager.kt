@@ -37,6 +37,23 @@ object PlayBillingManager {
         private set
     var receipts by mutableStateOf<List<ServerMessage.BillingReceipt>>(emptyList())
         private set
+    // Shop ke packs (server ka "play_id") -> Play Store ki local qeemat ("Rs 220.00"). Shop isi se qeemat dikhata hai.
+    var prices by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    // Har kamyab purchase par +1 (shop isse VIP / list taza karta hai)
+    var successCount by mutableStateOf(0)
+        private set
+
+    fun clearNotice() { notice = null }
+
+    // Shop ke product IDs (server shop_state -> item.play_id). Connect ho chuka ho to foran Play se details/qeemat lao.
+    private val shopIds = LinkedHashSet<String>()
+    fun setProducts(ids: Collection<String>) {
+        val fresh = ids.map { it.trim() }.filter { it.isNotEmpty() }
+        if (shopIds.containsAll(fresh)) return
+        shopIds.addAll(fresh)
+        client?.takeIf { it.isReady }?.let { queryProducts(it) }
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private var client: BillingClient? = null
@@ -48,8 +65,8 @@ object PlayBillingManager {
     private val purchaseListener = PurchasesUpdatedListener { result, purchases ->
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> purchases?.forEach { verify(it) }
-            BillingClient.BillingResponseCode.USER_CANCELED -> post { busy = false; notice = "Purchase cancel ho gaya" }
-            else -> post { busy = false; notice = "Payment nahi hua: ${result.debugMessage.ifBlank { "code ${result.responseCode}" }}" }
+            BillingClient.BillingResponseCode.USER_CANCELED -> post { busy = false; notice = "Purchase cancelled" }
+            else -> post { busy = false; notice = "Payment failed: ${result.debugMessage.ifBlank { "code ${result.responseCode}" }}" }
         }
     }
 
@@ -57,10 +74,10 @@ object PlayBillingManager {
         when (m) {
             is ServerMessage.BillingResult -> post {
                 busy = false
-                notice = m.message.ifBlank { if (m.ok) "Purchase successful: ${m.label}" else "Purchase verify nahi hua" }
+                notice = m.message.ifBlank { if (m.ok) "Purchase successful: ${m.label}" else "Could not verify the purchase" }
                 if (m.ok) {
                     pendingTokens.remove(m.productId)?.let { token -> consume(token) }
-                    BackendClient.billingReceipts()
+                    successCount++
                 }
             }
             is ServerMessage.BillingReceiptsMsg -> post { receipts = m.receipts }
@@ -87,9 +104,8 @@ object PlayBillingManager {
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     queryProducts(c)
                     restorePurchases(c)
-                    BackendClient.billingReceipts()
                 } else {
-                    post { notice = "Play Store se connect nahi ho paya" }
+                    post { notice = "Could not connect to Google Play" }
                 }
             }
             override fun onBillingServiceDisconnected() {
@@ -99,9 +115,11 @@ object PlayBillingManager {
     }
 
     private fun queryProducts(c: BillingClient) {
-        val items = BillingProducts.packs.map {
+        val ids = (BillingProducts.packs.map { it.productId } + shopIds).distinct()
+        if (ids.isEmpty()) return
+        val items = ids.map {
             QueryProductDetailsParams.Product.newBuilder()
-                .setProductId(it.productId)
+                .setProductId(it)
                 .setProductType(BillingClient.ProductType.INAPP)
                 .build()
         }
@@ -109,10 +127,11 @@ object PlayBillingManager {
         c.queryProductDetailsAsync(params) { result, list ->
             if (result.responseCode != BillingClient.BillingResponseCode.OK) return@queryProductDetailsAsync
             val map = list.associateBy { it.productId }
-            details = map
             post {
+                details = details + map
+                prices = prices + map.mapNotNull { (id, pd) -> pd.oneTimePurchaseOfferDetails?.formattedPrice?.let { id to it } }
                 packs = BillingProducts.packs.map { p ->
-                    val pd = map[p.productId]
+                    val pd = details[p.productId]
                     PackView(p.productId, p.title, pd?.oneTimePurchaseOfferDetails?.formattedPrice ?: p.fallbackPrice, pd != null)
                 }
             }
@@ -134,24 +153,29 @@ object PlayBillingManager {
         val c = client ?: return
         val pd = details[productId]
         if (pd == null) {
-            notice = "Ye pack abhi available nahi hai"
+            // Play Console mein ye product ID abhi bana / active nahi (ya Play se connect nahi hua) — dobara mangwa lo
+            notice = "This pack is not available on Google Play right now. Please try again in a moment."
+            c.takeIf { it.isReady }?.let { queryProducts(it) }
             return
         }
         if (busy) return
         busy = true
         notice = null
         val p = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(pd).build()
-        val flow = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(p)).build()
+        // Purchase ko is account se baandho (server billing.go yahi check karta hai — kisi aur ka token apne account par nahi lagta)
+        val flowB = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(p))
+        BackendClient.playerId?.takeIf { it.isNotBlank() }?.let { flowB.setObfuscatedAccountId(accountTag(it)) }
+        val flow = flowB.build()
         val r = c.launchBillingFlow(activity, flow)
         if (r.responseCode != BillingClient.BillingResponseCode.OK) {
             busy = false
-            notice = "Payment shuru nahi ho paya: ${r.debugMessage.ifBlank { "code ${r.responseCode}" }}"
+            notice = "Could not start the payment: ${r.debugMessage.ifBlank { "code ${r.responseCode}" }}"
         }
     }
 
     private fun verify(purchase: Purchase) {
         if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) {
-            post { busy = false; notice = "Payment pending hai, complete hote hi coins mil jayenge" }
+            post { busy = false; notice = "Payment is pending. You will get it as soon as the payment completes." }
             return
         }
         val productId = purchase.products.firstOrNull() ?: return
@@ -167,4 +191,9 @@ object PlayBillingManager {
     }
 
     private fun post(block: () -> Unit) { main.post { block() } }
+
+    // Server ka playAccountTag jaisa: account ID ka sha256 (64 hex)
+    private fun accountTag(accId: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(accId.toByteArray())
+            .joinToString("") { "%02x".format(it) }
 }
