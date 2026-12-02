@@ -144,14 +144,23 @@ object MagicCatalog {
     fun asset(id: String) = "file:///android_asset/magic/$id.webp"
     // Card ke beech ki gol jagah (DP) card ke poore size ka kitna hissa hai
     fun inner(id: String): Float = innerById[id] ?: 0.58f
+
+    // Card ka poora size (maxTotal se bada kabhi nahi). Pehle card DP ke hisaab se ~95dp tak ban jata tha
+    // aur neeche naam + aas paas ki seat par chadh jata tha.
+    fun total(id: String, photoSize: Dp, maxTotal: Dp): Dp = minOf(photoSize / inner(id), maxTotal)
+
+    // Card laga ho to DP kitni badi dikhe: bilkul card ke beech wale gol hisse jitni.
+    // Card chhota hua to DP bhi utni chhoti — taake card ki border DP ke upar na aaye (DP poori nazar aaye).
+    fun photoInside(id: String, photoSize: Dp, maxTotal: Dp): Dp =
+        if (id.isBlank()) photoSize else minOf(photoSize, total(id, photoSize, maxTotal) * inner(id))
 }
 
 // DP ke upar laga Magic Card. photoSize = DP ka size; card uske ird gird bahar tak faila hota hai (maxTotal se bada nahi).
-// Box ke andar centre mein rakho.
+// Box ke andar centre mein rakho. DP khud MagicCatalog.photoInside(...) size par draw karo, warna card DP ko dhak leta hai.
 @Composable
 fun MagicCardOverlay(cardId: String, photoSize: Dp, maxTotal: Dp, modifier: Modifier = Modifier) {
     if (cardId.isBlank()) return
-    val total = minOf(photoSize / MagicCatalog.inner(cardId), maxTotal)
+    val total = MagicCatalog.total(cardId, photoSize, maxTotal)
     AsyncImage(
         model = MagicCatalog.asset(cardId), contentDescription = null,
         modifier = modifier.requiredSize(total), contentScale = ContentScale.Fit

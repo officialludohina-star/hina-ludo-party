@@ -97,7 +97,7 @@ internal fun RoomUsersSheet(
                                 if (u.gameId == me) "${u.name} (You)" else u.name,
                                 color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
-                            if (!isRoomBotId(u.gameId)) Text("ID:${u.gameId}", color = Color(0xFFB9BCE8), fontSize = 12.sp)
+                            if (!isRoomBotId(u.gameId)) GameIdLabel(u.gameId, 12.sp, Color(0xFFB9BCE8), FontWeight.Normal)
                         }
                         val rt = roleText(u.role)
                         if (rt.isNotEmpty()) {

@@ -1,6 +1,12 @@
 package com.voiceludo.app.ui.voiceparty
 import com.voiceludo.app.ui.common.safePop
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +27,9 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -47,6 +56,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -129,6 +139,56 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
             FriendsStore.sendDm(gid, t)
             draft = ""
         }
+    }
+
+    // ---- Voice message: mic tap -> recording (max 60 sec) -> Send / X ----
+    val toastMsg: (String) -> Unit = { m -> Toast.makeText(context, m, Toast.LENGTH_SHORT).show() }
+    var recording by remember { mutableStateOf(false) }
+    var recSec by remember { mutableStateOf(0) }
+    var sendingVoice by remember { mutableStateOf(false) }
+    val startRec: () -> Unit = {
+        DmVoicePlayer.stop()
+        if (DmVoiceRecorder.start(context)) { recSec = 0; recording = true }
+        else toastMsg("Couldn't start recording. If your room mic is on, turn it off and try again.")
+    }
+    val finishRec: (Boolean) -> Unit = { sendIt ->
+        recording = false
+        if (!sendIt) DmVoiceRecorder.cancel()
+        else {
+            val res = DmVoiceRecorder.stop()
+            if (res == null) toastMsg("Voice message is too short")
+            else if (gid != 0L) {
+                sendingVoice = true
+                BackendClient.uploadVoice(res.first) { id, err ->
+                    sendingVoice = false
+                    if (id != null) FriendsStore.sendDm(gid, DmVoice.encode(id, res.second))
+                    else toastMsg(err ?: "Couldn't send the voice message")
+                }
+            }
+        }
+    }
+    val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) startRec() else toastMsg("Allow microphone permission to send voice messages")
+    }
+    val onMicTap: () -> Unit = {
+        SoundManager.playClick()
+        when {
+            sendingVoice -> toastMsg("Sending voice message...")
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startRec()
+            else -> micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    // Timer; 60 sec poore hote hi khud bhej deta hai
+    LaunchedEffect(recording) {
+        while (recording) {
+            delay(250)
+            recSec = (DmVoiceRecorder.elapsedMs() / 1000L).toInt()
+            if (recSec >= DmVoice.MAX_SECONDS) { finishRec(true); break }
+        }
+    }
+    // Chat band: recording / chalti awaaz dono band
+    DisposableEffect(Unit) {
+        onDispose { DmVoiceRecorder.cancel(); DmVoicePlayer.stop() }
     }
 
     // Keyboard khule to poori screen upar na khisake (room jaisa): window ko pan/resize na karo,
@@ -251,6 +311,7 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                             return@itemsIndexed
                         }
                         val roomCard = RoomCard.parse(line.text)
+                        val voice = DmVoice.parse(line.text) // voice message: play button wala bubble
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = if (line.fromMe) Arrangement.End else Arrangement.Start,
@@ -267,7 +328,8 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                                         .background(DmMineBg).border(2.dp, DmMineEdge, RoundedCornerShape(10.dp))
                                         .padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
-                                    if (roomCard != null) RoomCardBubble(roomCard, false)
+                                    if (voice != null) DmVoiceBubble(voice, Color(0xFF4A3F2A), toastMsg)
+                                    else if (roomCard != null) RoomCardBubble(roomCard, false)
                                     else DmMessageText(line.text, Color(0xFF4A3F2A), 15.sp)
                                 }
                                 Spacer(Modifier.width(10.dp))
@@ -282,7 +344,8 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                                             .background(DmScrollBg).border(2.dp, DmScrollEdge)
                                             .padding(horizontal = 14.dp, vertical = 10.dp)
                                     ) {
-                                        if (roomCard != null) RoomCardBubble(roomCard, false)
+                                        if (voice != null) DmVoiceBubble(voice, Color(0xFF4A3F2A), toastMsg)
+                                        else if (roomCard != null) RoomCardBubble(roomCard, false)
                                         else DmMessageText(line.text, Color(0xFF4A3F2A), 15.sp)
                                     }
                                     Box(
@@ -310,33 +373,53 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (recording) {
+                    // Recording chal rahi hai: poori bar mein timer + X (cancel) + Send
+                    DmVoiceRecordingBar(recSec, onCancel = { finishRec(false) }, onSend = { finishRec(true) })
+                } else {
+                // Box 42dp se shuru; lamba message ho to 3 line tak neeche se upar badhta hai (andar scroll).
+                // Field khud scroll nahi karta taake message box mein apni PNG faces sahi jagah dikhein (FaceFieldOverlay).
                 Row(
-                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(10.dp))
+                    Modifier.weight(1f).heightIn(min = 42.dp).clip(RoundedCornerShape(10.dp))
                         .background(Color.White).border(1.5.dp, Color(0xFFBFD8CC), RoundedCornerShape(10.dp)),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Bottom
                 ) {
-                    Box(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
+                    var fieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 42.dp, max = 72.dp).verticalScroll(rememberScrollState())
+                            .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
                         if (draft.isEmpty()) Text("Say something", color = Color(0xFFB4B4B4), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         BasicTextField(
-                            value = draft, onValueChange = { if (it.length <= DM_MAX_CHARS) draft = it },
-                            singleLine = true,
+                            value = draft, onValueChange = { if (fitsChat(it, DM_MAX_CHARS, DM_CHAT_RAW_MAX)) draft = it.replace("\n", " ") }, // har face = 1 harf
+                            singleLine = false,
                             textStyle = TextStyle(color = Color(0xFF333333), fontSize = 15.sp),
-                            visualTransformation = FaceDraftTransformation(),
+                            visualTransformation = FaceFieldTransformation(),
+                            onTextLayout = { fieldLayout = it },
                             cursorBrush = SolidColor(Color(0xFF333333)),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = { send() }),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner -> Box { inner(); FaceFieldOverlay(draft, fieldLayout) } }
                         )
                     }
                     // Sticker/emoji button (box ke andar, daayen kinare)
                     Box(
-                        Modifier.width(46.dp).fillMaxHeight().background(Color(0xFFB9D0C6))
+                        Modifier.width(46.dp).height(42.dp).background(Color(0xFFB9D0C6))
                             .clickable { SoundManager.playClick(); showStickers = true },
                         contentAlignment = Alignment.Center
                     ) {
                         Image(painterResource(R.drawable.dm_ic_emoji), "Sticker", Modifier.size(28.dp), contentScale = ContentScale.Fit)
                     }
                 }
+                // Voice button (mic) — hamesha send / game ke saath: tap = recording shuru
+                Spacer(Modifier.width(6.dp))
+                Image(
+                    painterResource(R.drawable.room_ic_input_mic), "Voice message",
+                    Modifier.size(40.dp).clip(CircleShape).alpha(if (sendingVoice) 0.5f else 1f).clickable { onMicTap() },
+                    contentScale = ContentScale.Fit
+                )
                 if (typing) {
                     Spacer(Modifier.width(6.dp))
                     Box(
@@ -346,7 +429,7 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                         Image(painterResource(R.drawable.room_ic_message_send), "Send", Modifier.size(34.dp), contentScale = ContentScale.Fit)
                     }
                 } else {
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     Image(
                         painterResource(R.drawable.dm_ic_game), "Game",
                         Modifier.size(40.dp)
@@ -361,13 +444,14 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                         contentScale = ContentScale.Fit
                     )
                 }
+                } // recording else
             }
         }
         if (showStickers) DmStickerSheet(
             onPick = { token ->
                 if (DmSticker.parse(token)?.kind == "face") {
                     // Face: message box mein jud jata hai (text ke beech emoji ki tarah), sheet khula rehta hai
-                    if (draft.length + token.length <= DM_MAX_CHARS) draft += token
+                    if (fitsChat(draft + token, DM_MAX_CHARS, DM_CHAT_RAW_MAX)) draft += token // jitni marzi faces
                 } else {
                     if (gid != 0L) FriendsStore.sendDm(gid, token)
                     showStickers = false
@@ -386,72 +470,8 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
 private fun dmTime(at: Long): String =
     if (at <= 0L) "" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))
 
-// ---- Face (emoji) tokens: bubble mein chhote emoji ki tarah text ke beech mein ----
-private val FaceTokenRe = Regex("\\[\\[VPSTK\\|face\\|(face\\d{1,3})\\]\\]")
-private const val FACE_GLYPH = "\u263A" // message box mein face ki jagah ek chhota nishan (bubble mein asli face dikhta hai)
-
+// ---- Face (emoji) tokens: bubble mein apni PNG faces text ke beech (FaceText.kt) ----
 @Composable
 private fun DmMessageText(text: String, color: Color, fontSize: TextUnit) {
-    val matches = FaceTokenRe.findAll(text).toList()
-    if (matches.isEmpty()) {
-        Text(text, color = color, fontSize = fontSize, fontWeight = FontWeight.Black)
-        return
-    }
-    val inline = HashMap<String, InlineTextContent>()
-    val ann = buildAnnotatedString {
-        var last = 0
-        matches.forEachIndexed { i, m ->
-            append(text.substring(last, m.range.first))
-            val id = "dmface$i"
-            appendInlineContent(id, FACE_GLYPH)
-            val url = DmSticker.Ref("face", m.groupValues[1]).url
-            inline[id] = InlineTextContent(Placeholder(22.sp, 22.sp, PlaceholderVerticalAlign.TextCenter)) {
-                coil.compose.AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(22.dp))
-            }
-            last = m.range.last + 1
-        }
-        append(text.substring(last))
-    }
-    Text(ann, color = color, fontSize = fontSize, fontWeight = FontWeight.Black, inlineContent = inline)
-}
-
-// Message box mein face token ko ek chhota nishan dikhata hai (raw text wahi rehta hai, sirf dikhawa badalta hai)
-private class FaceDraftTransformation : VisualTransformation {
-    override fun filter(text: AnnotatedString): TransformedText {
-        val raw = text.text
-        val ms = FaceTokenRe.findAll(raw).toList()
-        if (ms.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
-        val starts = IntArray(ms.size) { ms[it].range.first }
-        val ends = IntArray(ms.size) { ms[it].range.last + 1 }
-        val outStarts = IntArray(ms.size)
-        val out = StringBuilder()
-        var last = 0
-        for (i in ms.indices) {
-            out.append(raw, last, starts[i])
-            outStarts[i] = out.length
-            out.append(FACE_GLYPH)
-            last = ends[i]
-        }
-        out.append(raw, last, raw.length)
-        val mapping = object : OffsetMapping {
-            override fun originalToTransformed(offset: Int): Int {
-                var shift = 0
-                for (i in ms.indices) {
-                    if (offset <= starts[i]) break
-                    if (offset < ends[i]) return outStarts[i] + 1
-                    shift += 1 - (ends[i] - starts[i])
-                }
-                return offset + shift
-            }
-            override fun transformedToOriginal(offset: Int): Int {
-                var shift = 0
-                for (i in ms.indices) {
-                    if (offset <= outStarts[i]) break
-                    shift += (ends[i] - starts[i]) - 1
-                }
-                return offset + shift
-            }
-        }
-        return TransformedText(AnnotatedString(out.toString()), mapping)
-    }
+    FaceInlineText(text, color, fontSize, fontWeight = FontWeight.Black, faceSize = if (onlyFaces(text)) 34.sp else 24.sp)
 }

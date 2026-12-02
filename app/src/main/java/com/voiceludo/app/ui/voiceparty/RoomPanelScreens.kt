@@ -442,7 +442,7 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo, onEditPhoto: () -> Unit)
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PnCard).padding(10.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("ID: ${info.ownerGameId}", color = PnHint, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                    GameIdLabel(info.ownerGameId, 15.sp, PnHint, FontWeight.Black, prefix = "ID: ")
                     Spacer(Modifier.width(6.dp))
                     androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_copy_id),

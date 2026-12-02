@@ -81,11 +81,19 @@ object DmSticker {
         return if (ok) Ref(kind, name) else null
     }
 
-    // Chat list / notification mein token nahi, "[Sticker]" dikhao
-    fun preview(text: String): String = when {
-        parse(text) != null -> "[Sticker]"
-        DmGift.parse(text) != null -> "[Gift]"
-        else -> text
+    // Chat list / notification mein token nahi, "[Sticker]" dikhao.
+    // keepFaces = true: text ke andar wali faces token hi rehti hain (jahan FaceInlineText unhe PNG bana kar dikhata hai),
+    // warna plain jagah (toast / list) "[Emoji]".
+    fun preview(text: String, keepFaces: Boolean = false): String {
+        val one = parse(text)
+        return when {
+            one?.kind == "gif" -> "[Sticker]"
+            one != null -> if (keepFaces) text.trim() else "[Emoji]"
+            DmGift.parse(text) != null -> "[Gift]"
+            DmVoice.parse(text) != null -> "[Voice]"
+            keepFaces -> text
+            else -> facesToPlain(text)
+        }
     }
 }
 

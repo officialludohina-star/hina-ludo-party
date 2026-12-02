@@ -756,7 +756,9 @@ fun UserProfileScreen(navController: NavController, gameId: String) {
                         }.padding(horizontal = 8.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("ID:$idText", color = Color(0xFF3FBF9A), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        val idNum = idText.toLongOrNull() ?: 0L
+                        if (idNum > 0L) GameIdLabel(idNum, 17.sp, Color(0xFF3FBF9A), FontWeight.Bold)
+                        else Text("ID:$idText", color = Color(0xFF3FBF9A), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(8.dp))
                         SrCopyIcon(20.dp, Color(0xFF3FBF9A))
                     }

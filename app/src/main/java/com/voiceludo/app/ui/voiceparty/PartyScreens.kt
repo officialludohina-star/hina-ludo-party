@@ -64,6 +64,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -540,7 +542,7 @@ internal fun AvatarImage(url: String, size: Dp, gameId: Long = 0L) {
                 )
             }
         }
-        if (gameId > 0L) IdBadgeOverlay(gameId, size)
+        // ID badge GIF ab DP par nahi — ID number ki jagah dikhti hai (GameIdLabel)
     }
 }
 
@@ -551,9 +553,13 @@ private fun idBadgeMax(t: Int): Long? {
     val s = AppConfigStore.config.settings
     val raw = s["idbadge_max$t"] ?: s.entries.firstOrNull { (k, _) ->
         k.lowercase().filter { it.isLetterOrDigit() } == want
-    }?.value ?: return null
+    }?.value ?: return ID_BADGE_DEFAULT_MAX[t] // panel mein hadd na likhi ho to bhi GIF dikhe (default)
     return raw.filter { it.isDigit() }.toLongOrNull()?.takeIf { it > 0L }
 }
+
+// Admin panel mein "Is ID tak" khali ho to: GIF 3 = 3 digit tak (999), GIF 2 = 4 digit (9999), GIF 1 = 5 digit (99999).
+// (Pehle hadd khali hone par GIF kabhi nahi dikhti thi.) Panel mein number likho to wohi chalta hai.
+private val ID_BADGE_DEFAULT_MAX = mapOf(1 to 99_999L, 2 to 9_999L, 3 to 999L)
 
 // Kis ID ko badge mila: 0 = nahi, 1..3 = tier.
 // Pehle tiers 3 -> 2 -> 1 ki fixed tarteeb mein dekhe jaate the, isliye agar hadd ulti likhi ho (max2 > max1)
@@ -585,6 +591,43 @@ internal fun StyledIdText(gameId: Long, fontSize: TextUnit) {
             shadow = Shadow(color = Color(0xFFFFD84A), offset = Offset(0f, 0f), blurRadius = 8f)
         )
     )
+}
+
+// ID ki JAGAH ID badge (Unique ID): admin panel ki "ID badge GIF" (Layout > Home > ID badge GIF 1/2/3) — chhote ID wale
+// har jagah (profile, room card, room ki list, room ka owner ID, search...) yahi dekhte hain.
+//   - Chaudi GIF (patti, chaurai >= 1.8x unchai): GIF peeche, ID number us ke upar beech mein.
+//   - Chokor GIF: GIF bayen taraf, saath mein chamakta ID number.
+// Tier / GIF na ho to pehle jaisa sada "ID:123" text (color / size wahi jo jagah deti hai).
+@Composable
+internal fun GameIdLabel(
+    gameId: Long, fontSize: TextUnit, color: Color, fontWeight: FontWeight = FontWeight.Bold,
+    prefix: String = "ID:", modifier: Modifier = Modifier
+) {
+    val t = idBadgeTier(gameId, needImage = true)
+    if (t == 0) {
+        Text("$prefix$gameId", color = color, fontSize = fontSize, fontWeight = fontWeight, maxLines = 1, modifier = modifier)
+        return
+    }
+    val img = AppConfigStore.element("idBadge$t").image
+    var aspect by remember(img) { mutableStateOf(0f) }
+    val h = (fontSize.value * 2.1f).dp
+    if (aspect >= 1.8f) {
+        Box(modifier.height(h).widthIn(min = h * aspect.coerceAtMost(4f)), contentAlignment = Alignment.Center) {
+            RemoteArt(img, Modifier.matchParentSize(), ContentScale.FillBounds, onAspect = { aspect = it })
+            // Patti ke upar: safed number + gehra saaya — kisi bhi rang (peeli / hari / laal) ki GIF par saaf padha jaye
+            Text(
+                "ID:$gameId", color = Color.White, fontSize = fontSize, fontWeight = FontWeight.Black, maxLines = 1,
+                style = TextStyle(shadow = Shadow(color = Color(0xE6000000), offset = Offset(0f, 1.5f), blurRadius = 4f)),
+                modifier = Modifier.padding(horizontal = h * 0.55f)
+            )
+        }
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            RemoteArt(img, Modifier.size(h * 1.1f), ContentScale.Fit, onAspect = { aspect = it })
+            Spacer(Modifier.width(3.dp))
+            StyledIdText(gameId, fontSize)
+        }
+    }
 }
 
 // ID badge: chhote game ID wale users ki DP par GIF. Admin panel: idBadge1..3 (GIF) + settings idbadge_max1..3 (ID ki hadd).
@@ -1239,7 +1282,7 @@ private fun RoomRow(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(r.name, color = LbRowName, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (r.ownerGameId != 0L) Text("ID:${r.ownerGameId}", color = LbRowSub, fontSize = 12.sp)
+                if (r.ownerGameId != 0L) GameIdLabel(r.ownerGameId, 12.sp, LbRowSub, FontWeight.Normal)
             }
             com.voiceludo.app.ui.common.CfgIcon("plbRowMembers", 18.dp, 18.dp) { PersonIcon(18.dp, LbRowSub) }
             Spacer(Modifier.width(4.dp))
@@ -1428,7 +1471,7 @@ fun PartyRoomScreen(navController: NavController) {
     var reportMsg by remember { mutableStateOf<PartyChatLine?>(null) } // menu se Report -> report dialog
     val clipboardMgr = androidx.compose.ui.platform.LocalClipboardManager.current
     val sendDraft: () -> Unit = {
-        BackendClient.partyChat(draft, replyTo?.name.orEmpty(), DmSticker.preview(replyTo?.text.orEmpty()), replyTo?.gameId ?: 0L)
+        BackendClient.partyChat(draft, replyTo?.name.orEmpty(), DmSticker.preview(replyTo?.text.orEmpty(), keepFaces = true), replyTo?.gameId ?: 0L)
         draftV = androidx.compose.ui.text.input.TextFieldValue("")
         replyTo = null
     }
@@ -1760,9 +1803,9 @@ fun PartyRoomScreen(navController: NavController) {
                             fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.cfgElement("rmRoomName")
                         )
-                        if (idCfg.visible) Text(
-                            "ID:${st?.ownerGameId ?: 0}", color = Color(0xFFE0DDFF), fontSize = (if (idCfg.fontSize > 0) idCfg.fontSize else 13).sp,
-                            maxLines = 1, modifier = Modifier.cfgElement("rmRoomId")
+                        if (idCfg.visible) GameIdLabel(
+                            st?.ownerGameId ?: 0L, (if (idCfg.fontSize > 0) idCfg.fontSize else 13).sp, Color(0xFFE0DDFF),
+                            FontWeight.Normal, modifier = Modifier.cfgElement("rmRoomId")
                         )
                     }
                     // imageOverride = "" -> panel ki purani image is jagah nahi lagti; APK wali SVGA hi chalti hai (jagah/size panel se)
@@ -2082,7 +2125,7 @@ fun PartyRoomScreen(navController: NavController) {
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Replying to " + rt.name, color = Color(0xFFFFD84A), fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(DmSticker.preview(rt.text), color = Color(0xFFD6E6F2), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        FaceInlineText(DmSticker.preview(rt.text, keepFaces = true), Color(0xFFD6E6F2), 12.sp, maxLines = 1)
                     }
                     Text("\u2715", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black,
                         modifier = Modifier.clickable { replyTo = null }.padding(horizontal = 10.dp, vertical = 4.dp))
@@ -2153,19 +2196,30 @@ fun PartyRoomScreen(navController: NavController) {
                 ) {
                     Image(painterResource(R.drawable.yalla_room_pencil_v2), "Write", Modifier.size(18.dp), contentScale = ContentScale.Fit)
                     Spacer(Modifier.width(5.dp))
-                    Box(Modifier.weight(1f).padding(vertical = if (imeUp) 7.dp else 0.dp)) {
+                    // Keyboard khula: 4 line tak badhta hai; band: 1 line. Field khud scroll nahi karta (bahar ka verticalScroll),
+                    // taake message box mein apni PNG faces apni sahi jagah dikhein (FaceFieldOverlay) — phone wala emoji nahi.
+                    var chatFieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                    Box(
+                        Modifier.weight(1f).heightIn(max = if (imeUp) 98.dp else 24.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = if (imeUp) 7.dp else 0.dp)
+                    ) {
                         if (draft.isEmpty()) Text(
                             "Say something", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
                         )
                         BasicTextField(
-                            value = draftV, onValueChange = { if (it.text.length <= 300) draftV = it },
-                            singleLine = !imeUp, maxLines = if (imeUp) 4 else 1, // keyboard khula: poori chaudai ki lambi line, 4 line tak badhta hai
+                            value = draftV,
+                            onValueChange = { if (fitsChat(it.text, ROOM_CHAT_MAX, ROOM_CHAT_RAW_MAX)) draftV = if (it.text.contains('\n')) it.copy(text = it.text.replace('\n', ' ')) else it },
+                            singleLine = false,
                             textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
+                            visualTransformation = FaceFieldTransformation(),
+                            onTextLayout = { chatFieldLayout = it },
                             cursorBrush = SolidColor(Color.White),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = { sendDraft() }),
-                            modifier = Modifier.fillMaxWidth().focusRequester(chatFocus)
+                            modifier = Modifier.fillMaxWidth().focusRequester(chatFocus),
+                            decorationBox = { inner -> Box { inner(); FaceFieldOverlay(draftV.text, chatFieldLayout) } }
                         )
                     }
                     // (Message box ke andar wala peela emoji icon hata diya — sticker sheet bahar wale emoji button se khulti hai)
@@ -2176,11 +2230,28 @@ fun PartyRoomScreen(navController: NavController) {
                 // Message likhte hi: game icon ki jagah photo icon, gift ki jagah send button. Admin ki image / "tap par kaam"
                 // is halat mein nahi lagti (warna admin ka gift icon dikhta rehta aur tap par gifts khulte) — sirf jagah (position) wahi rehti hai.
                 // Message likhte hi: game + emoji ki jagah sirf SEND button. Khali box: emoji (photo ki jagah), game, gift.
-                // Photo button room se hata diya gaya hai.
+                // Photo button wapas: message likhte waqt SEND ke saath (bayen taraf) photo icon — room chat mein photo bhejo.
+                // (Server sirf Baron VIP ki photo leta hai — "Send Pictures" Baron ka fayda hai; doosron ko pehle hi bata do.)
                 val gameBtn: @Composable () -> Unit = {
                     RoomGlassIcon(R.drawable.rmb_game, "Games", Modifier.clickable { SoundManager.playClick(); showGames = true })
                 }
                 if (typing) {
+                    Box(
+                        Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = !sendingChatPhoto) {
+                                SoundManager.playClick()
+                                val myVip = st?.users?.firstOrNull { it.gameId == BackendClient.gameId && it.gameId != 0L }?.vip?.lowercase()
+                                if (myVip != null && myVip != "baron") toast(context, "Sending photos in the room is for Baron VIP only")
+                                else pickChatPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.chat_photo_btn), contentDescription = "Send photo",
+                            modifier = Modifier.size(32.dp).alpha(if (sendingChatPhoto) 0.5f else 1f), contentScale = ContentScale.Fit
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
                     // Naya send icon (hara paper-plane, room_ic_message_send). Purane neele gole ki zaroorat nahi —
                     // icon khud transparent hai; 46dp ka box sirf tap ki jagah ke liye.
                     Box(
@@ -2398,8 +2469,8 @@ fun PartyRoomScreen(navController: NavController) {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF1B1F3A)).padding(vertical = 8.dp)
                 ) {
-                    Text(
-                        ml.name + ": " + ml.text, color = Color(0xFFB9C7E8), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    FaceInlineText(
+                        ml.name + ": " + DmSticker.preview(ml.text, keepFaces = true), Color(0xFFB9C7E8), 12.sp, maxLines = 2,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
                     )
                     MsgMenuRow("Reply", Color.White) { replyTo = ml; msgMenu = null; chatFocus.requestFocus() }
@@ -2428,7 +2499,7 @@ fun PartyRoomScreen(navController: NavController) {
                     // @naam chat box mein: jis ka naam mention karna ho (draft 300 se lamba na ho)
                     val tag = "@${mu.name} "
                     val next = if (draft.isBlank()) tag else draft.trimEnd() + " " + tag
-                    val fin = if (next.length <= 300) next else next.take(300)
+                    val fin = if (fitsChat(next, ROOM_CHAT_MAX, ROOM_CHAT_RAW_MAX)) next else draft // jagah na ho to purana hi (face token kat-ta nahi)
                     // cursor hamesha naam ke BAAD (end) mein, taake likhna naam ke aage se shuru ho
                     draftV = androidx.compose.ui.text.input.TextFieldValue(fin, androidx.compose.ui.text.TextRange(fin.length))
                     mentionTick++
@@ -2476,7 +2547,23 @@ fun PartyRoomScreen(navController: NavController) {
         MagicCardPickerHost()
         if (showChatStickers) {
             DmStickerSheet(
-                onPick = { token -> BackendClient.partyChat(token); showChatStickers = false },
+                onPick = { token ->
+                    if (DmSticker.parse(token)?.kind == "face") {
+                        // Face: phone ke emoji ki tarah message box mein (cursor par) judti hai — alag "gift jaisa" message nahi.
+                        // Sheet khula rehta hai taake kai faces ek saath daal sako; phir Send.
+                        // Har face sirf 1 harf gini jati hai — ek message mein jitni marzi faces
+                        if (fitsChat(draftV.text + token, ROOM_CHAT_MAX, ROOM_CHAT_RAW_MAX)) {
+                            val sel = draftV.selection
+                            val a = minOf(sel.start, sel.end).coerceIn(0, draftV.text.length)
+                            val b = maxOf(sel.start, sel.end).coerceIn(0, draftV.text.length)
+                            val t = draftV.text.substring(0, a) + token + draftV.text.substring(b)
+                            draftV = androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(a + token.length))
+                        }
+                    } else {
+                        // GIF sticker: pehle jaisa seedha chat mein
+                        BackendClient.partyChat(token); showChatStickers = false
+                    }
+                },
                 onDismiss = { showChatStickers = false }
             )
         }
@@ -2878,6 +2965,11 @@ private const val SEAT_MUTED_OVERLAY_ALPHA = 0.55f
 private val MIC_SEAT_SIZE = 52.dp
 private val MIC_SEAT_W = 54.dp
 
+// Magic Card ka zyada se zyada size seat par. Card ki art 512px image ke kinaron tak hoti hai, to 62dp card
+// seat (52dp) se har taraf sirf ~5dp bahar jata hai: neeche naam (seat se 4dp neeche) par nahi chadhta,
+// aur paas wali seat tak nahi pohanchta. Pehle 52*1.9 = ~99dp tha — naam aur DP dono dhak leta tha.
+private val MAGIC_CARD_MAX = 62.dp
+
 @Composable
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
@@ -2887,13 +2979,17 @@ private fun MicSeat(
     takeMic: PartyTakeMicEvent? = null, onClick: () -> Unit
 ) {
     // Mic seat par koi profile frame nahi dikhta (sirf DP)
+    // Magic Card laga ho to DP chhoti ho kar card ke beech wale gol hisse mein fit hoti hai (card DP ko nahi dhakta).
+    // Seat ka box phir bhi MIC_SEAT_SIZE hi rehta hai, is liye naam / doosri seats apni jagah se nahi hilte.
+    val magicCard = if (taken && gameId != 0L) com.voiceludo.app.net.MagicStore.cardOf(gameId) else ""
+    val photoSize = MagicCatalog.photoInside(magicCard, MIC_SEAT_SIZE, MAGIC_CARD_MAX)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(MIC_SEAT_W)) {
         // Fixed MIC_SEAT_SIZE ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
         Box(modifier = Modifier.size(MIC_SEAT_SIZE), contentAlignment = Alignment.Center) {
         // Jiski awaaz aa rahi ho uski DP ke around sirf on_mic.svga chalti hai; mic off / chup ho to band
         if (taken && speaking && !muted) MicSpeakingRipple(MIC_SEAT_SIZE, royal, Modifier.requiredSize(80.dp))
         Box(
-            Modifier.size(MIC_SEAT_SIZE).clip(CircleShape)
+            Modifier.size(photoSize).clip(CircleShape)
                 // Baithe hue user ki DP par koi gola/ring/frame nahi — sirf DP. Khali seat par pehle jaisa.
                 .then(if (taken) Modifier else Modifier.background(Color(0x55B8B8D8)).border(BorderStroke(1.dp, Color(0x44FFFFFF)), CircleShape))
                 .clickable { SoundManager.playClick(); onClick() },
@@ -2903,8 +2999,9 @@ private fun MicSeat(
                 RemoteArt(it, Modifier.fillMaxSize().clip(CircleShape), ContentScale.Crop)
             }
             if (taken) {
-                // Emoji GIF chal rahi ho to DP chhupa do: GIF ke khali (transparent) hisson se DP nazar na aaye
-                if (emoji == null) AvatarImage(avatar, MIC_SEAT_SIZE, gameId)
+                // DP hamesha rehti hai — emoji/sticker chalte waqt bhi gayab nahi hoti. Sticker DP se bada (SEAT_EMOJI_SIZE)
+                // aur DP ke UPAR draw hota hai, is liye DP bas uske peeche chhup jati hai; sticker khatam to DP wahin nazar aati hai.
+                AvatarImage(avatar, photoSize, gameId)
                 if (muted) {
                     // Mic band: naya kala outline "mic off" (slash wala) icon DP ke BEECH mein (poori DP par), badge/crown ke peeche chhupta nahi.
                     // Peela _fame icon hata diya — user ke bheje hue icon se badla (room_ic_input_mic_off.webp).
@@ -2941,10 +3038,8 @@ private fun MicSeat(
             // Magic Card: is seat wale par laga card DP ke gird (server party_state -> seat.magic -> MagicStore).
             // Pehle card kharida to jata tha (diamonds katte the) lekin seat par kahin dikhaya hi nahi jata tha.
             // Crown/VIP aur emoji isse UPAR (baad mein) draw hote hain.
-            if (taken && gameId != 0L) {
-                val magicCard = com.voiceludo.app.net.MagicStore.cardOf(gameId)
-                if (magicCard.isNotBlank()) MagicCardOverlay(magicCard, photoSize = MIC_SEAT_SIZE, maxTotal = MIC_SEAT_SIZE * 1.9f)
-            }
+            // Size MAGIC_CARD_MAX tak hi (naam ke upar nahi aata); DP upar photoSize par chhoti ho chuki hai.
+            if (magicCard.isNotBlank()) MagicCardOverlay(magicCard, photoSize = MIC_SEAT_SIZE, maxTotal = MAGIC_CARD_MAX)
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe.
             // Mic seat par Official logo NAHI dikhta (sirf crown/VIP, crown thoda right side par pehle jaisa).
             // Emoji GIF ke PEECHE rakha hai (emoji overlay se pehle draw hota hai), isliye emoji chalne par crown uske neeche rehta hai.
@@ -3223,7 +3318,7 @@ private fun TrophyDialog(onDismiss: () -> Unit) {
                                     color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
-                                Text("ID: " + r.gameId, color = Color(0xFFB8B8D8), fontSize = 12.sp)
+                                GameIdLabel(r.gameId, 12.sp, Color(0xFFB8B8D8), FontWeight.Normal, prefix = "ID: ")
                             }
                             Text("\uD83D\uDC8E " + trophyFull(r.amount), color = Color(0xFF3FD3FF), fontWeight = FontWeight.Black, fontSize = 15.sp)
                         }
@@ -3840,8 +3935,8 @@ private fun ChatBodyText(
     val myGid = BackendClient.gameId
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val prefix = if (showName) line.name + ": " else ""
-    // Sticker message (GIF / face): naam + chhoti si tasveer, text nahi
-    val stk = DmSticker.parse(line.text)
+    // GIF sticker message: naam + tasveer. (Faces ab text ke andar inline aati hain, neeche — gift jaisi alag tasveer nahi.)
+    val stk = DmSticker.parse(line.text)?.takeIf { it.kind == "gif" }
     if (stk != null) {
         Row(
             modifier.clickable(enabled = !line.mine) { onReply(line) },
@@ -3875,27 +3970,40 @@ private fun ChatBodyText(
         found.sortedBy { it.first }
     }
     val mentionsMe = !line.mine && myGid != 0L && mentions.any { it.third.gameId == myGid }
-    val annotated = remember(line.text, line.name, line.mine, mentions, myGid) {
-        androidx.compose.ui.text.buildAnnotatedString {
+    // annotated = naam + message (faces inline PNG); mentionSpans = har @naam ki jagah DIKHNE wale text mein (tap ke liye)
+    // Sirf faces wala message: faces bari (28sp); text ke beech: text se thodi bari
+    val faceSize = if (onlyFaces(line.text)) 28.sp else (fontSize.value * 1.5f).sp
+    // Line ki unchai face se kam na ho (warna PNG upar-neeche ki line par chadh jati)
+    val chatLineHeight = if (onlyFaces(line.text)) 32.sp else if (hasFaces(line.text)) 22.sp else 19.sp
+    val built = remember(line.text, line.name, line.mine, mentions, myGid, faceSize) {
+        val inline = HashMap<String, androidx.compose.foundation.text.InlineTextContent>()
+        val spans = ArrayList<Triple<Int, Int, ServerMessage.PartyUser>>()
+        val ann = androidx.compose.ui.text.buildAnnotatedString {
             pushStyle(androidx.compose.ui.text.SpanStyle(color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontWeight = FontWeight.Black))
             append(prefix)
             pop()
             var cur = 0
-            for ((a, b, _) in mentions) {
-                append(line.text.substring(cur, a))
+            for ((a, b, u) in mentions) {
+                appendWithFaces(line.text.substring(cur, a), inline, faceSize)
                 // Jise mention kiya gaya uske phone par uska naam peeli patti (background) mein alag dikhta hai
                 val me = myGid != 0L && mentions.firstOrNull { it.first == a }?.third?.gameId == myGid
                 pushStyle(
                     if (me) androidx.compose.ui.text.SpanStyle(color = Color(0xFF3A2A00), background = Color(0xFFFFD84A), fontWeight = FontWeight.Black)
                     else androidx.compose.ui.text.SpanStyle(color = Color(0xFFFFD84A), fontWeight = FontWeight.Black)
                 )
+                val spanStart = length
                 append(line.text.substring(a, b))
+                spans.add(Triple(spanStart, length, u))
                 pop()
                 cur = b
             }
-            append(line.text.substring(cur))
+            appendWithFaces(line.text.substring(cur), inline, faceSize)
         }
+        Triple(ann, inline, spans)
     }
+    val annotated = built.first
+    val faceInline = built.second
+    val mentionSpans = built.third
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val hasReply = line.replyText.isNotBlank()
     // Kisi ne MUJHE reply kiya: meri screen par ye line peeli patti mein aur "replied to you" likha aata hai
@@ -3908,8 +4016,8 @@ private fun ChatBodyText(
             },
             onTap = { pos ->
                 val l = layout ?: return@detectTapGestures
-                val off = l.getOffsetForPosition(pos) - prefix.length
-                val hit = mentions.firstOrNull { off >= it.first && off < it.second }
+                val off = l.getOffsetForPosition(pos)
+                val hit = mentionSpans.firstOrNull { off >= it.first && off < it.second }
                 if (hit != null) onMentionTap(hit.third)
                 else if (!line.mine && line.text.isNotBlank()) onReply(line) // message par tap -> Reply
             }
@@ -3920,7 +4028,8 @@ private fun ChatBodyText(
     val textStyle = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(1f, 1f), 4f))
     if (!hasReply) {
         Text(
-            annotated, color = Color.White, fontSize = fontSize, fontWeight = fontWeight, style = textStyle, lineHeight = 19.sp,
+            annotated, color = Color.White, fontSize = fontSize, fontWeight = fontWeight, style = textStyle, lineHeight = chatLineHeight,
+            inlineContent = faceInline,
             onTextLayout = { layout = it; onMultiLine(it.lineCount > 1) },
             modifier = outer.then(bodyMod)
         )
@@ -3935,12 +4044,13 @@ private fun ChatBodyText(
                 Spacer(Modifier.width(6.dp))
                 Column(Modifier.padding(vertical = 3.dp)) {
                     Text("\u21A9 " + (if (replyToMe) "replied to you" else line.replyName), color = Color(0xFFFFD84A), fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(line.replyText, color = Color(0xFFD6E6F2), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    FaceInlineText(line.replyText, Color(0xFFD6E6F2), 11.sp, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(3.dp))
             Text(
-                annotated, color = Color.White, fontSize = fontSize, fontWeight = fontWeight, style = textStyle, lineHeight = 19.sp,
+                annotated, color = Color.White, fontSize = fontSize, fontWeight = fontWeight, style = textStyle, lineHeight = chatLineHeight,
+                inlineContent = faceInline,
                 onTextLayout = { layout = it; onMultiLine(it.lineCount > 1) },
                 modifier = bodyMod
             )

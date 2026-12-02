@@ -111,7 +111,7 @@ fun RoomShareDialog(roomId: String, roomName: String, roomAvatar: String, ownerG
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(f.name.ifBlank { "ID:${f.gameId}" }, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("ID:${f.gameId}", color = Color(0xFFBFF3E1), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                GameIdLabel(f.gameId, 12.sp, Color(0xFFBFF3E1), FontWeight.Bold)
                             }
                             Box(
                                 Modifier.clip(RoundedCornerShape(14.dp))

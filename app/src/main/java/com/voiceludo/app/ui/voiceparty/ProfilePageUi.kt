@@ -245,8 +245,7 @@ private fun PfInfoCard(
             Column(Modifier.width(138.dp).padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (gameId > 0) {
                     Row(Modifier.clickable { SoundManager.playClick(); onCopyId() }, verticalAlignment = Alignment.CenterVertically) {
-                        if (idBadgeTier(gameId) > 0) StyledIdText(gameId, 20.sp)
-                        else Text("ID:$gameId", color = Color(0xFF3FA383), fontSize = 15.sp, fontWeight = FontWeight.Black)
+                        GameIdLabel(gameId, 15.sp, Color(0xFF3FA383), FontWeight.Black) // chhota ID = ID badge GIF
                         Spacer(Modifier.width(4.dp))
                         if (idCopied) Text("\u2713", color = Color(0xFF2BB08C), fontSize = 14.sp, fontWeight = FontWeight.Black)
                         else Image(painterResource(R.drawable.pf_idcopy), "Copy ID", Modifier.size(16.dp, 16.dp))
@@ -645,8 +644,7 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                                 },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (idBadgeTier(gameId) > 0) StyledIdText(gameId, 20.sp)
-                                else Text("ID:$gameId", color = Color(0xFF3FA383), fontSize = 15.sp, fontWeight = FontWeight.Black)
+                                GameIdLabel(gameId, 15.sp, Color(0xFF3FA383), FontWeight.Black) // chhota ID = ID badge GIF
                                 Spacer(Modifier.width(4.dp))
                                 if (idCopied) Text("\u2713", color = Color(0xFF2BB08C), fontSize = 14.sp, fontWeight = FontWeight.Black)
                                 else Image(painterResource(R.drawable.pf_idcopy), "Copy ID", Modifier.size(16.dp, 16.dp))

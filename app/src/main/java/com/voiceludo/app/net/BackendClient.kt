@@ -1542,6 +1542,42 @@ object BackendClient {
         })
     }
 
+    // DM voice message upload — POST /voice?token=<auth_token>, body = .m4a (AAC) bytes, max ~60 sec.
+    // Jawab {"id":"<24 hex>"} — yehi id DM token "[[VPVOICE|<id>|<sec>]]" mein jati hai (backend dm_voice.go).
+    // Callback hamesha main thread par.
+    fun uploadVoice(bytes: ByteArray, onResult: (id: String?, error: String?) -> Unit) {
+        val token = authToken
+        if (token == null) {
+            mainHandler.post { onResult(null, "Login required") }
+            return
+        }
+        val request = Request.Builder().url("$HTTP_BASE/voice?token=$token")
+            .post(bytes.toRequestBody("audio/mp4".toMediaTypeOrNull()))
+            .header("Content-Type", "audio/mp4").build()
+        val uploadClient = client.newBuilder()
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+        uploadClient.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: IOException) {
+                mainHandler.post { onResult(null, "Couldn't send the voice message. Check your internet.") }
+            }
+
+            override fun onResponse(call: okhttp3.Call, response: Response) {
+                response.use { resp ->
+                    val text = resp.body?.string()
+                    if (!resp.isSuccessful || text == null) {
+                        val msg = text?.trim()?.takeIf { it.isNotEmpty() && it.length < 200 } ?: "Couldn't send the voice message (${resp.code})"
+                        mainHandler.post { onResult(null, msg) }
+                        return
+                    }
+                    val id = try { JSONObject(text).optString("id").ifBlank { null } } catch (e: Exception) { null }
+                    mainHandler.post { if (id != null) onResult(id, null) else onResult(null, "Couldn't send the voice message") }
+                }
+            }
+        })
+    }
+
     private fun jsonArrayToIntList(a: JSONArray?): List<Int> {
         if (a == null) return emptyList()
         return (0 until a.length()).map { a.getInt(it) }

@@ -236,8 +236,7 @@ internal fun RoomUserCardSheet(
                 }.padding(horizontal = 8.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (idBadgeTier(user.gameId) > 0) StyledIdText(user.gameId, 17.sp)
-                else Text("ID:${user.gameId}", color = Color(0xFFB9BCE8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                GameIdLabel(user.gameId, 14.sp, Color(0xFFB9BCE8), FontWeight.Bold) // chhota ID = ID badge GIF
                 Spacer(Modifier.width(6.dp))
                 Text("\u2398", color = Color(0xFFB9BCE8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
