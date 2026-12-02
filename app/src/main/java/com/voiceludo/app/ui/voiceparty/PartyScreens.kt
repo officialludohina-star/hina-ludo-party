@@ -2972,14 +2972,15 @@ private const val SEAT_MUTED_OVERLAY_ALPHA = 0.55f
 private val MIC_SEAT_SIZE = 52.dp
 private val MIC_SEAT_W = 54.dp
 
-// Magic Card seat par: DP ab hamesha poori MIC_SEAT_SIZE (52dp) rehti hai — card lagne par chhoti NAHI hoti.
-// Card DP ke PEECHE draw hota hai (DP card ke upar), is liye card ka andar wala hissa DP ke neeche chhup jata hai
-// aur sirf bahar ki sajawat (phool, kaan, taj, pankh) DP ke gird nazar aati hai.
-// 70dp card = DP se har taraf ~9dp bahar. MAGIC_CARD_LIFT se card 5dp upar khiska hai: neeche seat se sirf 4dp
-// bahar (jahan naam shuru hota hai) — naam par nahi chadhta; upar ~14dp (seats ke beech ki khali jagah).
-// Seats ka faasla ~74dp hai, to 70dp card paas wali seat tak bhi nahi pohanchta.
+// Magic Card seat par: card DP ke UPAR (saamne) draw hota hai; card ka beech transparent hai to DP andar se
+// nazar aati hai. Card laga ho to DP us gol hisse jitni (MAGIC_CARD_DP_FIT), card na ho to poori 52dp.
+// 70dp card = DP se har taraf ~9dp bahar. Seats ka faasla ~74dp hai, to card paas wali seat tak nahi pohanchta.
+// MAGIC_CARD_LIFT ab 0: card ab DP ke upar hai, is liye uska gol hissa DP ke bilkul beech mein hona chahiye
+// (pehle -5dp tha — upar khiska hua frame DP ke sar ko zyada dhakta aur neeche se khali dikhta).
 private val MAGIC_CARD_MAX = 70.dp
-private val MAGIC_CARD_LIFT = (-5).dp
+private val MAGIC_CARD_LIFT = 0.dp
+// Card laga ho to DP card ke andar wale gol hisse se kitni badi ho (1.06 = 6% badi, kinara frame ke neeche chhupta hai)
+private const val MAGIC_CARD_DP_FIT = 1.06f
 
 @Composable
 private fun MicSeat(
@@ -2990,11 +2991,15 @@ private fun MicSeat(
     takeMic: PartyTakeMicEvent? = null, onClick: () -> Unit
 ) {
     // Mic seat par koi profile frame nahi dikhta (sirf DP)
-    // Magic Card laga ho tab bhi DP pehle jitni hi (MIC_SEAT_SIZE) rehti hai — pehle DP card ke beech ke gol hisse
-    // jitni (~34dp) chhoti ho jati thi. Ab card DP ke peeche lagta hai, DP ka size kabhi nahi badalta.
+    // Magic Card DP ke UPAR (saamne) lagta hai; DP card ke andar wale gol hisse mein fit hoti hai (neeche photoSize).
     // Seat ka box MIC_SEAT_SIZE hi rehta hai, is liye naam / doosri seats apni jagah se nahi hilte.
     val magicCard = if (taken && gameId != 0L) com.voiceludo.app.net.MagicStore.cardOf(gameId) else ""
-    val photoSize = MIC_SEAT_SIZE
+    // Card ab DP ke UPAR lagta hai, is liye card laga ho to DP card ke beech wale gol (transparent) hisse jitni
+    // (+6% taake kinara frame ke neeche chhupe, beech mein khali jagah na dikhe). Warna 52dp DP frame ke bahar nikalti thi.
+    // Seat ka box phir bhi MIC_SEAT_SIZE hi rehta hai — naam / doosri seats nahi hilte. Card na ho to DP pehle jaisi 52dp.
+    val photoSize = if (magicCard.isNotBlank())
+        minOf(MIC_SEAT_SIZE, MagicCatalog.photoInside(magicCard, MIC_SEAT_SIZE, MAGIC_CARD_MAX) * MAGIC_CARD_DP_FIT)
+    else MIC_SEAT_SIZE
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(MIC_SEAT_W)) {
         // Fixed MIC_SEAT_SIZE ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
         Box(modifier = Modifier.size(MIC_SEAT_SIZE), contentAlignment = Alignment.Center) {
@@ -3003,14 +3008,6 @@ private fun MicSeat(
         // nazar aata hai — bolte waqt card ripple ke peeche nahi chhupta. Ripple (80dp) card (70dp) se badi hai,
         // is liye card ke bahar ripple ka kinara phir bhi dikhta hai.
         if (taken && speaking && !muted) MicSpeakingRipple(MIC_SEAT_SIZE, royal, Modifier.requiredSize(80.dp))
-        // Magic Card: is seat wale par laga card (server party_state -> seat.magic -> MagicStore).
-        // Ripple ke BAAD (upar) aur DP se PEHLE (neeche) draw hota hai: card ripple ke saamne, DP card ke upar
-        // poori nazar aati hai, card sirf uske gird. Crown/VIP aur emoji bhi isse upar rehte hain.
-        // Size / lift pehle jaisa hi hai.
-        if (magicCard.isNotBlank()) MagicCardOverlay(
-            magicCard, photoSize = MIC_SEAT_SIZE, maxTotal = MAGIC_CARD_MAX,
-            modifier = Modifier.offset(y = MAGIC_CARD_LIFT)
-        )
         Box(
             Modifier.size(photoSize).clip(CircleShape)
                 // Baithe hue user ki DP par koi gola/ring/frame nahi — sirf DP. Khali seat par pehle jaisa.
@@ -3058,6 +3055,15 @@ private fun MicSeat(
                 )
             }
         }
+            // Magic Card: is seat wale par laga card (server party_state -> seat.magic -> MagicStore).
+            // Ab DP ke BAAD draw hota hai = DP ke UPAR (saamne), jaise asli frame lagta hai. Card ki image ka
+            // beech wala hissa transparent hai, is liye DP uske andar se nazar aati hai aur poora frame
+            // (ring + Love / Brother wali sajawat) DP ke aage rehta hai. Bolne wali ripple sab se peeche hai.
+            // Crown/VIP aur emoji card se bhi upar rehte hain. Card par click nahi lagta, DP ka click pehle jaisa chalta hai.
+            if (magicCard.isNotBlank()) MagicCardOverlay(
+                magicCard, photoSize = MIC_SEAT_SIZE, maxTotal = MAGIC_CARD_MAX,
+                modifier = Modifier.offset(y = MAGIC_CARD_LIFT)
+            )
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe.
             // Mic seat par Official logo NAHI dikhta (sirf crown/VIP, crown thoda right side par pehle jaisa).
             // Emoji GIF ke PEECHE rakha hai (emoji overlay se pehle draw hota hai), isliye emoji chalne par crown uske neeche rehta hai.

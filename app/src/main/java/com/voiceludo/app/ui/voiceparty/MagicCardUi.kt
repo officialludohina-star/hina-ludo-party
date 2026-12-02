@@ -156,8 +156,8 @@ object MagicCatalog {
 }
 
 // DP ke gird laga Magic Card. photoSize = DP ka size; card uske ird gird bahar tak faila hota hai (maxTotal se bada nahi).
-// Box ke andar centre mein rakho. Mic seat par card DP se PEHLE draw hota hai (DP ke peeche), is liye DP poore size
-// par rehti hai aur card use dhakta nahi. (photoInside sirf tab chahiye jab card DP ke UPAR draw karna ho.)
+// Box ke andar centre mein rakho. Mic seat par card DP ke BAAD draw hota hai (DP ke UPAR / saamne); card ka beech
+// transparent hai aur DP photoInside jitni rakhi jati hai taake frame ke andar fit ho.
 @Composable
 fun MagicCardOverlay(cardId: String, photoSize: Dp, maxTotal: Dp, modifier: Modifier = Modifier) {
     if (cardId.isBlank()) return
