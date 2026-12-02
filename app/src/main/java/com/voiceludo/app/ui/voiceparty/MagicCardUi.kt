@@ -1,0 +1,267 @@
+package com.voiceludo.app.ui.voiceparty
+
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.voiceludo.app.R
+import com.voiceludo.app.audio.SoundManager
+import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.net.MagicItem
+import com.voiceludo.app.net.MagicStore
+import com.voiceludo.app.net.ServerMessage
+import com.voiceludo.app.ui.common.AsyncImage
+
+// ============================================================================
+// Magic Card
+//   Room mein kisi ki DP par tap -> "Magic Card" -> card chuno -> "Use" -> diamonds katte hain (server) ->
+//   card us user ki MIC SEAT ki DP par laga sab ko dikhta hai (jab tak wo mic par baitha hai).
+//   Apne par bhi laga sakte ho. Jo mic par nahi, us par nahi lagta.
+// Images: assets/magic/m001.webp .. m071.webp (transparent, square, DP ka gol hissa beech mein; MagicCatalog.inner = us gol hisse ka size).
+// ============================================================================
+object MagicCatalog {
+    private val innerById: Map<String, Float> = mapOf(
+        "m001" to 0.554f,
+        "m002" to 0.601f,
+        "m003" to 0.539f,
+        "m004" to 0.604f,
+        "m005" to 0.473f,
+        "m006" to 0.545f,
+        "m007" to 0.62f,
+        "m008" to 0.529f,
+        "m009" to 0.421f,
+        "m010" to 0.661f,
+        "m011" to 0.471f,
+        "m012" to 0.556f,
+        "m013" to 0.563f,
+        "m014" to 0.457f,
+        "m015" to 0.471f,
+        "m016" to 0.607f,
+        "m017" to 0.508f,
+        "m018" to 0.551f,
+        "m019" to 0.498f,
+        "m020" to 0.64f,
+        "m021" to 0.619f,
+        "m022" to 0.458f,
+        "m023" to 0.491f,
+        "m024" to 0.601f,
+        "m025" to 0.531f,
+        "m026" to 0.502f,
+        "m027" to 0.43f,
+        "m028" to 0.62f,
+        "m029" to 0.557f,
+        "m030" to 0.522f,
+        "m031" to 0.469f,
+        "m032" to 0.62f,
+        "m033" to 0.49f,
+        "m034" to 0.434f,
+        "m035" to 0.504f,
+        "m036" to 0.515f,
+        "m037" to 0.62f,
+        "m038" to 0.458f,
+        "m039" to 0.657f,
+        "m040" to 0.62f,
+        "m041" to 0.558f,
+        "m042" to 0.509f,
+        "m043" to 0.62f,
+        "m044" to 0.492f,
+        "m045" to 0.491f,
+        "m046" to 0.594f,
+        "m047" to 0.574f,
+        "m048" to 0.614f,
+        "m049" to 0.568f,
+        "m050" to 0.474f,
+        "m051" to 0.472f,
+        "m052" to 0.41f,
+        "m053" to 0.481f,
+        "m054" to 0.564f,
+        "m055" to 0.62f,
+        "m056" to 0.558f,
+        "m057" to 0.485f,
+        "m058" to 0.689f,
+        "m059" to 0.585f,
+        "m060" to 0.484f,
+        "m061" to 0.545f,
+        "m062" to 0.638f,
+        "m063" to 0.578f,
+        "m064" to 0.648f,
+        "m065" to 0.359f,
+        "m066" to 0.706f,
+        "m067" to 0.634f,
+        "m068" to 0.464f,
+        "m069" to 0.51f,
+        "m070" to 0.545f,
+        "m071" to 0.624f
+    )
+
+    fun asset(id: String) = "file:///android_asset/magic/$id.webp"
+    // Card ke beech ki gol jagah (DP) card ke poore size ka kitna hissa hai
+    fun inner(id: String): Float = innerById[id] ?: 0.58f
+}
+
+// DP ke upar laga Magic Card. photoSize = DP ka size; card uske ird gird bahar tak faila hota hai (maxTotal se bada nahi).
+// Box ke andar centre mein rakho.
+@Composable
+fun MagicCardOverlay(cardId: String, photoSize: Dp, maxTotal: Dp, modifier: Modifier = Modifier) {
+    if (cardId.isBlank()) return
+    val total = minOf(photoSize / MagicCatalog.inner(cardId), maxTotal)
+    AsyncImage(
+        model = MagicCatalog.asset(cardId), contentDescription = null,
+        modifier = modifier.requiredSize(total), contentScale = ContentScale.Fit
+    )
+}
+
+private val McPanelTop = Color(0xFF101D23)
+private val McPanelBottom = Color(0xFF192844)
+private val McTile = Color(0xFF173A5E)
+private val McTileLine = Color(0xFF2C6AA3)
+private val McGold = Color(0xFFFFD84A)
+
+@Composable
+private fun McPrice(price: Long) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.pf_diamond), null, Modifier.size(14.dp), contentScale = ContentScale.Fit)
+        Spacer(Modifier.width(3.dp))
+        Text("$price", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+// Neeche se khulne wali Magic Card list. target = jis user par lagana hai (mic par baitha hua).
+@Composable
+internal fun MagicCardSheet(targetName: String, targetGameId: Long, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var picked by remember { mutableStateOf<MagicItem?>(null) }
+    val maxH = (LocalConfiguration.current.screenHeightDp * 0.7f).dp
+
+    DisposableEffect(Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m ->
+            when {
+                // Server ne mana kiya (diamonds kam / user mic se utar gaya ...) -> toast
+                m is ServerMessage.Err -> main.post { Toast.makeText(context, m.message, Toast.LENGTH_SHORT).show() }
+            }
+        }
+        BackendClient.addListener(l)
+        BackendClient.magicList() // qeemat server se (100 / 170, panel se badal sakti hai)
+        onDispose { BackendClient.removeListener(l) }
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(Color(0xB0000000))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            Modifier.fillMaxWidth().background(McPanelTop).navigationBarsPadding()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                .padding(horizontal = 12.dp).padding(top = 14.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Magic Card", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Text(
+                "For $targetName", color = Color(0xFFB9BCE8), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(10.dp))
+            val cards = MagicStore.cards
+            if (cards.isEmpty()) {
+                Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                    Text(if (MagicStore.loaded) "No Magic Cards right now" else "Loading...", color = Color(0xFFB9BCE8), fontSize = 14.sp)
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxWidth().height(maxH),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(cards, key = { it.id }) { c ->
+                        val sel = picked?.id == c.id
+                        Column(
+                            Modifier.clip(RoundedCornerShape(12.dp)).background(if (sel) Color(0xFF24518A) else McTile)
+                                .border(if (sel) 2.dp else 1.dp, if (sel) McGold else McTileLine, RoundedCornerShape(12.dp))
+                                .clickable { SoundManager.playClick(); picked = c }.padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            AsyncImage(
+                                model = MagicCatalog.asset(c.id), contentDescription = null,
+                                modifier = Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Fit
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            McPrice(c.price)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            // Use button: card chuna ho tabhi; qeemat dikhti hai
+            val p = picked
+            Box(
+                Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(23.dp))
+                    .background(if (p != null) Color(0xFF2FA4FF) else Color(0xFF3A4A5E))
+                    .clickable(enabled = p != null) {
+                        SoundManager.playClick()
+                        if (p != null) {
+                            BackendClient.magicUse(p.id, targetGameId)
+                            onDismiss()
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (p != null) "Use" else "Choose a card", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                    if (p != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Image(painterResource(R.drawable.pf_diamond), null, Modifier.size(16.dp), contentScale = ContentScale.Fit)
+                        Spacer(Modifier.width(3.dp))
+                        Text("${p.price}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+        }
+    }
+}
