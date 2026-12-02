@@ -52,6 +52,11 @@ object SessionStore {
     fun getCoins(context: Context): Long = prefs(context).getLong("coins", 0)
     fun getDiamonds(context: Context): Long = prefs(context).getLong("diamonds", 0)
 
+    // Admin ne naam badla: saved session mein bhi naya naam.
+    fun saveName(context: Context, name: String) {
+        if (name.isNotBlank()) prefs(context).edit().putString("name", name).apply()
+    }
+
     // Sirf DP badli / hat gayi (Official ki report): saved session mein bhi purani DP na rahe.
     fun saveAvatar(context: Context, avatar: String) {
         prefs(context).edit().putString("avatar", avatar).apply()

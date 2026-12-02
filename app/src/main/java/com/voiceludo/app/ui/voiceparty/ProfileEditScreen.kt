@@ -120,12 +120,15 @@ private val CardFieldBoxBorder = Color(0xFFd7ecdf)
 fun ProfileEditScreen(navController: NavController) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var profile by remember { mutableStateOf(ProfileStore.get(context)) }
+    // dpVersion key: admin ne naam / DP badli to khuli screen bhi phone mein save hui nayi profile foran dikhaye
+    var profile by remember(BackendClient.dpVersion) { mutableStateOf(ProfileStore.get(context)) }
     // Game ID — bekend se milta hai (BackendClient.gameId). Agar kisi wajah se
     // abhi tak load nahi hui (jaise app dobara khuli aur auth response ka
     // intezar hai), to locally save ki hui id (SessionStore) fallback ke
     // taur par dikha dete hain.
-    val gameId = remember {
+    // dpVersion key: admin ne ID badla ("game_id_changed") to yeh screen khuli ho tab bhi naya ID + uski GIF foran
+    // (pehle bina key ke remember tha — purana ID atka rehta tha, GIF tab tak nahi aati thi jab tak screen dobara na khule).
+    val gameId = remember(BackendClient.dpVersion) {
         BackendClient.gameId.takeIf { it > 0 }
             ?: com.voiceludo.app.net.SessionStore.getGameId(context)
     }

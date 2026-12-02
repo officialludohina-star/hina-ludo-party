@@ -95,7 +95,10 @@ data class AppConfig(
     val gifts: List<GiftCfg> = emptyList(),
     val buttons: List<ButtonCfg> = emptyList(),
     val screens: Map<String, ScreenCfg> = emptyMap(),
-    val settings: Map<String, String> = emptyMap()
+    val settings: Map<String, String> = emptyMap(),
+    // Admin "Custom ID" page par kisi user ke ID ke liye khud chuni hui GIF: game ID -> 0 (koi GIF nahi) / 1..3 (ID badge GIF N).
+    // Jo ID is list mein nahi, us par pehle jaisa digits wala niyam (idbadge_max1..3) lagta hai.
+    val idBadges: Map<Long, Int> = emptyMap()
 )
 
 object AppConfigStore {
@@ -351,13 +354,23 @@ object AppConfigStore {
             so.keys().forEach { k -> settings[k] = so.optString(k, "") }
         }
 
+        val idBadges = HashMap<Long, Int>()
+        o.optJSONObject("idBadges")?.let { bo ->
+            bo.keys().forEach { k ->
+                val id = k.toLongOrNull() ?: return@forEach
+                val t = bo.optInt(k, -1)
+                if (id > 0L && t in 0..3) idBadges[id] = t
+            }
+        }
+
         AppConfig(
             version = o.optLong("version", 0),
             elements = els,
             gifts = gifts,
             buttons = buttons,
             screens = screens,
-            settings = settings
+            settings = settings,
+            idBadges = idBadges
         )
     } catch (e: Exception) {
         Log.e(TAG, "config parse error: ${e.message}")

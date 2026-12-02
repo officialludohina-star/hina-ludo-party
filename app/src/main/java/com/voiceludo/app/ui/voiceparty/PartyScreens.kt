@@ -568,6 +568,13 @@ private val ID_BADGE_DEFAULT_MAX = mapOf(1 to 99_999L, 2 to 9_999L, 3 to 999L)
 // needImage = true: sirf wo tier jiski GIF admin mein lagi ho (khali GIF wala tier agle tier ko na roke).
 internal fun idBadgeTier(gameId: Long, needImage: Boolean = false): Int {
     if (gameId <= 0L) return 0
+    // Admin ne "Custom ID" page par is ID ke liye GIF khud chuni ho to wohi (digits ka niyam nahi lagta).
+    // 0 = admin ne "koi GIF nahi" chuna. Chuni hui GIF ki image khali ho to sada ID (koi aur GIF nahi lagti).
+    AppConfigStore.config.idBadges[gameId]?.let { pick ->
+        if (pick !in 1..3) return 0
+        if (needImage && AppConfigStore.element("idBadge$pick").image.isBlank()) return 0
+        return pick
+    }
     var best = 0
     var bestMax = Long.MAX_VALUE
     for (t in 1..3) {
@@ -2965,10 +2972,14 @@ private const val SEAT_MUTED_OVERLAY_ALPHA = 0.55f
 private val MIC_SEAT_SIZE = 52.dp
 private val MIC_SEAT_W = 54.dp
 
-// Magic Card ka zyada se zyada size seat par. Card ki art 512px image ke kinaron tak hoti hai, to 62dp card
-// seat (52dp) se har taraf sirf ~5dp bahar jata hai: neeche naam (seat se 4dp neeche) par nahi chadhta,
-// aur paas wali seat tak nahi pohanchta. Pehle 52*1.9 = ~99dp tha — naam aur DP dono dhak leta tha.
-private val MAGIC_CARD_MAX = 62.dp
+// Magic Card seat par: DP ab hamesha poori MIC_SEAT_SIZE (52dp) rehti hai — card lagne par chhoti NAHI hoti.
+// Card DP ke PEECHE draw hota hai (DP card ke upar), is liye card ka andar wala hissa DP ke neeche chhup jata hai
+// aur sirf bahar ki sajawat (phool, kaan, taj, pankh) DP ke gird nazar aati hai.
+// 70dp card = DP se har taraf ~9dp bahar. MAGIC_CARD_LIFT se card 5dp upar khiska hai: neeche seat se sirf 4dp
+// bahar (jahan naam shuru hota hai) — naam par nahi chadhta; upar ~14dp (seats ke beech ki khali jagah).
+// Seats ka faasla ~74dp hai, to 70dp card paas wali seat tak bhi nahi pohanchta.
+private val MAGIC_CARD_MAX = 70.dp
+private val MAGIC_CARD_LIFT = (-5).dp
 
 @Composable
 private fun MicSeat(
@@ -2979,14 +2990,23 @@ private fun MicSeat(
     takeMic: PartyTakeMicEvent? = null, onClick: () -> Unit
 ) {
     // Mic seat par koi profile frame nahi dikhta (sirf DP)
-    // Magic Card laga ho to DP chhoti ho kar card ke beech wale gol hisse mein fit hoti hai (card DP ko nahi dhakta).
-    // Seat ka box phir bhi MIC_SEAT_SIZE hi rehta hai, is liye naam / doosri seats apni jagah se nahi hilte.
+    // Magic Card laga ho tab bhi DP pehle jitni hi (MIC_SEAT_SIZE) rehti hai — pehle DP card ke beech ke gol hisse
+    // jitni (~34dp) chhoti ho jati thi. Ab card DP ke peeche lagta hai, DP ka size kabhi nahi badalta.
+    // Seat ka box MIC_SEAT_SIZE hi rehta hai, is liye naam / doosri seats apni jagah se nahi hilte.
     val magicCard = if (taken && gameId != 0L) com.voiceludo.app.net.MagicStore.cardOf(gameId) else ""
-    val photoSize = MagicCatalog.photoInside(magicCard, MIC_SEAT_SIZE, MAGIC_CARD_MAX)
+    val photoSize = MIC_SEAT_SIZE
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(MIC_SEAT_W)) {
         // Fixed MIC_SEAT_SIZE ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
         Box(modifier = Modifier.size(MIC_SEAT_SIZE), contentAlignment = Alignment.Center) {
+        // Magic Card: is seat wale par laga card (server party_state -> seat.magic -> MagicStore).
+        // DP aur awaaz wali ripple se PEHLE draw hota hai = sab se peeche: DP poori nazar aati hai, card sirf uske gird.
+        // Crown/VIP aur emoji bhi isse upar rehte hain.
+        if (magicCard.isNotBlank()) MagicCardOverlay(
+            magicCard, photoSize = MIC_SEAT_SIZE, maxTotal = MAGIC_CARD_MAX,
+            modifier = Modifier.offset(y = MAGIC_CARD_LIFT)
+        )
         // Jiski awaaz aa rahi ho uski DP ke around sirf on_mic.svga chalti hai; mic off / chup ho to band
+        // (card ke upar draw hoti hai, is liye card laga ho tab bhi awaaz wali roshni pehle jaisi nazar aati hai)
         if (taken && speaking && !muted) MicSpeakingRipple(MIC_SEAT_SIZE, royal, Modifier.requiredSize(80.dp))
         Box(
             Modifier.size(photoSize).clip(CircleShape)
@@ -3035,11 +3055,6 @@ private fun MicSeat(
                 )
             }
         }
-            // Magic Card: is seat wale par laga card DP ke gird (server party_state -> seat.magic -> MagicStore).
-            // Pehle card kharida to jata tha (diamonds katte the) lekin seat par kahin dikhaya hi nahi jata tha.
-            // Crown/VIP aur emoji isse UPAR (baad mein) draw hote hain.
-            // Size MAGIC_CARD_MAX tak hi (naam ke upar nahi aata); DP upar photoSize par chhoti ho chuki hai.
-            if (magicCard.isNotBlank()) MagicCardOverlay(magicCard, photoSize = MIC_SEAT_SIZE, maxTotal = MAGIC_CARD_MAX)
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe.
             // Mic seat par Official logo NAHI dikhta (sirf crown/VIP, crown thoda right side par pehle jaisa).
             // Emoji GIF ke PEECHE rakha hai (emoji overlay se pehle draw hota hai), isliye emoji chalne par crown uske neeche rehta hai.

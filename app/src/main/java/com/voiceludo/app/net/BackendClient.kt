@@ -565,6 +565,20 @@ object BackendClient {
         mainHandler.post { dpVersion++ }
     }
 
+    // Admin ne mera naam badla (New Users > All): saari local copies + screens foran naye naam par
+    private fun applyOwnNameFromAdmin(name: String) {
+        val n = name.trim()
+        if (n.isEmpty()) return
+        myName = n
+        val ctx = ClientCache.appContext()
+        if (ctx != null) {
+            com.voiceludo.app.ui.voiceparty.ProfileStore.saveName(ctx, n)
+            SessionStore.saveName(ctx, n)
+        }
+        ClientCache.onProfileEdited()
+        mainHandler.post { dpVersion++ }
+    }
+
     // Server ne meri DP hata di (disabled = true) ya wapas lauta di (disabled = false): phone ki saari local copies theek karo.
     private fun applyOwnDpFromServer(avatar: String, disabled: Boolean) {
         dpDisabled = disabled
@@ -2231,7 +2245,9 @@ object BackendClient {
                     null
                 }
                 "profile" -> {
-                    if (obj.has("dp_disabled")) applyOwnDpFromServer(obj.optString("avatar"), obj.optBoolean("dp_disabled"))
+                    // Admin ne "New Users > All" se mera naam badla: phone par bhi foran naya naam
+                    if (obj.optBoolean("name_admin", false)) applyOwnNameFromAdmin(obj.optString("name"))
+                    else if (obj.has("dp_disabled")) applyOwnDpFromServer(obj.optString("avatar"), obj.optBoolean("dp_disabled"))
                     else if (obj.optBoolean("dp_admin", false)) applyOwnDpFromAdmin(obj.optString("avatar")) // admin ne meri DP hatayi / badli
                     null
                 }

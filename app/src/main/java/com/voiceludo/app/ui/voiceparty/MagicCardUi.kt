@@ -155,8 +155,9 @@ object MagicCatalog {
         if (id.isBlank()) photoSize else minOf(photoSize, total(id, photoSize, maxTotal) * inner(id))
 }
 
-// DP ke upar laga Magic Card. photoSize = DP ka size; card uske ird gird bahar tak faila hota hai (maxTotal se bada nahi).
-// Box ke andar centre mein rakho. DP khud MagicCatalog.photoInside(...) size par draw karo, warna card DP ko dhak leta hai.
+// DP ke gird laga Magic Card. photoSize = DP ka size; card uske ird gird bahar tak faila hota hai (maxTotal se bada nahi).
+// Box ke andar centre mein rakho. Mic seat par card DP se PEHLE draw hota hai (DP ke peeche), is liye DP poore size
+// par rehti hai aur card use dhakta nahi. (photoInside sirf tab chahiye jab card DP ke UPAR draw karna ho.)
 @Composable
 fun MagicCardOverlay(cardId: String, photoSize: Dp, maxTotal: Dp, modifier: Modifier = Modifier) {
     if (cardId.isBlank()) return
