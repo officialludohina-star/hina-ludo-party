@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Crash ho to error file mein (agli baar khulne par screen par dikhta hai) — CrashCatcher.kt
         CrashCatcher.install(this)
+        CrashCatcher.activityRef = java.lang.ref.WeakReference(this)
         // Android ne background mein app (process) band kar diya ho to wapas aane par purani screen (room / game)
         // khali memory ke saath restore hoti thi aur app crash ("Close app") ho jati thi. Ab aisi halat mein
         // app saaf shuru hoti hai (splash -> auto login -> home). Sirf process zinda rehte hue activity bani ho to
@@ -171,7 +172,7 @@ class MainActivity : ComponentActivity() {
             }
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.35)
+                    .maxSizePercent(0.20) // 0.35 sasti (kam RAM) phones par GIF/SVGA ke sath OutOfMemory -> "Close app" deta tha
                     .build()
             }
             .diskCache {
@@ -204,6 +205,7 @@ class MainActivity : ComponentActivity() {
                     val navEntry by navController.currentBackStackEntryAsState()
                     var hadNavEntry by remember { mutableStateOf(false) }
                     androidx.compose.runtime.LaunchedEffect(navEntry) {
+                        CrashCatcher.screen = navEntry?.destination?.route ?: ""
                         if (navEntry != null) {
                             hadNavEntry = true
                         } else if (hadNavEntry) {
@@ -489,8 +491,23 @@ class MainActivity : ComponentActivity() {
         runCatching { AppConfigStore.refresh() }
     }
 
+    // Phone ki RAM kam pad rahi ho to images ki memory cache khali karo — warna kam RAM wale phones par
+    // OutOfMemory se app khud band ho jati hai (kuch bhi tap karte hi "Close app").
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            runCatching { Coil.imageLoader(this).memoryCache?.clear() }
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        runCatching { Coil.imageLoader(this).memoryCache?.clear() }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        if (CrashCatcher.activityRef?.get() === this) CrashCatcher.activityRef = null
         // Back / band hote waqt release ke dauran koi exception ho to bhi crash na ho
         runCatching { com.voiceludo.app.audio.SoundManager.release() }
         runCatching { com.voiceludo.app.ui.voiceparty.youtube.YouTubeRoomHostHolder.destroy() }

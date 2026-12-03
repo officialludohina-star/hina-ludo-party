@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -146,10 +148,20 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
     var recording by remember { mutableStateOf(false) }
     var recSec by remember { mutableStateOf(0) }
     var sendingVoice by remember { mutableStateOf(false) }
+    var startingRec by remember { mutableStateOf(false) }
+    val recScope = rememberCoroutineScope()
     val startRec: () -> Unit = {
-        DmVoicePlayer.stop()
-        if (DmVoiceRecorder.start(context)) { recSec = 0; recording = true }
-        else toastMsg("Couldn't start recording. If your room mic is on, turn it off and try again.")
+        if (!startingRec && !recording) {
+            DmVoicePlayer.stop()
+            startingRec = true
+            recScope.launch {
+                // Room ka mic chal raha ho to pehle use chhudwao (warna recording khamosh aati hai), phir record
+                if (DmVoiceRecorder.holdRoomMic()) delay(250)
+                startingRec = false
+                if (DmVoiceRecorder.start(context)) { recSec = 0; recording = true }
+                else toastMsg("Couldn't start recording. Please try again.")
+            }
+        }
     }
     val finishRec: (Boolean) -> Unit = { sendIt ->
         recording = false

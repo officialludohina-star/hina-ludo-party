@@ -217,21 +217,26 @@ fun PkScoreBar(red: Long, blue: Long, modifier: Modifier = Modifier) {
 
 // Seat ke neeche gift ka dabba: gift icon + kitne points mile (0 bhi dikhta hai). PK Battle aur Gift Scoring dono yahi pill use karte hain.
 @Composable
-private fun PkPillBody(score: Long, red: Boolean, modifier: Modifier = Modifier) {
+// compact = PK board (4 player) ka chhota pill — bada pill neeche wali DP ke upar chadh jata tha.
+private fun PkPillBody(score: Long, red: Boolean, modifier: Modifier = Modifier, compact: Boolean = false) {
     val fill = if (red) Color(0xE6C93A68) else Color(0xE63A6FD0)
     val rim = if (red) Color(0xFFFF9DBB) else Color(0xFF9CC4FF)
+    val corner = if (compact) 8.dp else 12.dp
     Row(
         modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(corner))
             .background(fill)
-            .border(BorderStroke(1.dp, rim.copy(alpha = 0.55f)), RoundedCornerShape(12.dp))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .border(BorderStroke(1.dp, rim.copy(alpha = 0.55f)), RoundedCornerShape(corner))
+            .padding(horizontal = if (compact) 5.dp else 8.dp, vertical = if (compact) 0.dp else 2.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Image(painterResource(R.drawable.yalla_room_gift), null, Modifier.size(14.dp), contentScale = ContentScale.Fit)
-        Spacer(Modifier.width(3.dp))
-        Text(pkCompact(score), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+        Image(painterResource(R.drawable.yalla_room_gift), null, Modifier.size(if (compact) 10.dp else 14.dp), contentScale = ContentScale.Fit)
+        Spacer(Modifier.width(if (compact) 2.dp else 3.dp))
+        Text(
+            pkCompact(score), color = Color.White, fontSize = if (compact) 9.sp else 12.sp, lineHeight = if (compact) 12.sp else 16.sp,
+            fontWeight = FontWeight.Black, maxLines = 1, softWrap = false
+        )
     }
 }
 
@@ -253,11 +258,12 @@ fun PkGiftPill(score: Long, red: Boolean, trackKey: Int? = null) {
     DisposableEffect(trackKey) { onDispose { PkPillTracker.pills.remove(trackKey) } }
     PkPillBody(
         score, red,
-        Modifier
+        compact = true,
+        modifier = Modifier
             .alpha(0f)
-            .padding(top = 3.dp)
+            .padding(top = 1.dp)
             .wrapContentWidth(unbounded = true)
-            .widthIn(min = 52.dp)
+            .widthIn(min = 36.dp)
             .onGloballyPositioned { c ->
                 val r = c.boundsInWindow()
                 val old = PkPillTracker.pills[trackKey]
@@ -280,7 +286,8 @@ fun PkPillTopLayer() {
             key(k) {
                 PkPillBody(
                     p.score, p.red,
-                    Modifier
+                    compact = true,
+                    modifier = Modifier
                         .offset { IntOffset((p.x - origin.x).toInt(), (p.y - origin.y).toInt()) }
                         .width(with(d) { p.w.toDp() })
                 )

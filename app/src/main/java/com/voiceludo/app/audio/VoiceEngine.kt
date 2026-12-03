@@ -116,7 +116,7 @@ object VoiceEngine {
         if (!running) {
             running = true
             roomMuted = false
-            muted = !micOn
+            muted = !micOn || dmPause
             routeAudio(app)
             main.post(sweeper)
         }
@@ -132,7 +132,7 @@ object VoiceEngine {
         hasPermission = granted
         if (granted && running) {
             micOn = true
-            muted = false
+            muted = dmPause
             startCapture()
             // Permission ab mili hai: service ko microphone type ke sath dobara declare karo.
             VoiceService.ensureRunning(context.applicationContext)
@@ -159,12 +159,24 @@ object VoiceEngine {
     // Mic on/off. Naya effective status wapis deta hai (permission na ho to false).
     fun setMic(on: Boolean): Boolean {
         micOn = on
-        muted = !on
+        muted = !on || dmPause
         if (!on) selfLevelUntil = 0L
         return micEffective
     }
 
     fun toggleMic(): Boolean = setMic(!micOn)
+
+    // Room / game ki awaz chal rahi hai (MODE_IN_COMMUNICATION) ya nahi — DM voice isi se apna rasta chunti hai.
+    val isRunning: Boolean get() = running
+
+    // DM voice message record karte waqt room ka mic thori der ke liye band (user ka mic-on setting nahi badalta).
+    // Wajah: room ka AudioRecord (VOICE_COMMUNICATION) mic pakde rakhta hai -> Android 10+ par DM ki recording
+    // mein sirf khamoshi aati thi (saamne wale ko kuch sunai nahi deta tha), aur DM ki baat room mein bhi chali jati thi.
+    @Volatile private var dmPause = false
+    fun pauseForDmRecording(pause: Boolean) {
+        dmPause = pause
+        muted = !micOn || pause
+    }
 
     // ------------------------------------------------------------------
     // Awaz ka rasta (headphone / bluetooth / speaker)

@@ -73,3 +73,53 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
 - Qeemat: admin > Coming soon > "Diamonds price" (khali = default: banner 3000, card 5000, gaadi 10000; 0 = muft; off = na bikay).
 - Room mein: khareeda banner aate waqt chalta hai (DP + naam ke saath), gaadi poori screen par ~6 sec, profile card DP par tap wale card ke peeche.
 - Backend: soon_items.go (soon_get / soon_buy / soon_use), party_join mein "vehicle", party_user_card mein "card".
+
+## NAYA (3 Dec 2026 — raat): DM voice message + crash fix
+
+### DM voice message (kisi ko sunai deta tha, kisi ko nahi)
+- Wajah 1 (sab se badi): user room mein ho (room "Keep" / background mein chal raha ho) to room ka mic phone ka mic pakde rakhta tha.
+  DM recording mein sirf khamoshi jati thi -> saamne wale ko kuch sunai nahi deta tha (aur DM ki baat room mein bhi ja sakti thi).
+  Ab DM record karte waqt room ka mic thori der ke liye ruk jata hai, recording khatam hote hi wapas (VoiceEngine.pauseForDmRecording).
+- Wajah 2: clip seedha URL se stream hoti thi; .m4a ka index file ke aakhir mein hota hai, kai phones / kamzor net par play fail.
+  Ab clip pehle poori download (cache) hoti hai phir bajti hai. Dobara tap = foran.
+- Wajah 3: room chal raha ho (call mode) to MEDIA awaz kai phones par dab jati thi. Ab call mode mein clip call ke raste / volume se bajti hai.
+- Volume bilkul zero ho to "turn up the volume" ka message.
+- Khali (khamosh) recording ab bheji nahi jati ("Voice message is too short").
+
+### Crash ("Close app")
+- android:largeHeap="true", images ki memory cache 35% -> 20%, RAM kam ho to cache khali (onTrimMemory). Kam RAM wale phones ke liye.
+- Baqi crash ki asal wajah ke liye: crash ke baad app dobara kholo -> laal "App crash hui thi" screen -> Copy -> bhejo.
+- Voice clip download par bhi login token jata hai (server GET par token maange to bhi chale). Upload ka token URL-encode.
+- Error message ab asal wajah batata hai (pehle har play error par "no longer available" aata tha, chahe asal masla net / server ho).
+
+### Backend (backend-admin.zip) — dm_voice.go
+- Voice upload pehle Mongo ki 380 MB hadd (gift video chunks wali, mongoHasRoom) par ruk jata tha — DB us se bada ho to SAB users ko
+  "Voice messages are not available right now" aur koi voice nahi jati. Ab voice ki apni hadd 480 MB.
+- Naya: GET /voice/status — browser mein kholo: mongo_connected, mongo_size_mb, voice_upload_ok.
+- Railway Logs mein "dm_voice: upload blocked" likha aaye to wajah wahin likhi hoti hai.
+
+## NAYA (3 Dec 2026 — raat 8 baje): CRASH FIX + crash ki khud-ba-khud report
+
+### Asli crash (Infinix X6525, Android 13 ki report se)
+- Error: ForegroundServiceDidNotStartInTimeException — VoiceService (room/game ki awaz ki service).
+- Wajah: room / game mein aate hi app startForegroundService() chalati thi; Android 5-10 sec mein startForeground() maangta hai.
+  Sasti phone par us waqt main thread busy ho, ya user aate hi room chhod de, to service waqt par foreground nahi banti
+  aur Android POORI app band kar deta tha ("Close app").
+- Fix (VoiceService.kt): app saamne ho to sada startService() (koi time-limit nahi), sirf background mein purana raasta.
+  startForeground se pehle room chhoda to service foreground ban kar khud band hoti hai. Notification mein masla aaye to bhi
+  startForeground zaroor chalta hai.
+
+### App band hone se bachao (CrashCatcher.kt)
+- Kisi button / screen mein error aaye to app band NAHI hoti: error pakda jata hai, app saaf dobara khulti hai (splash -> home).
+  60 sec mein 4 baar error = asli crash (loop se bachne ke liye).
+- Har error ki report khud server par (POST /crash) — users ko copy karna nahi padta. Report mein phone, version aur SCREEN ka naam.
+
+### Backend
+- crash_report.go: POST /crash, admin page /admin/crashes (ADMIN_TOKEN maangta hai): kaun sa error kitni baar, kitne users, kaun se phone.
+- /voice/status mein ab "room_game_voice": voice server main server se kitni baar poochta hai aur kya jawab milta hai
+  (verify_forbidden badhe = dono Railway services ka API_SECRET alag; last_verify_seconds_ago = -1 = voice server main tak pahunch hi nahi raha).
+
+## NAYA (3 Dec 2026 — raat 9 baje): PK Battle gift pill chhota
+- PK board (4 player) mein har seat ke neeche wala gift count pill chhota: icon 14 -> 10 dp, number 12 -> 9 sp,
+  min chaurai 52 -> 36 dp, upar-neeche ki padding hata di. Ab neeche wali DP ke upar nahi chadhta.
+- Gift Scoring aur PK Result screen ka pill pehle jaisa (badla nahi). Size badalna ho to PkBattleUi.kt > PkPillBody (compact).

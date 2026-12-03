@@ -81,6 +81,11 @@ class VoiceService : Service() {
             }
             else -> {
                 enterForeground(withProjection = musicRunning)
+                if (stopWanted) { // room isi beech chhod diya gaya — ab (startForeground ke baad) band karna mehfooz hai
+                    stopForegroundCompat()
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 acquireWakeLock()
             }
         }
@@ -90,6 +95,22 @@ class VoiceService : Service() {
     // ---------------- foreground + notification ----------------
 
     private fun enterForeground(withProjection: Boolean) {
+        try {
+            enterForegroundInner(withProjection)
+        } catch (e: Exception) {
+            Log.w(TAG, "enterForeground error: ${e.message}")
+            // Notification / channel mein koi masla aaye to bhi startForeground ZAROOR (sab se saada notification ke sath)
+            try {
+                val n = NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("VOICE LUDO PARTY").build()
+                startForeground(NOTIF_ID, n)
+            } catch (_: Exception) { }
+        } finally {
+            fgPending = false
+        }
+    }
+
+    private fun enterForegroundInner(withProjection: Boolean) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL_ID) == null) {
             val ch = NotificationChannel(CHANNEL_ID, "Voice room", NotificationManager.IMPORTANCE_LOW)
@@ -292,6 +313,7 @@ class VoiceService : Service() {
     }
 
     override fun onDestroy() {
+        fgPending = false
         stopMusicInternal()
         releaseWakeLock()
         // Service mar jaye to engine / sockets bhi band: warna mic thread, players aur audio mode atke rehte hain.
@@ -320,27 +342,56 @@ class VoiceService : Service() {
         const val EXTRA_RESULT_CODE = "rc"
         const val EXTRA_RESULT_DATA = "rd"
 
-        // Room mein aate hi (ya mic permission milte hi) service chalao / naye type ke sath dobara declare karo.
-        fun ensureRunning(ctx: Context) {
+        // CRASH FIX (ForegroundServiceDidNotStartInTimeException — Infinix / Android 13 report):
+        // startForegroundService() ke baad Android 5-10 sec mein startForeground() maangta hai, warna POORI APP band kar deta hai.
+        // Sasti phones par room khulte waqt main thread itni der busy rehta tha, ya room mein aate hi foran nikalne par
+        // service startForeground se pehle hi band ho jati thi -> "Close app".
+        // Ab: app saamne (foreground) ho to sada startService() — is mein koi time-limit / crash nahi; service khud
+        // onStartCommand mein foreground ban jati hai. Sirf app background mein ho tab startForegroundService (purana raasta).
+        @Volatile private var fgPending = false   // startForegroundService chala, abhi startForeground nahi hua
+        @Volatile private var stopWanted = false  // isi beech band karne ko kaha gaya
+
+        private fun launch(ctx: Context, i: Intent): Boolean {
             try {
-                ContextCompat.startForegroundService(ctx, Intent(ctx, VoiceService::class.java))
+                ctx.startService(i)
+                return true
+            } catch (_: Exception) {
+                // IllegalStateException: app background mein hai — sada service start nahi ho sakti
+            }
+            return try {
+                fgPending = true
+                ContextCompat.startForegroundService(ctx, i)
+                true
             } catch (e: Exception) {
-                Log.w(TAG, "ensureRunning failed: ${e.message}")
+                fgPending = false
+                Log.w(TAG, "start failed: ${e.message}")
+                false
             }
         }
 
+        // Room mein aate hi (ya mic permission milte hi) service chalao / naye type ke sath dobara declare karo.
+        fun ensureRunning(ctx: Context) {
+            stopWanted = false
+            launch(ctx, Intent(ctx, VoiceService::class.java))
+        }
+
         fun stopService(ctx: Context) {
+            stopWanted = true
+            // startForeground abhi nahi hua to band mat karo (Android crash karta) — service foreground bante hi khud band hogi
+            if (fgPending) return
             try { ctx.stopService(Intent(ctx, VoiceService::class.java)) } catch (_: Exception) {}
         }
 
         fun startMusic(ctx: Context, resultCode: Int, data: Intent) {
+            stopWanted = false
             try {
-                ContextCompat.startForegroundService(
+                val ok = launch(
                     ctx,
                     Intent(ctx, VoiceService::class.java).setAction(ACTION_START_MUSIC)
                         .putExtra(EXTRA_RESULT_CODE, resultCode)
                         .putExtra(EXTRA_RESULT_DATA, data)
                 )
+                if (!ok) MusicShare.onFailed?.invoke("Could not start music")
             } catch (e: Exception) {
                 Log.w(TAG, "startMusic failed: ${e.message}")
                 MusicShare.onFailed?.invoke("Could not start music")

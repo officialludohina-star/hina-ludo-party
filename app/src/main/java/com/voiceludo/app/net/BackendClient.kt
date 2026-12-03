@@ -1601,7 +1601,7 @@ object BackendClient {
             mainHandler.post { onResult(null, "Login required") }
             return
         }
-        val request = Request.Builder().url("$HTTP_BASE/voice?token=$token")
+        val request = Request.Builder().url("$HTTP_BASE/voice?token=" + android.net.Uri.encode(token))
             .post(bytes.toRequestBody("audio/mp4".toMediaTypeOrNull()))
             .header("Content-Type", "audio/mp4").build()
         val uploadClient = client.newBuilder()

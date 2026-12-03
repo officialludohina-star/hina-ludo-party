@@ -2,9 +2,12 @@ package com.voiceludo.app.ui.voiceparty
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -44,12 +47,21 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.voiceludo.app.R
 import com.voiceludo.app.audio.SoundManager
+import com.voiceludo.app.audio.VoiceEngine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -83,7 +95,8 @@ object DmVoice {
     fun clock(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
-// Mic se recording (ek waqt mein ek). Room ka mic chal raha ho to phone mic de nahi sakta -> start() false.
+// Mic se recording (ek waqt mein ek). Room ka mic chal raha ho to pehle use rok do (VoiceEngine.pauseForDmRecording),
+// warna Android 10+ par recording mein sirf khamoshi aati hai.
 internal object DmVoiceRecorder {
     private var rec: MediaRecorder? = null
     private var file: File? = null
@@ -91,8 +104,20 @@ internal object DmVoiceRecorder {
 
     val active: Boolean get() = rec != null
 
+    // Room ka mic DM recording ke liye roko. Room chal raha ho to true (tab mic chhutne ke liye ~250 ms ruk kar start() karo).
+    fun holdRoomMic(): Boolean {
+        val running = VoiceEngine.isRunning
+        VoiceEngine.pauseForDmRecording(true)
+        return running
+    }
+
+    private fun releaseRoomMic() {
+        VoiceEngine.pauseForDmRecording(false)
+    }
+
     fun start(ctx: Context): Boolean {
-        cancel()
+        dropCurrent()
+        VoiceEngine.pauseForDmRecording(true)
         val f = File(ctx.cacheDir, "dm_voice_${System.currentTimeMillis()}.m4a")
         val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else @Suppress("DEPRECATION") MediaRecorder()
         return try {
@@ -101,7 +126,7 @@ internal object DmVoiceRecorder {
             r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             r.setAudioChannels(1)
             r.setAudioSamplingRate(22050)
-            r.setAudioEncodingBitRate(32000) // 60 sec ~ 240KB (server max 700KB)
+            r.setAudioEncodingBitRate(32000) // 60 sec ~ 240KB (server max 700KB; Mongo ki jagah bachao)
             r.setMaxDuration(DmVoice.MAX_SECONDS * 1000 + 800) // hifazat: UI 60 sec par khud rok deti hai
             r.setOutputFile(f.absolutePath)
             r.prepare()
@@ -111,6 +136,7 @@ internal object DmVoiceRecorder {
         } catch (_: Exception) {
             try { r.release() } catch (_: Exception) { }
             f.delete()
+            releaseRoomMic()
             false
         }
     }
@@ -119,59 +145,166 @@ internal object DmVoiceRecorder {
 
     // Recording band karke (bytes, seconds) — 1 sec se chhoti / kharab ho to null.
     fun stop(): Pair<ByteArray, Int>? {
-        val r = rec ?: return null
+        val r = rec ?: run { releaseRoomMic(); return null }
         val f = file
         val ms = elapsedMs()
         rec = null; file = null
         val ok = try { r.stop(); true } catch (_: Exception) { false } // bilkul data na ho to stop() exception deta hai
         try { r.release() } catch (_: Exception) { }
+        releaseRoomMic()
         if (!ok || f == null || ms < 1000L) { f?.delete(); return null }
         val bytes = try { f.readBytes() } catch (_: Exception) { null }
         f.delete()
-        if (bytes == null || bytes.isEmpty()) return null
+        // Sirf header wali (~1 KB se kam) file = mic se kuch nahi aaya
+        if (bytes == null || bytes.size < 1024) return null
         return bytes to ((ms + 500L) / 1000L).toInt().coerceIn(1, DmVoice.MAX_SECONDS)
     }
 
-    fun cancel() {
-        val r = rec ?: return
+    private fun dropCurrent() {
+        val r = rec
         val f = file
         rec = null; file = null
-        try { r.stop() } catch (_: Exception) { }
-        try { r.release() } catch (_: Exception) { }
+        if (r != null) {
+            try { r.stop() } catch (_: Exception) { }
+            try { r.release() } catch (_: Exception) { }
+        }
         f?.delete()
+    }
+
+    // Recording radd + room ka mic wapas (user ne room mein mic on rakha tha to on hi hoga)
+    fun cancel() {
+        dropCurrent()
+        releaseRoomMic()
     }
 }
 
 // Voice bubble chalane wala (ek waqt mein ek clip; doosri par tap = pehli band).
+// Pehle MediaPlayer seedha URL se stream karta tha: MediaRecorder ki .m4a mein "moov" (index) file ke AAKHIR mein hota hai,
+// to player ko server se Range request karni padti thi — kai phones / kamzor net par yeh fail hota aur awaz nahi aati thi.
+// Ab clip pehle OkHttp se poori download (cache mein) hoti hai, phir phone ki file se bajti hai. Dobara tap = foran.
 internal object DmVoicePlayer {
     var playingId by mutableStateOf("")
         private set
     var loadingId by mutableStateOf("")
         private set
     private var mp: MediaPlayer? = null
+    private var call: Call? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val http by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
 
-    fun toggle(ref: DmVoice.Ref, onError: (String) -> Unit) {
+    private fun cacheFile(ctx: Context, id: String): File {
+        val dir = File(ctx.cacheDir, "dm_voice_rx")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "$id.m4a")
+    }
+
+    fun toggle(ctx: Context, ref: DmVoice.Ref, onError: (String) -> Unit) {
         if (playingId == ref.id || loadingId == ref.id) { stop(); return }
         stop()
+        val app = ctx.applicationContext
+        loadingId = ref.id
+        val f = cacheFile(app, ref.id)
+        if (f.exists() && f.length() > 0) { playFile(app, ref, f, onError); return }
+        trimCache(app)
+        // Login token bhi saath (server GET par token maangta ho to bhi chale; na maange to farq nahi padta)
+        val tok = com.voiceludo.app.net.BackendClient.authToken
+        val url = if (tok.isNullOrEmpty()) ref.url else ref.url + "?token=" + android.net.Uri.encode(tok)
+        val c = http.newCall(Request.Builder().url(url).build())
+        call = c
+        c.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                main.post {
+                    if (loadingId != ref.id || call.isCanceled()) return@post
+                    stop(); onError("Couldn't load the voice message. Check your internet.")
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val code = response.code
+                val ok = try {
+                    response.use { resp ->
+                        if (resp.code == 404 || resp.code == 410) false
+                        else if (!resp.isSuccessful) null
+                        else {
+                            val bytes = resp.body?.bytes()
+                            if (bytes == null || bytes.isEmpty()) null
+                            else {
+                                val tmp = File(f.parentFile, f.name + ".part")
+                                tmp.writeBytes(bytes)
+                                tmp.renameTo(f)
+                            }
+                        }
+                    }
+                } catch (_: Exception) { null }
+                main.post {
+                    if (loadingId != ref.id || call.isCanceled()) return@post
+                    when (ok) {
+                        true -> playFile(app, ref, f, onError)
+                        false -> { stop(); onError("This voice message is no longer available") }
+                        else -> { stop(); onError("Couldn't load the voice message (code $code). Try again.") }
+                    }
+                }
+            }
+        })
+    }
+
+    private fun playFile(ctx: Context, ref: DmVoice.Ref, f: File, onError: (String) -> Unit) {
         val p = MediaPlayer()
         mp = p
-        loadingId = ref.id
+        // Room / game ki awaz chal rahi ho (call mode) to clip bhi usi rasta + volume se bajao — warna kai phones par
+        // MEDIA awaz call mode mein dab jati hai / bilkul nahi aati.
+        val inCall = VoiceEngine.isRunning
+        val usage = if (inCall) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
+        val stream = if (inCall) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC
         try {
             p.setAudioAttributes(
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                AudioAttributes.Builder().setUsage(usage)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
             )
-            p.setOnPreparedListener { if (mp === it) { loadingId = ""; playingId = ref.id; it.start() } }
+            p.setOnPreparedListener {
+                if (mp === it) {
+                    loadingId = ""; playingId = ref.id
+                    try { it.start() } catch (_: Exception) { stop(); onError("Couldn't play the voice message") }
+                }
+            }
             p.setOnCompletionListener { if (mp === it) stop() }
             p.setOnErrorListener { which, _, _ ->
-                if (mp === which) { stop(); onError("This voice message is no longer available") }
+                if (mp === which) {
+                    stop()
+                    f.delete() // kharab download ho to agli baar dobara le
+                    onError("Couldn't play the voice message")
+                }
                 true
             }
-            p.setDataSource(ref.url)
+            p.setDataSource(f.absolutePath)
             p.prepareAsync()
+            // Volume bilkul zero ho to batao (log samajhte hain awaz aa hi nahi rahi)
+            runCatching {
+                val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                if (am.getStreamVolume(stream) == 0) onError("Your volume is off — turn up the volume to hear it")
+            }
         } catch (_: Exception) {
             stop()
             onError("Couldn't play the voice message")
+        }
+    }
+
+    // Cache 20 MB se upar jaye to purani clips hata do
+    private fun trimCache(ctx: Context) {
+        runCatching {
+            val files = File(ctx.cacheDir, "dm_voice_rx").listFiles() ?: return
+            var total = files.sumOf { it.length() }
+            if (total < 20L * 1024 * 1024) return
+            for (x in files.sortedBy { it.lastModified() }) {
+                if (total < 10L * 1024 * 1024) break
+                total -= x.length(); x.delete()
+            }
         }
     }
 
@@ -186,6 +319,8 @@ internal object DmVoicePlayer {
     }
 
     fun stop() {
+        call?.let { runCatching { it.cancel() } }
+        call = null
         mp?.let { p ->
             try { p.stop() } catch (_: Exception) { }
             try { p.release() } catch (_: Exception) { }
@@ -203,6 +338,7 @@ private val VoiceWaveLeft = Color(0x664A3F2A)
 // Chat ke andar voice bubble ka maal: ▶ / ❚❚  |  lehrein  |  0:12
 @Composable
 internal fun DmVoiceBubble(ref: DmVoice.Ref, textColor: Color, onError: (String) -> Unit) {
+    val ctx = LocalContext.current
     val playing = DmVoicePlayer.playingId == ref.id
     val loading = DmVoicePlayer.loadingId == ref.id
     var frac by remember(ref.id) { mutableStateOf(0f) }
@@ -216,7 +352,7 @@ internal fun DmVoiceBubble(ref: DmVoice.Ref, textColor: Color, onError: (String)
         List(bars) { i -> 6 + ((seed shr (i % 28)) xor (i * 7L)).and(0xFL).toInt() }
     }
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable { SoundManager.playClick(); DmVoicePlayer.toggle(ref, onError) },
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable { SoundManager.playClick(); DmVoicePlayer.toggle(ctx, ref, onError) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(34.dp).clip(CircleShape).background(VoiceBtn), contentAlignment = Alignment.Center) {
