@@ -774,7 +774,6 @@ fun LudoBoardCanvas(
                         animationSpec = tween(posTweenMs, easing = posEase),
                         label = "tokenY"
                     )
-                    }
                     // BUG FIX: pehle jab kisi cell mein token aata/jata (jaise
                     // koi token guzarte hue thodi der ke liye usi cell par
                     // aa jaye) to us cell ke sab tokens ka size (1-token wala
