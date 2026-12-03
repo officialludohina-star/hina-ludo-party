@@ -1199,6 +1199,23 @@ object BackendClient {
         send(JSONObject().put("type", "entryfx_use").put("text", id))
     }
 
+    // ---- Coming soon items: diamonds se khareed kar lagao (server: soon_items.go) ----
+    fun soonGet() {
+        send(JSONObject().put("type", "soon_get"))
+    }
+
+    fun soonBuy(id: String) {
+        ClientCache.onFrameChanged()
+        SoonStore.busy = id
+        send(JSONObject().put("type", "soon_buy").put("text", id))
+    }
+
+    // text = item id (lagao) ya "off:fx" / "off:card" / "off:vehicle" (utaar do)
+    fun soonUse(text: String) {
+        ClientCache.onFrameChanged()
+        send(JSONObject().put("type", "soon_use").put("text", text))
+    }
+
     fun frameBuy(id: String) {
         ClientCache.onFrameChanged()
         send(JSONObject().put("type", "frame_buy").put("text", id))
@@ -1716,7 +1733,7 @@ object BackendClient {
             // cache bharo / badalne wali cheezein invalidate (notify se pehle). Cache mein koi bhi masla ho to bhi message kabhi nahi rukta.
             if (!replay) runCatching { ClientCache.onServerMessage(obj, text) }
             // Profile frames: server ka frame se juda har message FrameStore mein (UI wahin se dekhta hai)
-            mainHandler.post { runCatching { FrameStore.ingest(obj); EntryFxStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj); MagicStore.ingest(obj); com.voiceludo.app.ui.voiceparty.RestrictStore.ingest(obj) } }
+            mainHandler.post { runCatching { FrameStore.ingest(obj); EntryFxStore.ingest(obj); SoonStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj); MagicStore.ingest(obj); com.voiceludo.app.ui.voiceparty.RestrictStore.ingest(obj) } }
             when (obj.optString("type")) {
                 "auth" -> {
                     val prevPid = playerId

@@ -60,3 +60,16 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
 - Admin > Game tab mein reroll_window_ms pehle se 2500 save ho to 2000 kar do.
 - ImgBB key (IMGBB_API_KEY) Railway mein sahi ho.
 - Asal Go aur Android build yahan nahi chal saka: build mein koi error aaye to bhej dena.
+
+## NAYA (3 Dec 2026): ID GIF + Coming soon items diamonds se
+
+### ID ki GIF (app + admin)
+- Teen GIF (level1 purple, level2 gulabi-sunehri, level3 laal-sunehri) ab APK ke andar (assets/idbadge) aur backend mein bhi (/admin/img/idbadge_level1..3.gif).
+- Admin panel mein "ID badge GIF" upload na ho to bhi yahi default GIF lagti hai — pehle GIF khali hone se app mein "ID:300" ki jagah koi GIF nahi aati thi, aur Custom ID page par GIF 1/2/3 ke button band ("upload nahi") rehte the.
+- Apni GIF lagani ho to pehle jaisa Layout > Home > ID badge GIF 1/2/3 — wo default se upar aati hai.
+
+### Coming soon items ab khareed kar use (app + backend)
+- Entry Effects ke 6 banners, 3 Profile Cards aur Royal Vehicle: admin > Coming soon mein jin Game IDs ko likha (ya "Sab ke liye kholo") wo item par "💎 qeemat" dabakar diamonds se khareedte hain; item hamesha ke liye unka aur usi waqt lag jata hai. Use / In use se badal / utaar sakte hain.
+- Qeemat: admin > Coming soon > "Diamonds price" (khali = default: banner 3000, card 5000, gaadi 10000; 0 = muft; off = na bikay).
+- Room mein: khareeda banner aate waqt chalta hai (DP + naam ke saath), gaadi poori screen par ~6 sec, profile card DP par tap wale card ke peeche.
+- Backend: soon_items.go (soon_get / soon_buy / soon_use), party_join mein "vehicle", party_user_card mein "card".

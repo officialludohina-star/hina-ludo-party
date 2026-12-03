@@ -210,12 +210,15 @@ fun EntryBannerFx(modifier: Modifier = Modifier) {
     }
 }
 
-// ---- Coming soon: naye animated banners (assets/entryfx/<file>.svg + .webp thumbnail) ----
-// Abhi sirf dekh sakte hain (tap = chalta hua preview), lagate nahi — "Coming soon".
+// ---- Naye animated banners (assets/entryfx/<file>.svg + .webp thumbnail) ----
+// Tap = chalta hua preview. Admin panel > Coming soon mein jin IDs ko khola (ya sab ke liye) wo diamonds se khareed kar
+// lagate hain (server: soon_items.go, id = "fx_<file>"); baaki ko "Coming soon".
 // w/h = SVG ka asli size, nameY = banner ke beech wale panel ka centre (oopar se hissa) — preview mein naam wahin likha aata hai.
-private class SoonFx(val file: String, val title: String, val w: Float, val h: Float, val nameY: Float)
+internal class SoonFx(val file: String, val title: String, val w: Float, val h: Float, val nameY: Float) {
+    val id: String get() = "fx_$file" // server (soon_items.go) wala id
+}
 
-private val SoonFxList = listOf(
+internal val SoonFxList = listOf(
     SoonFx("green", "Fairy Leaf Banner", 1505f, 419f, 0.62f),
     SoonFx("purple", "Galaxy Gold Banner", 1520f, 414f, 0.58f),
     SoonFx("steel", "Frost Steel Banner", 1536f, 514f, 0.59f),
@@ -223,6 +226,9 @@ private val SoonFxList = listOf(
     SoonFx("blue", "Royal Sapphire Banner", 1516f, 439f, 0.565f),
     SoonFx("forest", "Enchanted Forest Banner", 1494f, 451f, 0.54f)
 )
+
+// Entry effect id ("fx_pink") -> banner (room mein aate waqt). Na mile to null.
+internal fun soonFxOf(id: String): SoonFx? = if (id.startsWith("fx_")) SoonFxList.firstOrNull { it.id == id } else null
 
 // Animated SVG (assets se) WebView mein — SVG ki apni animation (entry zoom, chamak, taare, zarre) chalti hai.
 // path = assets ke andar ka raasta, jaise "entryfx/green.svg" ya "profilecard/starry.svg"
@@ -264,9 +270,11 @@ private fun SoonFxPreview(fx: SoonFx, onDismiss: () -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Text(fx.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.height(4.dp))
-                Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(Color(0x33FFFFFF)).padding(horizontal = 12.dp, vertical = 3.dp)
-                ) { Text(SoonGate.label(), color = Color(0xFFFFD54A), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                // Khareedo / Lagao (diamonds) — ya "Coming soon"
+                SoonItemButton(
+                    fx.id, fx.title, inUse = EntryFxStore.active == fx.id,
+                    onUse = { BackendClient.soonUse(fx.id) }
+                )
                 Spacer(Modifier.height(26.dp))
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(fx.w / fx.h)) {
                     key(replay) { AssetSvgAnim("entryfx/${fx.file}.svg", Modifier.fillMaxSize()) }
@@ -312,6 +320,7 @@ fun EntryEffectsScreen(navController: NavController) {
     val context = LocalContext.current
     BackHandler { navController.safePop() }
     LaunchedEffect(Unit) { BackendClient.entryFxGet() }
+    SoonShopEffects() // naye banners ka hal (khareeda / qeemat) + khareedne ka jawab
 
     var previewFx by remember { mutableStateOf<SoonFx?>(null) }
     previewFx?.let { fx -> SoonFxPreview(fx) { previewFx = null } }
@@ -380,11 +389,15 @@ fun EntryEffectsScreen(navController: NavController) {
                 SoonGate.label(), color = Color(0xFFFFD54A), fontSize = 17.sp, fontWeight = FontWeight.Black,
                 modifier = Modifier.padding(top = 8.dp)
             )
-            Text("Tap a banner to see it in action", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+            Text(
+                if (SoonGate.open()) "Tap a banner to preview. Buy with diamonds and use it forever." else "Tap a banner to see it in action",
+                color = Color(0xCCFFFFFF), fontSize = 12.sp
+            )
             SoonFxList.forEach { fx ->
+                val fxInUse = active == fx.id
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x33000000))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                        .border(if (fxInUse) 2.dp else 1.dp, if (fxInUse) Color(0xFFFFD54A) else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
                         .clickable { previewFx = fx }
                 ) {
                     Column(Modifier.fillMaxWidth().padding(10.dp)) {
@@ -396,12 +409,11 @@ fun EntryEffectsScreen(navController: NavController) {
                         Text(fx.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
                         Text("Tap to preview", color = Color(0xCCFFFFFF), fontSize = 12.sp)
                     }
-                    Box(
-                        Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFF8A6BFF), Color(0xFF5A3FD6))))
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                    ) { Text(SoonGate.label(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black) }
+                    SoonItemButton(
+                        fx.id, fx.title, inUse = fxInUse,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
+                        onUse = { BackendClient.soonUse(fx.id) }
+                    )
                 }
             }
             Spacer(Modifier.height(24.dp))

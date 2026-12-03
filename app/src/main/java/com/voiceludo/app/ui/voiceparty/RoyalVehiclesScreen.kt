@@ -52,26 +52,47 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.net.SoonStore
 import com.voiceludo.app.ui.common.safePop
 
 // ============================================================================
 // Royal Vehicle (Store shelf ke "Royal Vehicle" par tap se khulti hai).
 // Vehicle = room mein aate waqt screen par chalne wali gaadi ki entry (gaadi aati hai, brake, naam, nikal jati hai).
-// Abhi sirf "Coming soon": tap karo to preview — room mein entry bilkul aise dikhegi.
+// Tap karo to preview. Admin panel > Coming soon mein khule hue users diamonds se khareed kar lagate hain (id = "veh_<file>",
+// server soon_items.go); laga ho to room mein aate hi sab ko gaadi dikhti hai (PartyScreens: VehicleRoomEntry).
 // Files: assets/vehicle/<file>.svg (animated, 6 sec, transparent) + <file>.webp (list ki tasveer). SVG ka size 1600 x 640.
 // ============================================================================
 
-private class VehicleItem(val file: String, val title: String, val sub: String)
+private class VehicleItem(val file: String, val title: String, val sub: String) {
+    val id: String get() = "veh_$file"
+}
 
 private val VehicleList = listOf(
     VehicleItem("gold_supercar", "Gold Supercar", "Speeds in, hard brake with tyre smoke & sparks, headlight flash")
 )
+
+// Server ka vehicle id ("veh_gold_supercar") -> assets/vehicle ki file ("gold_supercar"); na mile to null
+internal fun vehicleFileOf(id: String): String? =
+    if (id.startsWith("veh_")) VehicleList.firstOrNull { it.id == id }?.file else null
+
+// Room mein aate waqt: gaadi poori chaurai mein + naam wali patti (preview jaisa). SVG khud 6 sec chalti hai.
+@Composable
+internal fun VehicleRoomEntry(file: String, name: String, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1600f / 640f)) {
+            AssetSvgAnim("vehicle/$file.svg", Modifier.fillMaxSize())
+        }
+        Spacer(Modifier.height(6.dp))
+        VehicleNameTag(name.ifBlank { "Someone" })
+    }
+}
 
 @Composable
 fun RoyalVehiclesScreen(navController: NavController) {
     BackHandler { navController.safePop() }
     var preview by remember { mutableStateOf<VehicleItem?>(null) }
     preview?.let { VehiclePreview(it) { preview = null } }
+    SoonShopEffects() // khareeda / qeemat ka hal + khareedne ka jawab
 
     Column(Modifier.fillMaxSize().background(Color(0xFF177656)).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -89,12 +110,16 @@ fun RoyalVehiclesScreen(navController: NavController) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(SoonGate.label(), color = Color(0xFFFFD54A), fontSize = 17.sp, fontWeight = FontWeight.Black)
-            Text("Plays on screen when you enter a room. Tap to preview.", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+            Text(
+                if (SoonGate.open()) "Plays on screen when you enter a room. Tap to preview, buy with diamonds." else "Plays on screen when you enter a room. Tap to preview.",
+                color = Color(0xCCFFFFFF), fontSize = 12.sp
+            )
             VehicleList.forEach { v ->
+                val vInUse = SoonStore.vehicle == v.id
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                         .background(Brush.verticalGradient(listOf(Color(0x40000000), Color(0x22000000))))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                        .border(if (vInUse) 2.dp else 1.dp, if (vInUse) Color(0xFFFFD54A) else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
                         .clickable { preview = v }
                 ) {
                     Column(Modifier.fillMaxWidth().padding(10.dp)) {
@@ -107,12 +132,11 @@ fun RoyalVehiclesScreen(navController: NavController) {
                         Text(v.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
                         Text("Tap to preview", color = Color(0xCCFFFFFF), fontSize = 12.sp)
                     }
-                    Box(
-                        Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFF8A6BFF), Color(0xFF5A3FD6))))
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                    ) { Text(SoonGate.label(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black) }
+                    SoonItemButton(
+                        v.id, v.title, inUse = vInUse,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
+                        onUse = { BackendClient.soonUse(v.id) }, onOff = { BackendClient.soonUse("off:vehicle") }
+                    )
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -136,9 +160,10 @@ private fun VehiclePreview(v: VehicleItem, onDismiss: () -> Unit) {
                 Text(v.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
                 Text(v.sub, color = Color(0xCCFFFFFF), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
                 Spacer(Modifier.height(4.dp))
-                Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x33FFFFFF)).padding(horizontal = 12.dp, vertical = 3.dp)) {
-                    Text(SoonGate.label(), color = Color(0xFFFFD54A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
+                SoonItemButton(
+                    v.id, v.title, inUse = SoonStore.vehicle == v.id,
+                    onUse = { BackendClient.soonUse(v.id) }, onOff = { BackendClient.soonUse("off:vehicle") }
+                )
                 Spacer(Modifier.height(30.dp))
                 key(replay) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1600f / 640f)) {

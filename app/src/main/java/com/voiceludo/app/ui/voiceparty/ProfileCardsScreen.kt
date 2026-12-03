@@ -48,22 +48,30 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.voiceludo.app.R
 import com.voiceludo.app.net.BackendClient
+import com.voiceludo.app.net.SoonStore
 import com.voiceludo.app.ui.common.safePop
 
 // ============================================================================
 // Profile Cards (Store shelf ke "Profile Card" par tap se khulti hai).
 // Profile card = room mein kisi ki DP par tap karne se khulne wale user card ke PEECHE ki animated tasveer (DP aage, card peeche).
-// Abhi sirf "Coming soon": tap karo to preview — room ka user card bilkul aise dikhega jab koi ye card lagayega.
+// Tap karo to preview. Admin panel > Coming soon mein khule hue users diamonds se khareed kar lagate hain (id = "card_<file>",
+// server soon_items.go); laga ho to room mein sab ko us ke user card ke peeche yahi card dikhta hai (RoomUserCard).
 // Files: assets/profilecard/<file>.svg (animated) + <file>.webp (list ki tasveer). Card ka size 2:1.
 // ============================================================================
 
-private class ProfileCardItem(val file: String, val title: String, val sub: String)
+private class ProfileCardItem(val file: String, val title: String, val sub: String) {
+    val id: String get() = "card_$file"
+}
 
 private val ProfileCardList = listOf(
     ProfileCardItem("starry", "Starry Promise", "Romantic night bridge — stars, floating hearts, glowing heart"),
     ProfileCardItem("cars", "Red Carpet Royale", "Red carpet supercars — rose petals, headlights, camera flashes"),
     ProfileCardItem("butterfly", "Golden Butterfly", "Glowing butterfly — fluttering wings, fireflies, golden flowers")
 )
+
+// Server ka card id ("card_starry") -> assets/profilecard ki file ("starry"); na mile to null
+internal fun profileCardFileOf(id: String): String? =
+    if (id.startsWith("card_")) ProfileCardList.firstOrNull { it.id == id }?.file else null
 
 private val PcTop = Color(0xFF101D23)
 
@@ -72,6 +80,7 @@ fun ProfileCardsScreen(navController: NavController) {
     BackHandler { navController.safePop() }
     var preview by remember { mutableStateOf<ProfileCardItem?>(null) }
     preview?.let { ProfileCardPreview(it) { preview = null } }
+    SoonShopEffects() // khareeda / qeemat ka hal + khareedne ka jawab
 
     Column(Modifier.fillMaxSize().background(Color(0xFF177656)).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -90,13 +99,15 @@ fun ProfileCardsScreen(navController: NavController) {
         ) {
             Text(SoonGate.label(), color = Color(0xFFFFD54A), fontSize = 17.sp, fontWeight = FontWeight.Black)
             Text(
-                "Shows behind your photo when someone opens your card in a room. Tap to preview.",
+                if (SoonGate.open()) "Shows behind your photo when someone opens your card in a room. Tap to preview, buy with diamonds."
+                else "Shows behind your photo when someone opens your card in a room. Tap to preview.",
                 color = Color(0xCCFFFFFF), fontSize = 12.sp, modifier = Modifier.padding(top = 0.dp)
             )
             ProfileCardList.forEach { pc ->
+                val pcInUse = SoonStore.card == pc.id
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x33000000))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                        .border(if (pcInUse) 2.dp else 1.dp, if (pcInUse) Color(0xFFFFD54A) else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
                         .clickable { preview = pc }
                 ) {
                     Column(Modifier.fillMaxWidth().padding(10.dp)) {
@@ -109,12 +120,11 @@ fun ProfileCardsScreen(navController: NavController) {
                         Text(pc.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
                         Text("Tap to preview", color = Color(0xCCFFFFFF), fontSize = 12.sp)
                     }
-                    Box(
-                        Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFF8A6BFF), Color(0xFF5A3FD6))))
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                    ) { Text(SoonGate.label(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black) }
+                    SoonItemButton(
+                        pc.id, pc.title, inUse = pcInUse,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
+                        onUse = { BackendClient.soonUse(pc.id) }, onOff = { BackendClient.soonUse("off:card") }
+                    )
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -142,9 +152,10 @@ private fun ProfileCardPreview(pc: ProfileCardItem, onDismiss: () -> Unit) {
                 Text(pc.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
                 Text(pc.sub, color = Color(0xCCFFFFFF), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
                 Spacer(Modifier.height(4.dp))
-                Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x33FFFFFF)).padding(horizontal = 12.dp, vertical = 3.dp)) {
-                    Text(SoonGate.label(), color = Color(0xFFFFD54A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
+                SoonItemButton(
+                    pc.id, pc.title, inUse = SoonStore.card == pc.id,
+                    onUse = { BackendClient.soonUse(pc.id) }, onOff = { BackendClient.soonUse("off:card") }
+                )
                 Spacer(Modifier.height(6.dp))
                 Text("Preview: how your card looks in a room", color = Color(0xCCFFFFFF), fontSize = 12.sp)
             }

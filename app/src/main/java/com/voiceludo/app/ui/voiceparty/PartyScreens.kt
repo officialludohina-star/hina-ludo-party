@@ -562,6 +562,14 @@ private fun idBadgeMax(t: Int): Long? {
 // (Pehle hadd khali hone par GIF kabhi nahi dikhti thi.) Panel mein number likho to wohi chalta hai.
 private val ID_BADGE_DEFAULT_MAX = mapOf(1 to 99_999L, 2 to 9_999L, 3 to 999L)
 
+// ID badge GIF ki image: admin panel (Layout > Home > ID badge GIF 1/2/3) mein lagi ho to wohi, warna APK ke andar wali
+// default GIF (assets/idbadge/level1..3.gif: 1 = purple, 2 = gulabi-sunehri, 3 = laal-sunehri). Pehle panel mein GIF
+// upload na hone par chhote / custom ID par koi GIF nahi aati thi — ab hamesha aati hai.
+internal fun idBadgeImage(t: Int): String {
+    if (t !in 1..3) return ""
+    return AppConfigStore.element("idBadge$t").image.ifBlank { "file:///android_asset/idbadge/level$t.gif" }
+}
+
 // Kis ID ko badge mila: 0 = nahi, 1..3 = tier.
 // Pehle tiers 3 -> 2 -> 1 ki fixed tarteeb mein dekhe jaate the, isliye agar hadd ulti likhi ho (max2 > max1)
 // ya kisi tier ki GIF khali ho to doosre tier ki GIF kabhi nahi aati thi. Ab: jis tier ki hadd mein ID aati hai
@@ -573,7 +581,7 @@ internal fun idBadgeTier(gameId: Long, needImage: Boolean = false): Int {
     // 0 = admin ne "koi GIF nahi" chuna. Chuni hui GIF ki image khali ho to sada ID (koi aur GIF nahi lagti).
     AppConfigStore.config.idBadges[gameId]?.let { pick ->
         if (pick !in 1..3) return 0
-        if (needImage && AppConfigStore.element("idBadge$pick").image.isBlank()) return 0
+        if (needImage && idBadgeImage(pick).isBlank()) return 0
         return pick
     }
     var best = 0
@@ -581,7 +589,7 @@ internal fun idBadgeTier(gameId: Long, needImage: Boolean = false): Int {
     for (t in 1..3) {
         val max = idBadgeMax(t) ?: continue
         if (gameId > max || max >= bestMax) continue
-        if (needImage && AppConfigStore.element("idBadge$t").image.isBlank()) continue
+        if (needImage && idBadgeImage(t).isBlank()) continue
         best = t; bestMax = max
     }
     return best
@@ -635,7 +643,7 @@ internal fun GameIdLabel(
         Text("$prefix$gameId", color = color, fontSize = fontSize, fontWeight = fontWeight, maxLines = 1, modifier = modifier)
         return
     }
-    val img = AppConfigStore.element("idBadge$t").image
+    val img = idBadgeImage(t)
     var aspect by remember(img) { mutableStateOf(0f) }
     val h = (fontSize.value * 2.1f).dp
     if (aspect >= 1.8f) {
@@ -681,7 +689,7 @@ internal fun TextWithGameId(
 internal fun IdBadgeOverlay(gameId: Long, size: Dp) {
     val t = idBadgeTier(gameId, needImage = true)
     if (t == 0) return
-    RemoteArt(AppConfigStore.element("idBadge$t").image, Modifier.size(size * 1.35f), ContentScale.Fit)
+    RemoteArt(idBadgeImage(t), Modifier.size(size * 1.35f), ContentScale.Fit)
 }
 
 // Room ki DP: gol nahi, rounded square (chaar kone wala dabba)
@@ -1540,6 +1548,10 @@ fun PartyRoomScreen(navController: NavController) {
     var cardUser by remember { mutableStateOf<ServerMessage.PartyUser?>(null) } // kisi ki DP par tap -> neeche card
     var stripBanner by remember { mutableStateOf<PartyJoinBanner?>(null) }
     var stripOn by remember { mutableStateOf(false) }
+    // Royal Vehicle (diamonds se khareedi, soon_items.go): aane wale ki gaadi poori screen par ~6 sec ("" = kuch nahi)
+    var vehicleOn by remember { mutableStateOf("") }
+    var vehicleSeq by remember { mutableStateOf(0L) }
+    var vehicleName by remember { mutableStateOf("") }
     var showMusic by remember { mutableStateOf(false) }     // Music icon -> Local Music page (songs from the phone)
     var showMiniMusic by remember { mutableStateOf(false) } // Music chal raha ho to Music icon par tap -> wahin chhota volume/play control
     var showGs by remember { mutableStateOf(false) }          // Gift Scoring screen
@@ -1730,6 +1742,9 @@ fun PartyRoomScreen(navController: NavController) {
         if (joinBanner != null && joinBanner.seq != staleBannerSeq) {
             stripBanner = joinBanner
             stripOn = true
+            vehicleFileOf(com.voiceludo.app.net.SoonStore.vehicleOf(joinBanner.gameId))?.let { f ->
+                vehicleOn = f; vehicleSeq = joinBanner.seq; vehicleName = joinBanner.name
+            }
             delay(3000)
             stripOn = false
         }
@@ -2675,6 +2690,16 @@ fun PartyRoomScreen(navController: NavController) {
         if (pkRes != null && pkRes.phase == "celebrate" && pkRes.ranking.isNotEmpty() && pkRes.battleId != pkResultClosedId) {
             PkResultDialog(pkRes, onClose = { pkResultClosedId = pkRes.battleId })
         }
+        // Royal Vehicle ki entry: screen ke beech poori chaurai mein gaadi + naam (~6.5 sec, phir khud hat jati hai)
+        if (vehicleOn.isNotBlank()) {
+            key(vehicleSeq) {
+                VehicleRoomEntry(vehicleOn, vehicleName, Modifier.align(Alignment.Center))
+            }
+            LaunchedEffect(vehicleSeq) {
+                delay(6500)
+                vehicleOn = ""
+            }
+        }
         // Admin panel ke aage / sabse upar wale items (icons, GIF, text, buttons)
         ConfigScreenElements("room", navController, "front")
         ConfigScreenElements("room", navController, "top")
@@ -2852,6 +2877,46 @@ internal fun BannerEnterPanel(b: PartyJoinBanner, roleText: String) {
     }
 }
 
+// Khareeda hua naya animated banner (assets/entryfx/<file>.svg): banner chalta hua, us ke beech wale panel par DP + naam.
+// Chaurai 300dp, unchai SVG ke asli naap (w/h) se; naam banner ke panel ke centre (fx.nameY) par.
+@Composable
+internal fun SoonBannerEnterPanel(b: PartyJoinBanner, roleText: String, fx: SoonFx) {
+    val shadow = androidx.compose.ui.text.TextStyle(
+        shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), Offset(0f, 2f), 5f)
+    )
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.width(300.dp).aspectRatio(fx.w / fx.h)) {
+        AssetSvgAnim("entryfx/${fx.file}.svg", Modifier.matchParentSize())
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = maxWidth * 0.13f)
+                .align(Alignment.TopCenter).padding(top = (maxHeight * fx.nameY - 14.dp).coerceAtLeast(0.dp)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Box(
+                Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF1B1038)).border(1.5.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center
+            ) { AvatarImage(b.avatar, 25.dp) }
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.Center) {
+                if (roleText.isNotEmpty()) {
+                    Text(roleText, color = Color(0xFFFFF3C4), fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1, style = shadow)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (b.officialUser) {
+                        OfficialLogo(height = 12.dp)
+                        Spacer(Modifier.width(5.dp))
+                    }
+                    Text(
+                        b.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, style = shadow,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text(" entered the room", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, style = shadow)
+                }
+            }
+        }
+    }
+}
+
 // Room mein koi aaye to dikhne wala effect: [DP]  Owner / <naam> entered the room  (role ke hisab se rang)
 @Composable
 private fun JoinEnterEffect(b: PartyJoinBanner) {
@@ -2868,6 +2933,11 @@ private fun JoinEnterEffect(b: PartyJoinBanner) {
     val chosenFx = com.voiceludo.app.net.EntryFxStore.fxOf(b.gameId)
     if (chosenFx == com.voiceludo.app.net.EntryFxStore.BANNER_RED) {
         BannerEnterPanel(b, roleText)
+        return
+    }
+    // Diamonds se khareeda hua naya banner (fx_green / fx_pink ... — Entry Effects screen, soon_items.go)
+    soonFxOf(chosenFx)?.let { fx ->
+        SoonBannerEnterPanel(b, roleText, fx)
         return
     }
     val chosenLevel = if (chosenFx.startsWith("royal")) chosenFx.removePrefix("royal").toIntOrNull() ?: 0 else 0

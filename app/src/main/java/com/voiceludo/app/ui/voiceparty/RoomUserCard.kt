@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -192,6 +195,21 @@ internal fun RoomUserCardSheet(
         // Wrapper: DP card ke upar wale kinare par aadhi bahar baithti hai (room nazar aata hai),
         // isliye DP card ke clip se bahar, alag rakhi hai.
         Box(Modifier.fillMaxWidth()) {
+        // Profile Card (diamonds se khareeda, soon_items.go): panel ke upar poori chaurai mein (2:1) animated card,
+        // DP us ke aage. Card ka neeche wala hissa panel ke peeche chhupta hai; neeche halka andhera taake panel mein mil jaye.
+        val pcFile = profileCardFileOf(com.voiceludo.app.net.SoonStore.cardOf(user.gameId))
+        if (pcFile != null) {
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().aspectRatio(2f)
+                    .graphicsLayer { translationY = -size.height * 0.72f }
+            ) {
+                AssetSvgAnim("profilecard/$pcFile.svg", Modifier.fillMaxSize(), cover = true)
+                Box(
+                    Modifier.fillMaxWidth().fillMaxHeight(0.45f).align(Alignment.BottomCenter)
+                        .background(Brush.verticalGradient(listOf(Color(0x00101D23), Color(0xCC101D23), UcTop)))
+                )
+            }
+        }
         Column(
             Modifier.fillMaxWidth() // screenshot mein panel ka upar ka kinara seedha hai (gol kone nahi)
                 // Panel ka background (screenshot se naapa): upar patli neeli kinari, beech mein ek jaisa dark teal,
