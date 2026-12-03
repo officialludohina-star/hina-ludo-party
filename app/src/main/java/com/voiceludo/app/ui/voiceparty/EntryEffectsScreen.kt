@@ -232,29 +232,51 @@ internal fun soonFxOf(id: String): SoonFx? = if (id.startsWith("fx_")) SoonFxLis
 
 // Animated SVG (assets se) WebView mein — SVG ki apni animation (entry zoom, chamak, taare, zarre) chalti hai.
 // path = assets ke andar ka raasta, jaise "entryfx/green.svg" ya "profilecard/starry.svg"
+//
+// FIX (banner/card/gaadi khali dikhti thi): Compose ka AndroidView WebView ko WRAP_CONTENT layoutParams deta hai.
+// WRAP_CONTENT par Android WebView page ki unchai 0 maan leta hai (forceZeroLayoutHeight) -> "100vh" = 0 -> <img> ki
+// unchai 0 -> kuch nazar nahi aata. Ab: layoutParams MATCH_PARENT + img ka size seedha dp (CSS px) mein diya jata hai,
+// is liye vh/% par bharosa hi nahi.
 @Composable
 internal fun AssetSvgAnim(path: String, modifier: Modifier, cover: Boolean = false) {
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            android.webkit.WebView(ctx).apply {
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                isVerticalScrollBarEnabled = false
-                isHorizontalScrollBarEnabled = false
-                isClickable = false
-                isFocusable = false
-                settings.javaScriptEnabled = false
-                val fit = if (cover) "cover" else "contain"
-                loadDataWithBaseURL(
-                    "file:///android_asset/",
-                    "<html><body style=\"margin:0;background:transparent;overflow:hidden\">" +
-                        "<img src=\"$path\" style=\"width:100vw;height:100vh;object-fit:$fit;display:block\"></body></html>",
-                    "text/html", "utf-8", null
-                )
-            }
-        },
-        onRelease = { it.destroy() }
-    )
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val wCss = if (constraints.hasBoundedWidth) "${maxWidth.value}px" else "100%"
+        val hCss = if (constraints.hasBoundedHeight) "${maxHeight.value}px" else "100%"
+        val fit = if (cover) "cover" else "contain"
+        val html = "<!DOCTYPE html><html><head>" +
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\">" +
+            "<style>html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden}" +
+            "img{display:block;width:$wCss;height:$hCss;object-fit:$fit}</style></head>" +
+            "<body><img src=\"$path\"></body></html>"
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                android.webkit.WebView(ctx).apply {
+                    layoutParams = android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    isVerticalScrollBarEnabled = false
+                    isHorizontalScrollBarEnabled = false
+                    overScrollMode = android.view.View.OVER_SCROLL_NEVER
+                    isClickable = false
+                    isFocusable = false
+                    isLongClickable = false
+                    setOnLongClickListener { true }
+                    settings.javaScriptEnabled = false
+                    settings.allowFileAccess = true // file:///android_asset ki SVG (targetSdk 30+ par default false)
+                    settings.loadWithOverviewMode = false
+                    settings.useWideViewPort = false
+                    settings.setSupportZoom(false)
+                    settings.builtInZoomControls = false
+                    settings.displayZoomControls = false
+                    loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null)
+                }
+            },
+            onRelease = { it.destroy() }
+        )
+    }
 }
 
 // Tap par: poori screen par banner chalta hua, beech mein user ka naam (jaise room mein aate waqt dikhega)
