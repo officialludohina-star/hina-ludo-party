@@ -61,7 +61,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="voice-party-bekend-sarver-production.up.railway.app" android:pathPrefix="/r/" />
+                <data android:scheme="https" android:host="voice-party-bekend-sarver-production-a0c849ad.up.railway.app" android:pathPrefix="/r/" />
             </intent-filter>
         </activity>
 

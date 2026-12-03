@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 
 // Backend ke raste yahin ek jagah hain — agar Go server mein path / token ka tareeqa alag ho to sirf yeh object badlen.
 object VoiceEndpoints {
-    @Volatile var baseUrl: String = "wss://voice-party-bekend-sarver-production.up.railway.app"
+    @Volatile var baseUrl: String = "wss://voice-party-bekend-sarver-production-a0c849ad.up.railway.app"
     const val LISTEN_PATH = "/listen"
     const val SPEAK_PATH = "/speak"
 
