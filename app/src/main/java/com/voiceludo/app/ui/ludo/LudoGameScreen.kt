@@ -68,6 +68,7 @@ import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.ServerMessage
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import coil.request.repeatCount
 import kotlinx.coroutines.launch
 
 // Asal HTML ke #ludoGameScreen jaisa hi — sab kuch (top icons, settings panel, board,
@@ -159,6 +160,13 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
     val mutedPlayers = remember { mutableStateOf<Set<LudoColor>>(emptySet()) }
     val bubbleSeq = remember { intArrayOf(0) }
     var showChatInput by remember { mutableStateOf(false) }
+    // Game ki saari chat (game khatam hone tak yaad) — chat kholne par likhne wali bar ke OOPAR dikhti hai, dobara parh sakte ho
+    val chatLog = remember { mutableStateListOf<GameChatLine>() }
+    var chatUnread by remember { mutableStateOf(0) }
+    val addChat: (LudoColor?, String, String) -> Unit = { c, who, text ->
+        chatLog.add(GameChatLine(c, who, text))
+        if (chatLog.size > 200) chatLog.removeAt(0)
+    }
     // Neeche wale face button par tap -> tayyar messages ka panel (Hello, Good luck ...). Khula ho to button "X" ban jata hai.
     var showQuick by remember { mutableStateOf(false) }
     val appCtx = LocalContext.current
@@ -216,7 +224,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 is ServerMessage.PlayerCardMsg -> if (msg.color.equals(cardColor, ignoreCase = true)) cardData = msg.card
                 // Roll reject ho (jaise turn already badal chuka) to dice button
                 // hamesha ke liye disabled na reh jaye — flag wapis khol dete hain.
-                is ServerMessage.Err -> state.rollRequested.value = false
+                is ServerMessage.Err -> state.onActionError()
                 // Apna khud ka connection toota — "Reconnecting…" overlay + 30s countdown
                 // shuru; BackendClient khud reconnect hote hi "resume" bhej dega.
                 is ServerMessage.ConnectionClosed -> {
@@ -242,7 +250,11 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 }
                 is ServerMessage.Chat -> {
                     val c = runCatching { LudoColor.valueOf(msg.color) }.getOrNull()
-                    if (c != null && c != myColor) chatBubbles[c] = ChatBubble(++bubbleSeq[0], msg.text)
+                    if (c != null && c != myColor) {
+                        chatBubbles[c] = ChatBubble(++bubbleSeq[0], msg.text)
+                        addChat(c, msg.name.ifBlank { c.name.lowercase().replaceFirstChar { it.uppercase() } }, msg.text)
+                        if (!showChatInput) chatUnread++
+                    }
                 }
                 is ServerMessage.Mic -> {
                     val c = runCatching { LudoColor.valueOf(msg.color) }.getOrNull()
@@ -781,6 +793,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                                 diceValue = state.diceByColor[color] ?: 1,
                                 rolling = state.isRolling.value,
                                 golden = state.goldenRollColor.value == color,
+                                resultSeq = state.diceSeq[color] ?: 0,
                                 isClickable = isSelf,
                                 // BUG FIX: pehle yahan ek galat extra check tha
                                 // "state.currentIdx.value == 0" — jiski wajah se dice
@@ -824,6 +837,13 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 }
             }
         }
+
+        // Token ghar pahuncha — upar ek baar chhoti si animation, phir khatam
+        TokenHomeBanner(
+            tick = state.homeWinTick.value,
+            color = state.homeWinColor.value,
+            who = state.homeWinColor.value?.let { c -> if (c == myColor) "You" else state.profiles[c]?.name.orEmpty() }.orEmpty()
+        )
 
         // Panel ke "Icons ke AAGE" wale items — board aur players ke upar
         ConfigScreenElements(gameScreenId, navController, "front")
@@ -1034,6 +1054,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
             val sendQuick: (String) -> Unit = { t ->
                 BackendClient.sendChat(t)
                 chatBubbles[myColor] = ChatBubble(++bubbleSeq[0], t)
+                addChat(myColor, "You", t)
                 showQuick = false
             }
 
@@ -1124,16 +1145,27 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     }
                 )
                 // 3) Chat: apna message likhne ki bar kholta hai
-                Image(
-                    painter = painterResource(R.drawable.ludo_btn_chat),
-                    contentDescription = "chat",
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.size(width = btnW, height = btnH).clickable {
-                        SoundManager.playClick()
-                        showChatInput = true
-                        showQuick = false
+                Box {
+                    Image(
+                        painter = painterResource(R.drawable.ludo_btn_chat),
+                        contentDescription = "chat",
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.size(width = btnW, height = btnH).clickable {
+                            SoundManager.playClick()
+                            showChatInput = true
+                            showQuick = false
+                            chatUnread = 0
+                        }
+                    )
+                    // Naye (na parhe) messages ki ginti
+                    if (chatUnread > 0) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(20.dp).clip(CircleShape)
+                                .background(Color(0xFFFF3D57)).border(1.5.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { Text(if (chatUnread > 9) "9+" else "$chatUnread", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black) }
                     }
-                )
+                }
             }
         }
 
@@ -1148,17 +1180,47 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 if (t.isNotEmpty()) {
                     BackendClient.sendChat(t)
                     chatBubbles[myColor] = ChatBubble(++bubbleSeq[0], t.take(120))
+                    addChat(myColor, "You", t.take(120))
                     chatText = ""
-                    showChatInput = false
+                    // Bar khuli rehti hai (purani baatein upar dikhti rahein); X se band
                 }
             }
-            LaunchedEffect(Unit) { focusRequester.requestFocus() }
+            LaunchedEffect(Unit) { focusRequester.requestFocus(); chatUnread = 0 }
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding()
+            ) {
+            // ---- Purani chat (game khatam hone tak) ----
+            if (chatLog.isNotEmpty()) {
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LaunchedEffect(chatLog.size) { listState.animateScrollToItem((chatLog.size - 1).coerceAtLeast(0)) }
+                androidx.compose.foundation.lazy.LazyColumn(
+                    state = listState,
+                    modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth().heightIn(max = 190.dp)
+                        .clip(RoundedCornerShape(16.dp)).background(Color(0xB3000000))
+                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp)),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    items(chatLog.size) { i ->
+                        val line = chatLog[i]
+                        val mine = line.who == "You"
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                            Column(
+                                Modifier.widthIn(max = 260.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(if (mine) Color(0xFF2E7D5B) else Color(0xFF2A2A2E))
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                            ) {
+                                if (!mine) Text(line.who, color = gameChatColor(line.color), fontSize = 10.5.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                                Text(line.text, color = Color.White, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
             Row(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
                     .padding(8.dp)
                     .clip(RoundedCornerShape(26.dp))
                     .background(Color(0xEE111111))
@@ -1196,11 +1258,23 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                     Text("Send", color = Color(0xFFFFB84D), fontWeight = FontWeight.Black)
                 }
             }
+            }
         }
     }
 }
 
 private data class ChatBubble(val id: Int, val text: String)
+
+// Game ki chat ki ek line (kaun, kis rang ka, kya likha)
+private data class GameChatLine(val color: LudoColor?, val who: String, val text: String)
+
+private fun gameChatColor(c: LudoColor?): Color = when (c) {
+    LudoColor.RED -> Color(0xFFFF6B6B)
+    LudoColor.GREEN -> Color(0xFF6BE38B)
+    LudoColor.YELLOW -> Color(0xFFFFD54A)
+    LudoColor.BLUE -> Color(0xFF6FB8FF)
+    null -> Color(0xFFCCCCCC)
+}
 
 private data class PosSpec(val baseX: Float, val baseY: Float, val translateX: Float, val translateY: Float, val alignEnd: Boolean)
 
@@ -1316,14 +1390,7 @@ private fun PlayerProfileBox(
             // (har taraf ~5dp jagah) fit hoti hai, left ho ya right player.
             // Size room wale jaisa (VIP 20dp, Royal 24dp) aur DP se 21dp upar taake
             // DP ka chehra na dhake.
-            if (royal in 1..5 || vip.isNotEmpty()) {
-                com.voiceludo.app.ui.voiceparty.DpBadgeRow(
-                    // Dono badge DP ke upar-centre (y -21), Royal crown alag se 5dp aur upar
-                    // aur VIP se 12dp ka faasla (right ki taraf).
-                    royal = royal, vip = vip, vipSize = 20.dp, royalSize = 24.dp, gap = 12.dp, royalLift = 5.dp,
-                    modifier = Modifier.align(Alignment.TopCenter).offset(y = (-21).dp)
-                )
-            }
+            // VIP / Royal ab DP ke upar nahi — naam ke AAGE (naam wali line mein, neeche dekho)
             // Bolte waqt awaaz ke signal ki bars avatar ke side par (deewar ki taraf nahi, board ki taraf)
             if (speaking && GameTuning.speakFx) {
                 SpeakingBars(
@@ -1373,18 +1440,30 @@ private fun PlayerProfileBox(
         ) {
             // Naam ki patti chhoti aur sada: text jitni hi chaudi (min nahi), zyada se zyada nameMaxDp (panel se),
             // lamba naam ho to patti badi nahi hoti balke font apne aap chhota ho jata hai.
-            FitNameText(
-                text = name,
-                color = Color.White,
-                baseSp = GameTuning.nameSp.toFloat(),
-                minSp = 5f,
+            // Naam ke AAGE VIP (Knight/Baron) aur Royal crown — chhote, naam ke saath ek hi line mein
+            Row(
                 modifier = Modifier
                     .wrapContentWidth(if (alignEnd) Alignment.End else Alignment.Start, unbounded = true)
-                    .widthIn(max = GameTuning.nameMaxDp.dp)
-                    .keepInsideRoot(2.dp)
-                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
-            )
+                    .keepInsideRoot(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (royal in 1..5 || vip.isNotEmpty()) {
+                    com.voiceludo.app.ui.voiceparty.DpBadgeRow(
+                        royal = royal, vip = vip, vipSize = 18.dp, royalSize = 20.dp, gap = 1.dp
+                    )
+                    Spacer(Modifier.width(2.dp))
+                }
+                FitNameText(
+                    text = name,
+                    color = Color.White,
+                    baseSp = GameTuning.nameSp.toFloat(),
+                    minSp = 5f,
+                    modifier = Modifier
+                        .widthIn(max = GameTuning.nameMaxDp.dp)
+                        .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
         }
         // Chat aur mic icons ab DP par nahi, naam ke NEECHE ek line mein (pehle se bade). Chat sirf apni profile par.
         if (showMic || onChatClick != null) {
@@ -1513,15 +1592,56 @@ private fun BoxScope.TurnArrow() {
 // face/roll images ab sab admin panel (Game tab) se aate hain — yeh ek hi composable chaaron
 // players ke dice ke liye chalta hai, isliye panel mein ek dice badlo to sab ke badal jate hain.
 @Composable
-private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean, enabled: Boolean, golden: Boolean = false, onClick: () -> Unit) {
+private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean, enabled: Boolean, golden: Boolean = false, resultSeq: Int = 0, onClick: () -> Unit) {
     val radius = GameTuning.diceRadiusDp.dp
     val shape = RoundedCornerShape(radius)
     val bgImg = GameTuning.diceBgImage()
     val showBg = GameTuning.diceBgVisible()
     // Rolling ka size aur number aane (result) ka size/animation alag alag — panel Game tab se
+    val diceDensity = LocalDensity.current.density
     val extra = remember { Animatable(1f) }
     val rot = remember { Animatable(0f) }
     var wasRolling by remember { mutableStateOf(false) }
+    // Lava Dice: 6 aate hi "phatne" wali animation (lava_six.webp) — us dauran asli face chhupa rehta hai
+    var sixFx by remember { mutableStateOf(false) }
+    // Sirf NAYA nateeja aane par (server ka dice event, resultSeq badla) — dobara roll mana hone par purane 6 par dobara nahi
+    val firstSeq = remember { resultSeq }
+    LaunchedEffect(resultSeq) {
+        if (resultSeq != firstSeq && diceValue == 6 && GameTuning.lavaAnim) {
+            sixFx = true
+            kotlinx.coroutines.delay(GameTuning.LAVA_SIX_MS)
+            sixFx = false
+        }
+    }
+    LaunchedEffect(rolling) { if (rolling) sixFx = false }
+    // Asli phenkna: ghoomte waqt dice box ke andar uchhalta hai (upar-neeche, halka jhukaav), neeche saya chhota-bada.
+    // Rukte hi zameen par aa kar halka sa dabta (squash) hai.
+    val throwY = remember { Animatable(0f) }
+    val tilt = remember { Animatable(0f) }
+    LaunchedEffect(rolling) {
+        if (rolling && GameTuning.lavaDice) {
+            var up = 11f
+            while (true) {
+                val dir = if (kotlin.random.Random.nextBoolean()) 1f else -1f
+                kotlinx.coroutines.coroutineScope {
+                    launch { tilt.animateTo(dir * (6f + kotlin.random.Random.nextFloat() * 8f), tween(150)) }
+                    launch { throwY.animateTo(-up, tween(150, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+                }
+                throwY.animateTo(0f, tween(130, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+                up = (up * 0.8f).coerceAtLeast(6f)
+            }
+        } else {
+            val wasThrown = tilt.value != 0f || throwY.value != 0f
+            kotlinx.coroutines.coroutineScope {
+                launch { tilt.animateTo(0f, tween(120)) }
+                launch { throwY.animateTo(0f, tween(90)) }
+            }
+            if (wasThrown && GameTuning.lavaDice && GameTuning.diceResultAnim == "none") {
+                extra.snapTo(0.9f)
+                extra.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f))
+            }
+        }
+    }
     LaunchedEffect(rolling) {
         if (wasRolling && !rolling) {
             val ms = GameTuning.diceResultMs
@@ -1554,12 +1674,26 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
         }
         val face = if (rolling) GameTuning.diceRollImage(DICE_ROLL_GIF)
                    else GameTuning.diceFace(diceValue, DICE_FACE_IMG[diceValue] ?: "")
+        // Saya (sirf Lava Dice): dice jitna upar, saya utna chhota/halka
+        if (GameTuning.lavaDice) {
+            Canvas(Modifier.fillMaxSize()) {
+                val h = (-throwY.value / 11f).coerceIn(0f, 1f)
+                val w = size.width * 0.62f * zoom * (1f - 0.3f * h)
+                val sh = w * 0.22f
+                val cy = size.height * (0.5f + 0.40f * zoom)
+                drawOval(
+                    Color.Black.copy(alpha = 0.32f * (1f - 0.5f * h)),
+                    topLeft = Offset(size.width / 2f - w / 2f, cy - sh / 2f),
+                    size = androidx.compose.ui.geometry.Size(w, sh)
+                )
+            }
+        }
         val imgMod = Modifier
             .fillMaxSize()
-            .graphicsLayer(scaleX = zoom, scaleY = zoom, rotationZ = rot.value)
+            .graphicsLayer(scaleX = zoom, scaleY = zoom, rotationZ = rot.value + tilt.value, translationY = throwY.value * diceDensity)
             // Golden Dice ka 6: dice yellow se bhara dikhta hai (safed -> peela, kale nuqte wahi rehte hain)
             .then(
-                if (golden && !rolling) Modifier
+                if (golden && !rolling && !GameTuning.lavaDice) Modifier
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
@@ -1567,10 +1701,26 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
                     }
                 else Modifier
             )
+        val faceMod = if (sixFx) imgMod.graphicsLayer { alpha = 0f } else imgMod
         if (face.startsWith("file:///android_asset")) {
-            AsyncImage(model = face, contentDescription = "dice", contentScale = ContentScale.Fit, modifier = imgMod)
+            AsyncImage(model = face, contentDescription = "dice", contentScale = ContentScale.Fit, modifier = faceMod)
         } else {
-            RemoteArt(face, imgMod, ContentScale.Fit, "dice")
+            RemoteArt(face, faceMod, ContentScale.Fit, "dice")
+        }
+        if (sixFx) {
+            // 6 ki animation dice se dugni jagah mein (lava, chingariyan, aag ka chhalla box se bahar tak) — ek baar chalti hai
+            val ctx = LocalContext.current
+            val req = remember {
+                coil.request.ImageRequest.Builder(ctx).data(GameTuning.LAVA_SIX)
+                    .repeatCount(0)
+                    .memoryCachePolicy(coil.request.CachePolicy.DISABLED)
+                    .build()
+            }
+            AsyncImage(
+                model = req, contentDescription = "six", contentScale = ContentScale.Fit,
+                modifier = Modifier.wrapContentSize(unbounded = true).requiredSize(100.dp)
+                    .graphicsLayer(scaleX = zoom, scaleY = zoom)
+            )
         }
     }
 }
@@ -1669,6 +1819,78 @@ private fun SpeakingBars(modifier: Modifier = Modifier) {
                 Modifier.width(3.dp).height((4f + 14f * v).dp)
                     .background(Color(0xFF2ECC40), RoundedCornerShape(2.dp))
             )
+        }
+    }
+}
+
+// ---- Token ghar pahuncha: upar se sunehri patti utarti hai (chingariyan), ~1.7 sec baad oopar ja kar gayab ----
+@Composable
+private fun TokenHomeBanner(tick: Int, color: LudoColor?, who: String) {
+    if (tick == 0 || color == null) return
+    val prog = remember { Animatable(0f) }
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(tick) {
+        show = true
+        prog.snapTo(0f)
+        prog.animateTo(1f, tween(1700, easing = LinearEasing))
+        show = false
+    }
+    if (!show) return
+    val p = prog.value
+    val inP = (p / 0.14f).coerceIn(0f, 1f)
+    val outP = ((p - 0.82f) / 0.18f).coerceIn(0f, 1f)
+    val scale = when {
+        p < 0.14f -> 0.55f + 0.6f * inP
+        p < 0.24f -> 1.15f - 0.15f * ((p - 0.14f) / 0.10f)
+        else -> 1f
+    }
+    val tokenCol = ludoColorOf(color)
+    Box(Modifier.fillMaxSize().padding(top = 92.dp), contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = scale; scaleY = scale
+                alpha = inP * (1f - outP)
+                translationY = -40.dp.toPx() * outP
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            // chingariyan (patti ke peeche se bahar phailti hain)
+            Canvas(Modifier.size(300.dp, 130.dp)) {
+                val sp = ((p - 0.08f) / 0.55f).coerceIn(0f, 1f)
+                if (sp > 0f && sp < 1f) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    for (i in 0 until 16) {
+                        val a = (i / 16f) * 2f * Math.PI.toFloat() + 0.2f
+                        val r1 = 40.dp.toPx() + sp * 70.dp.toPx()
+                        val r2 = r1 + 14.dp.toPx() * (1f - sp)
+                        val col = if (i % 2 == 0) Color(0xFFFFE27A) else tokenCol
+                        drawLine(
+                            col.copy(alpha = 1f - sp),
+                            Offset(cx + kotlin.math.cos(a) * r1 * 1.6f, cy + kotlin.math.sin(a) * r1 * 0.75f),
+                            Offset(cx + kotlin.math.cos(a) * r2 * 1.6f, cy + kotlin.math.sin(a) * r2 * 0.75f),
+                            strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round
+                        )
+                    }
+                }
+            }
+            Row(
+                Modifier.clip(RoundedCornerShape(24.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFFFFF1A8), Color(0xFFFFC21A), Color(0xFFE08A00))))
+                    .border(2.dp, Color(0xFFFFF6D0), RoundedCornerShape(24.dp))
+                    .padding(start = 8.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(34.dp).clip(CircleShape).background(tokenCol).border(2.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) { Text("\uD83C\uDFE0", fontSize = 16.sp) }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("TOKEN HOME!", color = Color(0xFF6A3500), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    if (who.isNotBlank()) Text(who, color = Color(0xFF8A5200), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
         }
     }
 }

@@ -44,8 +44,15 @@ object CrashCatcher {
         if (installed) return
         installed = true
         val app = ctx.applicationContext
+        appCtx = app
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            // Background thread (socket / awaz / network) ka error: sirf likh lo, poori app band na karo.
+            // (Room mein app background par ho to aise errors se "App band ho gayi" aata tha.) Main thread ka crash asli crash hai.
+            if (t !== android.os.Looper.getMainLooper().thread && e !is OutOfMemoryError) {
+                runCatching { note(e, t.name) }
+                return@setDefaultUncaughtExceptionHandler
+            }
             runCatching {
                 val sw = StringWriter()
                 e.printStackTrace(PrintWriter(sw))
@@ -59,6 +66,20 @@ object CrashCatcher {
             }
             // Android ka apna crash handling bhi chalne do (process band hoga)
             prev?.uncaughtException(t, e)
+        }
+    }
+
+    private var appCtx: Context? = null
+    private const val BG_FILE = "last_bg_error.txt"
+
+    // Bacha liya gaya error (app band nahi hui) — alag file mein, crash screen par nahi dikhta
+    fun note(e: Throwable, thread: String = Thread.currentThread().name) {
+        val app = appCtx ?: return
+        runCatching {
+            val sw = StringWriter()
+            e.printStackTrace(PrintWriter(sw))
+            val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+            File(app.filesDir, BG_FILE).writeText(("Time: $time\nThread: $thread\n\n" + sw).take(MAX_CHARS))
         }
     }
 

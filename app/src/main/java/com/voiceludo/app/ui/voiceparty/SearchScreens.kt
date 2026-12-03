@@ -532,10 +532,13 @@ fun SearchScreen(navController: NavController) {
                                         maxLines = 1, overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(Modifier.height(4.dp))
-                                    Row {
+                                    val rid = if (room.ownerGameId != 0L) room.ownerGameId else card.gameId
+                                    if (idBadgeTier(rid, needImage = true) > 0) {
+                                        GameIdLabel(rid, 15.sp, SrOrange, FontWeight.Bold) // chhota ID = ID badge GIF
+                                    } else Row {
                                         Text("ID:", color = Color(0xFF6FAF9B), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                         Text(
-                                            if (room.ownerGameId != 0L) room.ownerGameId.toString() else card.gameId.toString(),
+                                            rid.toString(),
                                             color = SrOrange, fontSize = 15.sp, fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -565,7 +568,9 @@ fun SearchScreen(navController: NavController) {
                                     maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                Row {
+                                if (card.gameId != 0L && idBadgeTier(card.gameId, needImage = true) > 0) {
+                                    GameIdLabel(card.gameId, 15.sp, SrOrange, FontWeight.Bold) // chhota ID = ID badge GIF
+                                } else Row {
                                     Text("ID:", color = Color(0xFF6FAF9B), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     Text(
                                         if (card.gameId != 0L) card.gameId.toString() else r.query,

@@ -125,8 +125,9 @@ data class GameSnapshot(
 
 // ---- Events screen (Daily Reward / Tasks / Level Reward / Gold Chest / VIP) ----
 data class EvDay(val day: Int, val c: Long, val d: Long)
-data class EvTask(val id: String, val title: String, val target: Long, val prog: Long, val c: Long, val d: Long, val claimed: Boolean)
-data class EvLevelRow(val level: Long, val c: Long, val d: Long, val ready: Boolean)
+data class EvTask(val id: String, val title: String, val target: Long, val prog: Long, val c: Long, val d: Long, val claimed: Boolean,
+    val box: String = "medium", val kind: String = "") // box = dabba: small | medium | gift
+data class EvLevelRow(val level: Long, val c: Long, val d: Long, val ready: Boolean, val need: Long = 0L) // need = is level ke liye kul XP
 // Knight / Baron ki alag alag halat (har ka apna waqt aur roz ka bonus)
 data class VipTierInfo(
     val active: Boolean = false, val daysLeft: Long = 0L, val leftSec: Long = 0L,
@@ -147,7 +148,12 @@ data class EvState(
     val tasks: List<EvTask>,
     val vipActive: Boolean, val vipTier: String, val vipDaysLeft: Long, val vipDailyC: Long, val vipDailyD: Long, val vipBonusReady: Boolean,
     val claimKind: String = "", val claimC: Long = 0L, val claimD: Long = 0L,
-    val vipKnight: VipTierInfo = VipTierInfo(), val vipBaron: VipTierInfo = VipTierInfo()
+    val vipKnight: VipTierInfo = VipTierInfo(), val vipBaron: VipTierInfo = VipTierInfo(),
+    // Aaj ki XP (server level_xp.go): game (goti kaatna / ghar) aur gift, dono ki roz ki hadd
+    val xpGame: Long = 0L, val xpGameCap: Long = 6000L, val xpGift: Long = 0L, val xpGiftCap: Long = 5000L,
+    val xpKill: Long = 10L, val xpHome: Long = 16L, val xpPerDiamond: Long = 1L, val lvMax: Long = 100L,
+    // Kul XP ka pemana (pichli XP saath): xpBase = is level ki shuruat, xpNext = agla level. xpGiftDia = itne diamond = 1 XP
+    val xpBase: Long = 0L, val xpNext: Long = 0L, val xpGiftDia: Long = 3L
 )
 
 // ---- Shop (Golds / Diamonds / Subscriptions) ----
@@ -232,17 +238,19 @@ internal fun parseEvState(o: JSONObject): EvState {
     lv.optJSONArray("rows")?.let { a ->
         for (i in 0 until a.length()) {
             val x = a.optJSONObject(i) ?: continue
-            lvRows.add(EvLevelRow(x.optLong("level"), x.optLong("c"), x.optLong("d"), x.optString("state") == "ready"))
+            lvRows.add(EvLevelRow(x.optLong("level"), x.optLong("c"), x.optLong("d"), x.optString("state") == "ready", x.optLong("need")))
         }
     }
     val tasks = ArrayList<EvTask>()
     o.optJSONArray("tasks")?.let { a ->
         for (i in 0 until a.length()) {
             val x = a.optJSONObject(i) ?: continue
-            tasks.add(EvTask(x.optString("id"), x.optString("title"), x.optLong("target"), x.optLong("prog"), x.optLong("c"), x.optLong("d"), x.optBoolean("claimed")))
+            tasks.add(EvTask(x.optString("id"), x.optString("title"), x.optLong("target"), x.optLong("prog"), x.optLong("c"), x.optLong("d"), x.optBoolean("claimed"),
+                x.optString("box", "medium"), x.optString("kind")))
         }
     }
     val vip = o.optJSONObject("vip") ?: JSONObject()
+    val xt = o.optJSONObject("xp_today") ?: JSONObject()
     val claim = o.optJSONObject("claim")
     return EvState(
         level = o.optLong("level", 1), xp = o.optLong("xp"), xpCur = o.optLong("xp_cur"), xpNeed = o.optLong("xp_need", 100),
@@ -254,7 +262,14 @@ internal fun parseEvState(o: JSONObject): EvState {
         vipDailyC = vip.optLong("daily_c"), vipDailyD = vip.optLong("daily_d"), vipBonusReady = vip.optBoolean("bonus_ready"),
         claimKind = claim?.optString("kind") ?: "", claimC = claim?.optLong("c") ?: 0L, claimD = claim?.optLong("d") ?: 0L,
         vipKnight = parseVipTier(vip.optJSONObject("tiers")?.optJSONObject("knight")),
-        vipBaron = parseVipTier(vip.optJSONObject("tiers")?.optJSONObject("baron"))
+        vipBaron = parseVipTier(vip.optJSONObject("tiers")?.optJSONObject("baron")),
+        xpGame = xt.optLong("game"), xpGameCap = xt.optLong("game_cap", 6000L),
+        xpGift = xt.optLong("gift"), xpGiftCap = xt.optLong("gift_cap", 5000L),
+        xpKill = xt.optLong("kill", 10L), xpHome = xt.optLong("home", 16L), xpPerDiamond = xt.optLong("per_diamond", 1L),
+        lvMax = lv.optLong("max", 100L),
+        xpBase = o.optLong("xp_base", o.optLong("xp") - o.optLong("xp_cur")),
+        xpNext = o.optLong("xp_next", o.optLong("xp") - o.optLong("xp_cur") + o.optLong("xp_need", 100)),
+        xpGiftDia = xt.optLong("gift_diamonds", 3L)
     )
 }
 
@@ -713,7 +728,10 @@ object BackendClient {
             opponentProfileCache[msg.color] = msg
         }
         mainHandler.post {
-            listeners.forEach { it(msg) }
+            // Ek screen ke listener mein galti ho to bhi app band na ho (room background mein ho tab bhi messages aate rehte hain)
+            listeners.forEach { l ->
+                try { l(msg) } catch (e: Throwable) { Log.e("BackendClient", "listener error on ${msg.javaClass.simpleName}", e); com.voiceludo.app.CrashCatcher.note(e) }
+            }
         }
     }
 
@@ -1521,13 +1539,14 @@ object BackendClient {
     // Response: {"url": "https://.../avatars/xxx.jpg"} — yehi URL phir
     // updateProfile() mein bheja jata hai. Kabhi bhi base64/data-URI nahi bhejte.
     // Callback hamesha main thread par aata hai.
-    fun uploadAvatar(bytes: ByteArray, mimeType: String, onResult: (url: String?, error: String?) -> Unit) {
+    // kind = "chat": room chat ki photo — server imgbb par 24 ghante baad khud mita deta hai (MongoDB mein kabhi nahi)
+    fun uploadAvatar(bytes: ByteArray, mimeType: String, kind: String = "", onResult: (url: String?, error: String?) -> Unit) {
         val token = authToken
         if (token == null) {
             mainHandler.post { onResult(null, "Login required") }
             return
         }
-        val url = "$HTTP_BASE/avatar?token=$token"
+        val url = "$HTTP_BASE/avatar?token=$token" + (if (kind.isNotEmpty()) "&kind=$kind" else "")
         val body = bytes.toRequestBody(mimeType.toMediaTypeOrNull())
         val request = Request.Builder().url(url).post(body).header("Content-Type", mimeType).build()
         // Video DP mein server ko convert karne ka waqt chahiye — isliye is call ke timeouts lambe
@@ -1697,7 +1716,7 @@ object BackendClient {
             // cache bharo / badalne wali cheezein invalidate (notify se pehle). Cache mein koi bhi masla ho to bhi message kabhi nahi rukta.
             if (!replay) runCatching { ClientCache.onServerMessage(obj, text) }
             // Profile frames: server ka frame se juda har message FrameStore mein (UI wahin se dekhta hai)
-            mainHandler.post { runCatching { FrameStore.ingest(obj); EntryFxStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj); MagicStore.ingest(obj) } }
+            mainHandler.post { runCatching { FrameStore.ingest(obj); EntryFxStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj); MagicStore.ingest(obj); com.voiceludo.app.ui.voiceparty.RestrictStore.ingest(obj) } }
             when (obj.optString("type")) {
                 "auth" -> {
                     val prevPid = playerId

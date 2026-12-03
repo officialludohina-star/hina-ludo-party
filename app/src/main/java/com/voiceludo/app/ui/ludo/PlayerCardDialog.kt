@@ -236,7 +236,14 @@ private fun CardItem(e: ScreenElCfg, card: PlayerCardData, onDismiss: () -> Unit
             e.type == "text" || (e.type == "button" && e.src.isBlank()) -> {
                 // Font scale se layout na bigde — dp ko sp mein badal kar.
                 val fs = with(density) { e.fontSize.coerceAtLeast(6).dp.toSp() }
-                androidx.compose.material3.Text(
+                // "ID: {id}" wala item aur chhota ID (ID badge GIF) — "ID:" ki jagah GIF + rangeen number (baaki app jaisa)
+                if (e.text.contains("{id}") && card.gameId > 0L &&
+                    com.voiceludo.app.ui.voiceparty.idBadgeTier(card.gameId, needImage = true) > 0
+                ) {
+                    com.voiceludo.app.ui.voiceparty.TextWithGameId(
+                        fillTokens(e.text, card), card.gameId, parseConfigColor(e.color, Color.White), fs
+                    )
+                } else androidx.compose.material3.Text(
                     fillTokens(e.text, card),
                     color = parseConfigColor(e.color, Color.White),
                     fontSize = fs,

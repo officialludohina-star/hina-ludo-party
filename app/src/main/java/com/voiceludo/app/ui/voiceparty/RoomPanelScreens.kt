@@ -1116,14 +1116,14 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
 }
 
 @Composable
-private fun StListRow(avatar: String, title: String, sub: String?, content: @Composable () -> Unit) {
+private fun StListRow(avatar: String, title: String, sub: String?, gameId: Long = 0L, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             AvatarImage(avatar, 52.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, color = StText, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (sub != null) Text(sub, color = StHint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                if (sub != null) TextWithGameId(sub, gameId, StHint, 14.sp) // chhota ID = ID badge GIF
             }
             content()
         }
@@ -1191,7 +1191,7 @@ private fun StAdminsPage(info: ServerMessage.PartyInfo) {
         if (list.isEmpty()) StEmpty("No members yet — members can join from the Profile tab")
         LazyColumn(Modifier.fillMaxSize()) {
             items(list) { m ->
-                StListRow(m.avatar, m.name, if (m.role == "admin") "Admin \u2B50  \u2022  ID:${m.gameId}" else "ID:${m.gameId}") {
+                StListRow(m.avatar, m.name, if (m.role == "admin") "Admin \u2B50  \u2022  ID:${m.gameId}" else "ID:${m.gameId}", m.gameId) {
                     if (m.role == "admin") StSmallButton("Remove admin", danger = true) { BackendClient.partyAdminGame("admin_remove", m.gameId) }
                     else StSmallButton("Make admin") { BackendClient.partyAdminGame("admin_add", m.gameId) }
                 }
@@ -1214,7 +1214,7 @@ private fun StRemovePage(
             items(list) { m ->
                 StListRow(
                     m.avatar, m.name,
-                    "ID:${m.gameId}  \u2022  Joined ${m.joinedDays} day(s)  \u2022  Inactive ${m.inactiveDays} day(s)"
+                    "ID:${m.gameId}  \u2022  Joined ${m.joinedDays} day(s)  \u2022  Inactive ${m.inactiveDays} day(s)", m.gameId
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         StSmallButton("Kick", danger = true) { kickFor = m }
@@ -1266,7 +1266,7 @@ private fun StBlockedPage(info: ServerMessage.PartyInfo) {
         LazyColumn(Modifier.fillMaxSize()) {
             items(info.blocked) { b ->
                 val isBan = b.kind == "ban"
-                StListRow(b.avatar, b.name, "ID:${b.gameId}  \u2022  " + (if (isBan) "Banned" else rsKickLeft(b.until))) {
+                StListRow(b.avatar, b.name, "ID:${b.gameId}  \u2022  " + (if (isBan) "Banned" else rsKickLeft(b.until)), b.gameId) {
                     StSmallButton(if (isBan) "Unban" else "Remove kick") {
                         BackendClient.partyAdminGame("unblock", b.gameId)
                     }

@@ -443,7 +443,8 @@ object PartyStore {
             }
             is ServerMessage.PartyInvite -> if (state != null) invite = msg
             is ServerMessage.PartyMemberInvite -> if (state != null) memberInvite = msg
-            is ServerMessage.Err -> if (state != null) notice = msg.message
+            // Official restriction ka error toast nahi — countdown wala dialog dikhta hai (RestrictUi.kt)
+            is ServerMessage.Err -> if (state != null && !RestrictStore.isRestrictError(msg.message)) notice = msg.message
             is ServerMessage.PartyClosed -> {
                 // kick/block ki wajah (server pehle error bhejta hai) lobby par toast ke liye
                 notice?.let { closedReason = it; notice = null }
@@ -586,24 +587,43 @@ internal fun idBadgeTier(gameId: Long, needImage: Boolean = false): Int {
     return best
 }
 
-// Badge wale ID ka number: bada, neeli gradient, peeli chamak (jaise profile ki photo mein)
+// Har GIF ke number ka rang (admin: Settings > ID badge card > "Number ka rang", keys idbadge_color1..3).
+// Khali chhoro to default: GIF 1 = peela, GIF 2 = firozi, GIF 3 = neela.
+private val ID_BADGE_DEFAULT_COLOR = mapOf(1 to Color(0xFFFFD23F), 2 to Color(0xFF2EE6D6), 3 to Color(0xFF3FA8FF))
+
+internal fun idBadgeColor(t: Int): Color {
+    val def = ID_BADGE_DEFAULT_COLOR[t] ?: Color(0xFF3FA8FF)
+    val raw = AppConfigStore.config.settings["idbadge_color$t"].orEmpty().trim()
+    if (raw.isEmpty()) return def
+    return com.voiceludo.app.ui.common.parseConfigColor(if (raw.startsWith("#")) raw else "#$raw", def)
+}
+
+// Badge wale ID ka sirf NUMBER (GIF khud "ID" hai): bada, tier ke rang ki gradient, halka saaya taake har background par padha jaye
 @Composable
-internal fun StyledIdText(gameId: Long, fontSize: TextUnit) {
+internal fun StyledIdText(gameId: Long, fontSize: TextUnit, tier: Int) {
+    val c = idBadgeColor(tier)
     Text(
-        "ID:$gameId",
-        fontSize = fontSize,
+        "$gameId",
+        fontSize = fontSize * 1.1f,
         fontWeight = FontWeight.Black,
+        maxLines = 1,
         style = TextStyle(
-            brush = Brush.verticalGradient(listOf(Color(0xFFD7F1FF), Color(0xFF3FA8FF), Color(0xFF1456C8))),
-            shadow = Shadow(color = Color(0xFFFFD84A), offset = Offset(0f, 0f), blurRadius = 8f)
+            brush = Brush.verticalGradient(
+                listOf(
+                    androidx.compose.ui.graphics.lerp(c, Color.White, 0.55f),
+                    c,
+                    androidx.compose.ui.graphics.lerp(c, Color.Black, 0.22f)
+                )
+            ),
+            shadow = Shadow(color = Color(0x99000000), offset = Offset(0f, 1.5f), blurRadius = 3f)
         )
     )
 }
 
 // ID ki JAGAH ID badge (Unique ID): admin panel ki "ID badge GIF" (Layout > Home > ID badge GIF 1/2/3) — chhote ID wale
-// har jagah (profile, room card, room ki list, room ka owner ID, search...) yahi dekhte hain.
-//   - Chaudi GIF (patti, chaurai >= 1.8x unchai): GIF peeche, ID number us ke upar beech mein.
-//   - Chokor GIF: GIF bayen taraf, saath mein chamakta ID number.
+// har jagah (profile, room card, room ki list, room ka owner ID, search, game ka player card...) yahi dekhte hain.
+//   - Chokor GIF (jis ke andar "ID" likha hai): "ID:" lafz ki JAGAH GIF, saath mein sirf number us tier ke rang mein.
+//   - Chaudi GIF (patti, chaurai >= 1.8x unchai): GIF peeche, number us ke upar beech mein (tier ke rang mein).
 // Tier / GIF na ho to pehle jaisa sada "ID:123" text (color / size wahi jo jagah deti hai).
 @Composable
 internal fun GameIdLabel(
@@ -621,19 +641,37 @@ internal fun GameIdLabel(
     if (aspect >= 1.8f) {
         Box(modifier.height(h).widthIn(min = h * aspect.coerceAtMost(4f)), contentAlignment = Alignment.Center) {
             RemoteArt(img, Modifier.matchParentSize(), ContentScale.FillBounds, onAspect = { aspect = it })
-            // Patti ke upar: safed number + gehra saaya — kisi bhi rang (peeli / hari / laal) ki GIF par saaf padha jaye
-            Text(
-                "ID:$gameId", color = Color.White, fontSize = fontSize, fontWeight = FontWeight.Black, maxLines = 1,
-                style = TextStyle(shadow = Shadow(color = Color(0xE6000000), offset = Offset(0f, 1.5f), blurRadius = 4f)),
-                modifier = Modifier.padding(horizontal = h * 0.55f)
-            )
+            Box(Modifier.padding(horizontal = h * 0.55f)) { StyledIdText(gameId, fontSize, t) }
         }
     } else {
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            RemoteArt(img, Modifier.size(h * 1.1f), ContentScale.Fit, onAspect = { aspect = it })
-            Spacer(Modifier.width(3.dp))
-            StyledIdText(gameId, fontSize)
+            // GIF hi "ID" hai — is ke baad "ID:" dobara nahi likhte
+            RemoteArt(img, Modifier.size(h * 1.15f), ContentScale.Fit, onAspect = { aspect = it })
+            Spacer(Modifier.width(1.dp))
+            StyledIdText(gameId, fontSize, t)
         }
+    }
+}
+
+// Kisi line ke andar "ID:123" ho (jaise "Admin ⭐ • ID:123" ya "ID:123 • Banned") to sirf us hisse ki jagah
+// GameIdLabel (GIF + rangeen number); baaki text waisa hi. Badge na ho to poori line sada Text.
+@Composable
+internal fun TextWithGameId(
+    text: String, gameId: Long, color: Color, fontSize: TextUnit, fontWeight: FontWeight = FontWeight.Bold,
+    modifier: Modifier = Modifier
+) {
+    val m = if (gameId > 0L && idBadgeTier(gameId, needImage = true) > 0)
+        Regex("ID: ?$gameId(?!\\d)").find(text) else null
+    if (m == null) {
+        Text(text, color = color, fontSize = fontSize, fontWeight = fontWeight, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+        return
+    }
+    val before = text.substring(0, m.range.first)
+    val after = text.substring(m.range.last + 1)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (before.isNotEmpty()) Text(before, color = color, fontSize = fontSize, fontWeight = fontWeight, maxLines = 1)
+        GameIdLabel(gameId, fontSize, color, fontWeight)
+        if (after.isNotEmpty()) Text(after, color = color, fontSize = fontSize, fontWeight = fontWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1171,7 +1209,8 @@ private fun RoomTile(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             val sub = r.announcement.ifBlank { if (r.ownerGameId != 0L) "ID:${r.ownerGameId}" else "" }
-            if (sub.isNotBlank()) Text(
+            if (r.announcement.isBlank() && r.ownerGameId != 0L) GameIdLabel(r.ownerGameId, 13.sp, Color(0xFF4F9E86), FontWeight.Normal)
+            else if (sub.isNotBlank()) Text(
                 sub, color = Color(0xFF4F9E86), fontSize = 13.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
@@ -1236,7 +1275,8 @@ private fun LobbyMyRoomCard(mine: ServerMessage.PartyRoomItem, onClick: () -> Un
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
                 )
                 val sub = mine.announcement.ifBlank { if (mine.ownerGameId != 0L) "ID:${mine.ownerGameId}" else "" }
-                if (sub.isNotBlank()) Text(
+                if (mine.announcement.isBlank() && mine.ownerGameId != 0L) GameIdLabel(mine.ownerGameId, 12.sp, Color(0xFF5BA38E), FontWeight.Normal)
+                else if (sub.isNotBlank()) Text(
                     sub, color = Color(0xFF5BA38E), fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
                 )
@@ -1598,7 +1638,7 @@ fun PartyRoomScreen(navController: NavController) {
             } else {
                 sendingChatPhoto = true
                 toast(context, "Sending photo...")
-                BackendClient.uploadAvatar(bytes, "image/jpeg") { url, err ->
+                BackendClient.uploadAvatar(bytes, "image/jpeg", kind = "chat") { url, err ->
                     sendingChatPhoto = false
                     if (url != null) BackendClient.partyPhoto(url)
                     else toast(context, err ?: "Couldn't upload the photo. Please try again.")
@@ -2735,7 +2775,7 @@ fun PartyRoomScreen(navController: NavController) {
 // SVGA ke andar lambi patti (pill) x 2%..98% aur y 32%..87% mein hai (upar crown + wings, neeche heera) —
 // DP aur text usi pill ke andar rakhe hain: pill = start 6dp..294dp, upar 24dp, neeche 10dp (41dp unchai).
 @Composable
-private fun RoyalEnterPanel(b: PartyJoinBanner, level: Int, roleText: String) {
+internal fun RoyalEnterPanel(b: PartyJoinBanner, level: Int, roleText: String, preview: Boolean = false) {
     val shadow = androidx.compose.ui.text.TextStyle(
         shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), Offset(0f, 2f), 4f)
     )
@@ -2743,7 +2783,7 @@ private fun RoyalEnterPanel(b: PartyJoinBanner, level: Int, roleText: String) {
         // Admin panel se apni SVGA lagi ho to wohi; warna APK ke andar wali (RoyalFxStore: server ki ijazat par)
         val customEntry = royalEntryBgUrl(level)
         if (customEntry.isNotBlank()) SvgaStretch(customEntry, "", Modifier.matchParentSize())
-        else SvgaFx("entry", level, Modifier.matchParentSize())
+        else SvgaFx("entry", level, Modifier.matchParentSize(), preview = preview)
         Row(
             Modifier.fillMaxSize().padding(start = 14.dp, end = 20.dp, top = 24.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -2777,7 +2817,7 @@ private fun RoyalEnterPanel(b: PartyJoinBanner, level: Int, roleText: String) {
 // Entry Effect "Red Rose Banner": animated gulab wali patti (EntryBannerFx), DP aur naam patti ke andar.
 // Patti 300dp x 105dp (830:290) hai; andar ki lambi bar upar 39dp se neeche 80dp tak hai.
 @Composable
-private fun BannerEnterPanel(b: PartyJoinBanner, roleText: String) {
+internal fun BannerEnterPanel(b: PartyJoinBanner, roleText: String) {
     val shadow = androidx.compose.ui.text.TextStyle(
         shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), Offset(0f, 2f), 4f)
     )
@@ -2981,6 +3021,15 @@ private val MAGIC_CARD_MAX = 70.dp
 private val MAGIC_CARD_LIFT = 0.dp
 // Card laga ho to DP card ke andar wale gol hisse se kitni badi ho (1.06 = 6% badi, kinara frame ke neeche chhupta hai)
 private const val MAGIC_CARD_DP_FIT = 1.06f
+// Card laga ho to DP ka size — HAR card par ek jaisa (pehle chhote gol hisse wale cards DP ko 26-35dp kar dete the).
+// Card is ke hisaab se bada hota hai, MAGIC_SEAT_CARD_MAX tak. Admin panel Settings se bina naye build ke badal sakte ho:
+//   magic_dp_size  = DP ka size dp mein (30..52, default 46)
+//   magic_card_max = card ka sab se bada size dp mein (60..130, default 92)
+private const val MAGIC_SEAT_DP_DEFAULT = 46
+private const val MAGIC_SEAT_CARD_MAX_DEFAULT = 92
+
+private fun magicSeatSetting(key: String, def: Int, min: Int, max: Int): Dp =
+    (AppConfigStore.config.settings[key]?.filter { it.isDigit() }?.toIntOrNull() ?: def).coerceIn(min, max).dp
 
 @Composable
 private fun MicSeat(
@@ -2997,9 +3046,15 @@ private fun MicSeat(
     // Card ab DP ke UPAR lagta hai, is liye card laga ho to DP card ke beech wale gol (transparent) hisse jitni
     // (+6% taake kinara frame ke neeche chhupe, beech mein khali jagah na dikhe). Warna 52dp DP frame ke bahar nikalti thi.
     // Seat ka box phir bhi MIC_SEAT_SIZE hi rehta hai — naam / doosri seats nahi hilte. Card na ho to DP pehle jaisi 52dp.
-    val photoSize = if (magicCard.isNotBlank())
-        minOf(MIC_SEAT_SIZE, MagicCatalog.photoInside(magicCard, MIC_SEAT_SIZE, MAGIC_CARD_MAX) * MAGIC_CARD_DP_FIT)
-    else MIC_SEAT_SIZE
+    // Ab: DP har card par ek jitni (magic_dp_size, default 46dp), card us ke gird bada (magic_card_max tak).
+    val (magicCardSize, photoSize) = if (magicCard.isNotBlank())
+        MagicCatalog.seatSizes(
+            magicCard,
+            magicSeatSetting("magic_dp_size", MAGIC_SEAT_DP_DEFAULT, 30, MIC_SEAT_SIZE.value.toInt()),
+            magicSeatSetting("magic_card_max", MAGIC_SEAT_CARD_MAX_DEFAULT, 60, 130),
+            MAGIC_CARD_DP_FIT, MIC_SEAT_SIZE, MAGIC_CARD_MAX
+        )
+    else MAGIC_CARD_MAX to MIC_SEAT_SIZE
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(MIC_SEAT_W)) {
         // Fixed MIC_SEAT_SIZE ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
         Box(modifier = Modifier.size(MIC_SEAT_SIZE), contentAlignment = Alignment.Center) {
@@ -3007,7 +3062,10 @@ private fun MicSeat(
         // Ab ripple SAB SE PEHLE draw hoti hai = sab se peeche. Magic Card laga ho to card ripple ke UPAR (saamne)
         // nazar aata hai — bolte waqt card ripple ke peeche nahi chhupta. Ripple (80dp) card (70dp) se badi hai,
         // is liye card ke bahar ripple ka kinara phir bhi dikhta hai.
-        if (taken && speaking && !muted) MicSpeakingRipple(MIC_SEAT_SIZE, royal, Modifier.requiredSize(80.dp))
+        // Card bada ho to ripple bhi card ke hisaab se badi (ripple ka gol = card ka ~72%), taake card ke peeche chhup na jaye.
+        // Card na ho to pehle jaisi (52dp DP, 80dp ka box).
+        val rippleBase = if (magicCard.isNotBlank()) maxOf(MIC_SEAT_SIZE, magicCardSize * 0.72f) else MIC_SEAT_SIZE
+        if (taken && speaking && !muted) MicSpeakingRipple(rippleBase, royal, Modifier.requiredSize(maxOf(80.dp, rippleBase * 1.5f)))
         Box(
             Modifier.size(photoSize).clip(CircleShape)
                 // Baithe hue user ki DP par koi gola/ring/frame nahi — sirf DP. Khali seat par pehle jaisa.
@@ -3062,7 +3120,7 @@ private fun MicSeat(
             // Crown/VIP aur emoji card se bhi upar rehte hain. Card par click nahi lagta, DP ka click pehle jaisa chalta hai.
             if (magicCard.isNotBlank()) MagicCardOverlay(
                 magicCard, photoSize = MIC_SEAT_SIZE, maxTotal = MAGIC_CARD_MAX,
-                modifier = Modifier.offset(y = MAGIC_CARD_LIFT)
+                modifier = Modifier.offset(y = MAGIC_CARD_LIFT), size = magicCardSize
             )
             // Royal / VIP DP ke NEECHE chhote (VIP left, Royal saath); jo hai wahi dikhe.
             // Mic seat par Official logo NAHI dikhta (sirf crown/VIP, crown thoda right side par pehle jaisa).

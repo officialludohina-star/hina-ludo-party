@@ -280,10 +280,11 @@ private val fxEntityCache = HashMap<String, SVGAVideoEntity>()
 // Royal SVGA (APK ke assets/royalfx/ se) chalao. once = true: ek baar (take-mic), asal aspect barqarar; false: loop + patti par fit (entry).
 // Server ki ijazat ("ok") abhi na aayi ho to maang leta hai aur aate hi chalane lagta hai. Na aaye/kharab ho to once par onDone() chalta hai.
 @Composable
-fun SvgaFx(kind: String, level: Int, modifier: Modifier = Modifier, once: Boolean = false, onDone: () -> Unit = {}) {
+// preview = true: Entry Effects (shop) screen ka dikhawa — file APK mein hi hai, server ki ijazat (room wali) nahi maangte.
+fun SvgaFx(kind: String, level: Int, modifier: Modifier = Modifier, once: Boolean = false, preview: Boolean = false, onDone: () -> Unit = {}) {
     val ver = RoyalFxStore.version
-    val ok = remember(ver, kind, level) { RoyalFxStore.isAllowed(kind, level) }
-    LaunchedEffect(kind, level) { RoyalFxStore.request(kind, level) }
+    val ok = preview || remember(ver, kind, level) { RoyalFxStore.isAllowed(kind, level) }
+    LaunchedEffect(kind, level) { if (!preview) RoyalFxStore.request(kind, level) }
     if (!ok) return
     val holder = remember { arrayOfNulls<SVGAImageView>(1) }
     DisposableEffect(Unit) {

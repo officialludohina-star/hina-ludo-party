@@ -143,6 +143,8 @@ fun StoreScreen(navController: NavController) {
                 modifier = Modifier.offset(x = d(item.x), y = d(ITEM_Y + ROW_STEP * item.row)).size(d(ITEM_W), d(ITEM_H))
                     .clickable {
                         if (item.label == "Entry Effects") navController.safeNavigate("vp_entry_fx") { launchSingleTop = true }
+                        else if (item.label == "Profile Card") navController.safeNavigate("vp_profile_cards") { launchSingleTop = true }
+                        else if (item.label == "Royal Vehicle") navController.safeNavigate("vp_royal_vehicles") { launchSingleTop = true }
                         else Toast.makeText(context, item.label + ": coming soon", Toast.LENGTH_SHORT).show()
                     }
             )

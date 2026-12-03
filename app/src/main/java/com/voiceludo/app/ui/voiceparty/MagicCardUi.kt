@@ -67,78 +67,81 @@ import kotlinx.coroutines.launch
 // Images: assets/magic/m001.webp .. m071.webp (transparent, square, DP ka gol hissa beech mein; MagicCatalog.inner = us gol hisse ka size).
 // ============================================================================
 object MagicCatalog {
+    // Gol hissa (DP ki jagah) card ki chaudai ka kitna hissa. Kai cards ke purane naap chhote the (upar ka "I Love U" /
+    // "Me too" / "Sister" jaisa banner gol hisse ka naap kaat deta tha) — DP ring ke andar chhoti aur ird gird khali
+    // jagah dikhti thi. Ab har card ki image se dobara naapa: ring ke andar ki asli chaurai (banner wali taraf chhod kar).
     private val innerById: Map<String, Float> = mapOf(
-        "m001" to 0.554f,
+        "m001" to 0.562f,
         "m002" to 0.601f,
-        "m003" to 0.539f,
+        "m003" to 0.617f,
         "m004" to 0.604f,
         "m005" to 0.473f,
-        "m006" to 0.545f,
+        "m006" to 0.57f,
         "m007" to 0.62f,
-        "m008" to 0.529f,
-        "m009" to 0.421f,
+        "m008" to 0.59f,
+        "m009" to 0.473f,
         "m010" to 0.661f,
-        "m011" to 0.471f,
+        "m011" to 0.527f,
         "m012" to 0.556f,
-        "m013" to 0.563f,
-        "m014" to 0.457f,
-        "m015" to 0.471f,
-        "m016" to 0.607f,
+        "m013" to 0.59f,
+        "m014" to 0.496f,
+        "m015" to 0.543f,
+        "m016" to 0.66f,
         "m017" to 0.508f,
-        "m018" to 0.551f,
-        "m019" to 0.498f,
+        "m018" to 0.566f,
+        "m019" to 0.547f,
         "m020" to 0.64f,
         "m021" to 0.619f,
-        "m022" to 0.458f,
-        "m023" to 0.491f,
-        "m024" to 0.601f,
-        "m025" to 0.531f,
+        "m022" to 0.508f,
+        "m023" to 0.559f,
+        "m024" to 0.613f,
+        "m025" to 0.562f,
         "m026" to 0.502f,
-        "m027" to 0.43f,
+        "m027" to 0.477f,
         "m028" to 0.62f,
-        "m029" to 0.557f,
+        "m029" to 0.598f,
         "m030" to 0.522f,
-        "m031" to 0.469f,
+        "m031" to 0.492f,
         "m032" to 0.62f,
         "m033" to 0.49f,
-        "m034" to 0.434f,
-        "m035" to 0.504f,
+        "m034" to 0.465f,
+        "m035" to 0.57f,
         "m036" to 0.515f,
         "m037" to 0.62f,
-        "m038" to 0.458f,
+        "m038" to 0.539f,
         "m039" to 0.657f,
         "m040" to 0.62f,
-        "m041" to 0.558f,
+        "m041" to 0.559f,
         "m042" to 0.509f,
-        "m043" to 0.62f,
-        "m044" to 0.492f,
-        "m045" to 0.491f,
+        "m043" to 0.652f,
+        "m044" to 0.523f,
+        "m045" to 0.617f,
         "m046" to 0.594f,
         "m047" to 0.574f,
         "m048" to 0.614f,
         "m049" to 0.568f,
-        "m050" to 0.474f,
-        "m051" to 0.472f,
-        "m052" to 0.41f,
-        "m053" to 0.481f,
+        "m050" to 0.531f,
+        "m051" to 0.531f,
+        "m052" to 0.527f,
+        "m053" to 0.555f,
         "m054" to 0.564f,
-        "m055" to 0.62f,
-        "m056" to 0.558f,
-        "m057" to 0.485f,
+        "m055" to 0.695f,
+        "m056" to 0.609f,
+        "m057" to 0.547f,
         "m058" to 0.689f,
-        "m059" to 0.585f,
-        "m060" to 0.484f,
+        "m059" to 0.594f,
+        "m060" to 0.551f,
         "m061" to 0.545f,
         "m062" to 0.638f,
-        "m063" to 0.578f,
+        "m063" to 0.602f,
         "m064" to 0.648f,
-        "m065" to 0.359f,
+        "m065" to 0.383f,
         "m066" to 0.706f,
         "m067" to 0.634f,
-        "m068" to 0.464f,
-        "m069" to 0.51f,
-        "m070" to 0.545f,
-        "m071" to 0.624f
+        "m068" to 0.531f,
+        "m069" to 0.57f,
+        "m070" to 0.57f,
+        "m071" to 0.633f
     )
 
     fun asset(id: String) = "file:///android_asset/magic/$id.webp"
@@ -153,15 +156,32 @@ object MagicCatalog {
     // Card chhota hua to DP bhi utni chhoti — taake card ki border DP ke upar na aaye (DP poori nazar aaye).
     fun photoInside(id: String, photoSize: Dp, maxTotal: Dp): Dp =
         if (id.isBlank()) photoSize else minOf(photoSize, total(id, photoSize, maxTotal) * inner(id))
+
+    // Mic seat ke liye: DP HAR card par ek jitni (dpTarget) rehti hai, card us ke hisaab se bada hota hai.
+    // Pehle card 70dp par ruk jata aur DP card ke gol hisse jitni ban jati — chhote gol hisse wale cards
+    // (I Love U, Me too, sher, Sister/Brother ...) par DP 26-35dp reh jati thi. Ab card maxTotal tak bada ho sakta hai;
+    // sirf bahut chhote gol hisse wale 2-3 cards par (maxTotal ki hadd lagne se) DP thodi si chhoti hoti hai.
+    // fit = DP gol hisse se kitni badi (kinara frame ke neeche chhupe). Wapas: (card ka size, DP ka size)
+    // Jis card ka gol hissa pehle se bada tha (purane hisaab mein DP dpTarget se badi aati thi) us par purana hisaab hi —
+    // koi card DP ko pehle se chhota na kare. (seatSize = khali seat ki DP, oldMax = purani card hadd 70dp)
+    fun seatSizes(id: String, dpTarget: Dp, maxTotal: Dp, fit: Float, seatSize: Dp, oldMax: Dp): Pair<Dp, Dp> {
+        val hole = inner(id) * fit
+        val oldCard = minOf(seatSize / hole, oldMax)
+        val oldDp = minOf(seatSize, oldCard * hole)
+        if (oldDp >= dpTarget) return oldCard to oldDp
+        val card = minOf(dpTarget / hole, maxTotal)
+        return card to minOf(dpTarget, card * hole)
+    }
 }
 
 // DP ke gird laga Magic Card. photoSize = DP ka size; card uske ird gird bahar tak faila hota hai (maxTotal se bada nahi).
 // Box ke andar centre mein rakho. Mic seat par card DP ke BAAD draw hota hai (DP ke UPAR / saamne); card ka beech
 // transparent hai aur DP photoInside jitni rakhi jati hai taake frame ke andar fit ho.
 @Composable
-fun MagicCardOverlay(cardId: String, photoSize: Dp, maxTotal: Dp, modifier: Modifier = Modifier) {
+fun MagicCardOverlay(cardId: String, photoSize: Dp, maxTotal: Dp, modifier: Modifier = Modifier, size: Dp = Dp.Unspecified) {
     if (cardId.isBlank()) return
-    val total = MagicCatalog.total(cardId, photoSize, maxTotal)
+    // size diya ho (mic seat: MagicCatalog.seatSizes) to wahi, warna purana hisaab
+    val total = if (size != Dp.Unspecified) size else MagicCatalog.total(cardId, photoSize, maxTotal)
     AsyncImage(
         model = MagicCatalog.asset(cardId), contentDescription = null,
         modifier = modifier.requiredSize(total), contentScale = ContentScale.Fit

@@ -26,6 +26,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -123,7 +124,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // Crash ho to error file mein (agli baar khulne par screen par dikhta hai) — CrashCatcher.kt
+        CrashCatcher.install(this)
+        // Android ne background mein app (process) band kar diya ho to wapas aane par purani screen (room / game)
+        // khali memory ke saath restore hoti thi aur app crash ("Close app") ho jati thi. Ab aisi halat mein
+        // app saaf shuru hoti hai (splash -> auto login -> home). Sirf process zinda rehte hue activity bani ho to
+        // purani screen wapas aati hai.
+        val restoredAfterDeath = savedInstanceState != null && !AppProcess.started
+        AppProcess.started = true
+        super.onCreate(if (restoredAfterDeath) null else savedInstanceState)
         // Share link (https://.../r/<roomId> ya voiceparty://room/<roomId>) se app khuli ho to room yaad rakho
         com.voiceludo.app.net.RoomLink.parse(intent)?.let { com.voiceludo.app.net.RoomLink.pending = it }
         applyImmersiveFullScreen()
@@ -182,6 +191,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
+                    // Pichli baar crash hui thi: error dikhao (Copy kar ke bhej sakte ho), Continue par app normal
+                    var lastCrash by remember { mutableStateOf(CrashCatcher.read(this@MainActivity)) }
+                    val crashText = lastCrash
+                    if (crashText != null) {
+                        CrashReportScreen(crashText) { CrashCatcher.clear(this@MainActivity); lastCrash = null }
+                        return@Surface
+                    }
                     val navController = rememberNavController()
                     // Aakhri bachao: agar kisi wajah se back stack khali ho jaye (white screen), to app khud
                     // splash par wapis jaati hai (saved session ho to seedha home), user ko khali screen nahi dikhti.
@@ -358,6 +374,8 @@ class MainActivity : ComponentActivity() {
                             // "vp_bills" (Purchases & Bills / transaction list) hata diya — payment ab sirf shop se Google Play par
                             composable("vp_store") { com.voiceludo.app.ui.voiceparty.StoreScreen(navController) }
                             composable("vp_entry_fx") { com.voiceludo.app.ui.voiceparty.EntryEffectsScreen(navController) }
+                            composable("vp_profile_cards") { com.voiceludo.app.ui.voiceparty.ProfileCardsScreen(navController) }
+                            composable("vp_royal_vehicles") { com.voiceludo.app.ui.voiceparty.RoyalVehiclesScreen(navController) }
                             composable("vp_royal") { RoyalLevelScreen(navController) }
                             // Dost ke saath private chat (Game Friends / Messages / profile ka "Message" button)
                             composable("vp_dm/{gameId}") { entry ->
@@ -406,6 +424,14 @@ class MainActivity : ComponentActivity() {
 
                         // VIP approve hote hi bonus ka popup (kisi bhi screen par)
                         VipActivatedPopup()
+
+                        // Official ki report se restriction: room mein neeche bacha hua waqt + mana hone par countdown dialog
+                        if (navEntry?.destination?.route == "vp_party_room") {
+                            com.voiceludo.app.ui.voiceparty.RestrictRoomPill(
+                                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 78.dp)
+                            )
+                        }
+                        com.voiceludo.app.ui.voiceparty.RestrictDialogHost()
 
                         // Dost ka Team invite popup (kisi bhi screen par)
                         com.voiceludo.app.ui.ludo.TeamInviteHost(navController)
@@ -470,3 +496,6 @@ class MainActivity : ComponentActivity() {
         runCatching { com.voiceludo.app.ui.voiceparty.youtube.YouTubeRoomHostHolder.destroy() }
     }
 }
+
+// Process zinda hai ya naya shuru hua (Android ne background mein band kar diya tha) — MainActivity.onCreate dekhta hai
+object AppProcess { @Volatile var started = false }

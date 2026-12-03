@@ -51,6 +51,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.withFrameNanos
 import androidx.navigation.NavController
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.key
+import coil.compose.AsyncImage
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.EntryFxStore
 import com.voiceludo.app.ui.common.safePop
@@ -202,6 +210,92 @@ fun EntryBannerFx(modifier: Modifier = Modifier) {
     }
 }
 
+// ---- Coming soon: naye animated banners (assets/entryfx/<file>.svg + .webp thumbnail) ----
+// Abhi sirf dekh sakte hain (tap = chalta hua preview), lagate nahi — "Coming soon".
+// w/h = SVG ka asli size, nameY = banner ke beech wale panel ka centre (oopar se hissa) — preview mein naam wahin likha aata hai.
+private class SoonFx(val file: String, val title: String, val w: Float, val h: Float, val nameY: Float)
+
+private val SoonFxList = listOf(
+    SoonFx("green", "Fairy Leaf Banner", 1505f, 419f, 0.62f),
+    SoonFx("purple", "Galaxy Gold Banner", 1520f, 414f, 0.58f),
+    SoonFx("steel", "Frost Steel Banner", 1536f, 514f, 0.59f),
+    SoonFx("pink", "Sweet Heart Banner", 1465f, 441f, 0.63f),
+    SoonFx("blue", "Royal Sapphire Banner", 1516f, 439f, 0.565f),
+    SoonFx("forest", "Enchanted Forest Banner", 1494f, 451f, 0.54f)
+)
+
+// Animated SVG (assets se) WebView mein — SVG ki apni animation (entry zoom, chamak, taare, zarre) chalti hai.
+// path = assets ke andar ka raasta, jaise "entryfx/green.svg" ya "profilecard/starry.svg"
+@Composable
+internal fun AssetSvgAnim(path: String, modifier: Modifier, cover: Boolean = false) {
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            android.webkit.WebView(ctx).apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                isVerticalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = false
+                isClickable = false
+                isFocusable = false
+                settings.javaScriptEnabled = false
+                val fit = if (cover) "cover" else "contain"
+                loadDataWithBaseURL(
+                    "file:///android_asset/",
+                    "<html><body style=\"margin:0;background:transparent;overflow:hidden\">" +
+                        "<img src=\"$path\" style=\"width:100vw;height:100vh;object-fit:$fit;display:block\"></body></html>",
+                    "text/html", "utf-8", null
+                )
+            }
+        },
+        onRelease = { it.destroy() }
+    )
+}
+
+// Tap par: poori screen par banner chalta hua, beech mein user ka naam (jaise room mein aate waqt dikhega)
+@Composable
+private fun SoonFxPreview(fx: SoonFx, onDismiss: () -> Unit) {
+    var replay by remember { mutableStateOf(0) }
+    val name = BackendClient.myName.ifBlank { "Your Name" }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0xE6120C22)).clickable { onDismiss() },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text(fx.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(Color(0x33FFFFFF)).padding(horizontal = 12.dp, vertical = 3.dp)
+                ) { Text(SoonGate.label(), color = Color(0xFFFFD54A), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.height(26.dp))
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(fx.w / fx.h)) {
+                    key(replay) { AssetSvgAnim("entryfx/${fx.file}.svg", Modifier.fillMaxSize()) }
+                    // Naam: banner ke panel ke beech (room mein entry ke waqt yahin aayega)
+                    Text(
+                        "$name  entered the room",
+                        color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                        style = TextStyle(shadow = Shadow(Color(0xCC000000), Offset(0f, 2f), 6f)),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = maxWidth * 0.14f)
+                            .align(Alignment.TopCenter).padding(top = maxHeight * fx.nameY - 12.dp)
+                    )
+                }
+                Spacer(Modifier.height(30.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(10.dp)).background(Brush.verticalGradient(listOf(Color(0xFFA6EA2E), Color(0xFF5DB80C))))
+                            .clickable { replay++ }.padding(horizontal = 22.dp, vertical = 9.dp)
+                    ) { Text("\u21BB Replay", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x55FFFFFF))
+                            .clickable { onDismiss() }.padding(horizontal = 22.dp, vertical = 9.dp)
+                    ) { Text("Close", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
+                }
+            }
+        }
+    }
+}
+
 // ---- Screen ----
 
 private class FxCard(val id: String, val title: String, val sub: String, val need: Int)
@@ -219,8 +313,16 @@ fun EntryEffectsScreen(navController: NavController) {
     BackHandler { navController.safePop() }
     LaunchedEffect(Unit) { BackendClient.entryFxGet() }
 
+    var previewFx by remember { mutableStateOf<SoonFx?>(null) }
+    previewFx?.let { fx -> SoonFxPreview(fx) { previewFx = null } }
+
     val active = EntryFxStore.active
     val royal = EntryFxStore.royal
+    // Asli entry patti ka dikhawa: apni DP + naam (room mein bilkul aisa hi dikhta hai)
+    val me = PartyJoinBanner(
+        name = BackendClient.myName.ifBlank { "Your Name" }, avatar = BackendClient.myAvatar, role = "", seq = 0L,
+        royal = royal, gameId = BackendClient.gameId
+    )
     fun owned(c: FxCard): Boolean = EntryFxStore.list.firstOrNull { it.id == c.id }?.owned ?: (royal >= c.need)
 
     Column(Modifier.fillMaxSize().background(Color(0xFF177656)).statusBarsPadding()) {
@@ -253,23 +355,13 @@ fun EntryEffectsScreen(navController: NavController) {
                 val ok = owned(c)
                 FxFrame(selected = active == c.id, locked = !ok) {
                     Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                        Box(Modifier.fillMaxWidth().alpha(if (ok) 1f else 0.45f)) {
-                            if (c.id == EntryFxStore.BANNER_RED) {
-                                EntryBannerFx(Modifier.fillMaxWidth())
-                            } else {
-                                val (c1, c2) = when (c.need) {
-                                    3 -> Color(0xFFB14DFF) to Color(0xFF3B2A9A)
-                                    4 -> Color(0xFF2FD39A) to Color(0xFF1B6B4A)
-                                    else -> Color(0xFFFF4A5A) to Color(0xFF8E1020)
-                                }
-                                Box(
-                                    Modifier.fillMaxWidth().aspectRatio(4f).padding(vertical = 14.dp)
-                                        .clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(c1, c2))),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(c.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                                }
-                            }
+                        // Wahi asli patti jo room mein entry par chalti hai (Royal 3/4/5 = APK ki SVGA, Red Rose = gulab wala banner)
+                        Box(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp).alpha(if (ok) 1f else 0.85f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (c.id == EntryFxStore.BANNER_RED) BannerEnterPanel(me, "")
+                            else RoyalEnterPanel(me.copy(royal = c.need), c.need, "", preview = true)
                         }
                         Text(c.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
                         Text(c.sub, color = Color(0xCCFFFFFF), fontSize = 12.sp)
@@ -281,6 +373,35 @@ fun EntryEffectsScreen(navController: NavController) {
                         if (ok) BackendClient.entryFxUse(c.id)
                         else Toast.makeText(context, "Royal " + c.need + " required", Toast.LENGTH_SHORT).show()
                     }
+                }
+            }
+            // ---- Coming soon (tap = preview) ----
+            Text(
+                SoonGate.label(), color = Color(0xFFFFD54A), fontSize = 17.sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Text("Tap a banner to see it in action", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+            SoonFxList.forEach { fx ->
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x33000000))
+                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                        .clickable { previewFx = fx }
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        AsyncImage(
+                            model = "file:///android_asset/entryfx/${fx.file}.webp", contentDescription = fx.title,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(fx.w / fx.h)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(fx.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                        Text("Tap to preview", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                    }
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF8A6BFF), Color(0xFF5A3FD6))))
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) { Text(SoonGate.label(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black) }
                 }
             }
             Spacer(Modifier.height(24.dp))

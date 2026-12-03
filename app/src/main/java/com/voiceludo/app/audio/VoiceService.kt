@@ -134,6 +134,17 @@ class VoiceService : Service() {
                 }
             } catch (e2: Exception) {
                 Log.w(TAG, "startForeground retry failed: ${e2.message}")
+                // Aakhri raasta: startForegroundService ke baad startForeground ZAROOR bulana hai, warna Android poori app
+                // band kar deta hai ("did not then call startForeground") — yahi background mein room ke dauran crash tha.
+                // Android 14+: "short service" type (koi ijazat nahi chahiye) se foreground ho kar foran band.
+                try {
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        ServiceCompat.startForeground(this, NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+                    }
+                } catch (e3: Exception) {
+                    Log.w(TAG, "short service fallback failed: ${e3.message}")
+                }
+                stopForegroundCompat()
                 stopSelf()
             }
         }
@@ -272,6 +283,12 @@ class VoiceService : Service() {
         projection = null
         VoiceEngine.stopMusic()
         if (wasOn) BackendClient.partyMusic(false)
+    }
+
+    // Android 14+: short service ka waqt khatam (sirf aakhri raaste mein lagta hai) — band karo, warna Android crash karta hai
+    override fun onTimeout(startId: Int) {
+        stopForegroundCompat()
+        stopSelf()
     }
 
     override fun onDestroy() {

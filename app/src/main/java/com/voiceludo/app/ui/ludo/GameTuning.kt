@@ -22,8 +22,10 @@ object GameTuning {
     val diceRollMs: Int get() = v("t_dice_roll_ms", 620, 100, 3000)     // dice ghoomne ka waqt (video: ~620ms tumble)
     val diceAfterMs: Int get() = v("t_dice_after_ms", 0, 0, 2000)       // dice ruknay ke baad pause (video: number foran dikhta hai)
     // Token ki chaal ab admin panel se control nahi hoti — app mein fixed hai (pehle se thori tez, barabar speed).
-    val tokenStepMs: Int get() = 160                                    // token ek cell chalne ka waqt
-    val tokenGlideMs: Int get() = tokenStepMs                           // ek step ki slide = step ke barabar (ruk-ruk kar nahi)
+    // Token ki chaal: KHANA-BA-KHANA, aaram se (koi chhalaang nahi). Har khane par 260 ms: 215 ms mein naram
+    // slide (shuru mein halka tez, khane par pahunch kar naram ruk) + chhota sa thehraav, phir agla khana.
+    val tokenStepMs: Int get() = 260                                    // token ek cell chalne ka waqt
+    val tokenGlideMs: Int get() = 215                                   // ek khane ki slide (baqi waqt khane par thehraav)
     val tokenOutMs: Int get() = v("t_token_out_ms", 420, 60, 1000)      // yard se nikalna (smooth glide, poora waqt)
     val arrowMs: Int get() = v("t_arrow_ms", 480, 100, 2000)            // arrow jump
     val killMs: Int get() = v("t_kill_ms", 1200, 200, 4000)             // kill flash
@@ -63,8 +65,8 @@ object GameTuning {
     val homeYPct: Int get() = v("t_home_y", 0, -100, 100)            // poore group ko oopar(-) / neeche(+)
 
     // Diamond extra-roll ki window (ms). Asal value backend har dice event mein bhejta hai (event.rerollMs,
-    // LudoGameState.rerollWindowMs); yeh sirf fallback hai (panel "reroll_window_ms", default 2.5 sec).
-    val rerollWindowMs: Long get() = (num("reroll_window_ms")?.coerceIn(500, 10000) ?: 2500).toLong()
+    // LudoGameState.rerollWindowMs); yeh sirf fallback hai (panel "reroll_window_ms", default 2 sec).
+    val rerollWindowMs: Long get() = (num("reroll_window_ms")?.coerceIn(500, 10000) ?: 2000).toLong()
 
     // ---- Turn ki light (panel Game tab > "Turn ki light") — chaaron players par ek sath, har token par ek ring ----
     val lightOn: Boolean get() = v("t_light_on", 1, 0, 1) == 1
@@ -108,7 +110,8 @@ object GameTuning {
     // 0 = smooth (shuru/aakhir mein dheema), 1 = seedhi barabar speed, 2 = aakhir mein dheema, 3 = shuru mein dheema
     // Default seedhi barabar speed (har step shuru/aakhir mein dheema hota tha to token "hilta hilta" lagta tha).
     // Token ki chaal hamesha seedhi barabar speed (admin panel se control nahi).
-    val tokenEase: Easing get() = LinearEasing
+    val tokenEase: Easing get() = TokenStepEasing
+    private val TokenStepEasing: Easing = androidx.compose.animation.core.CubicBezierEasing(0.33f, 0f, 0.2f, 1f)
     // 1 = token chalte waqt har cell ke beech se seedha guzre (doosre tokens wale cell ke kone/size
     // ke hisaab se idhar-udhar na hile). Ruk jaye tab apni stack-jagah mein aa jata hai.
     val moveStraight: Boolean get() = v("t_move_straight", 1, 0, 1) == 1
@@ -148,9 +151,21 @@ object GameTuning {
     fun micImage(on: Boolean): String = AppConfigStore.element(if (on) "g_micOn" else "g_micOff").image
     fun chatImage(): String = AppConfigStore.element("g_chat").image
 
+    // Lava Dice (app ke andar: assets/dice/lava_1..6.webp, lava_roll.webp, lava_six.webp) — asli 3D render,
+    // pathar ki daraaron mein pighla lava aur chamakte number. 6 aane par "phatne" wali animation.
+    // Admin Settings "dice_skin": khali / "classic" = pehle wale safed dice (default, user ki marzi), "lava" = Lava Dice.
+    // Ghoomna aur 6 wali animation animated WebP hain — Android 9 (API 28) se upar chalti hain; neeche purana roll.
+    // User ki hidayat: game mein SIRF pehle wala safed dice (admin panel ki images). Lava Dice hamesha band.
+    val lavaDice: Boolean get() = false
+    val lavaAnim: Boolean get() = lavaDice && android.os.Build.VERSION.SDK_INT >= 28
+    const val LAVA_SIX_MS = 1600L
+    const val LAVA_SIX = "file:///android_asset/dice/lava_six.webp"
+
     // Dice ki images (panel mein khali = app ki apni image)
     fun diceFace(value: Int, default: String): String =
-        AppConfigStore.element("g_dice$value").image.ifBlank { default }
+        if (lavaDice && value in 1..6) "file:///android_asset/dice/lava_$value.webp"
+        else AppConfigStore.element("g_dice$value").image.ifBlank { default }
     fun diceRollImage(default: String): String =
-        AppConfigStore.element("g_diceRoll").image.ifBlank { default }
+        if (lavaAnim) "file:///android_asset/dice/lava_roll.webp"
+        else AppConfigStore.element("g_diceRoll").image.ifBlank { default }
 }

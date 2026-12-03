@@ -77,7 +77,7 @@ fun RoomCardBubble(card: RoomCardData, fromMe: Boolean) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(card.name.ifBlank { "Voice Party room" }, color = fg, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Room ID: ${card.ownerGameId}", color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            TextWithGameId("Room ID: ${card.ownerGameId}", card.ownerGameId, fg, 13.sp) // chhota ID = ID badge GIF
             Text("Tap to join", color = fg, fontSize = 12.sp)
         }
     }

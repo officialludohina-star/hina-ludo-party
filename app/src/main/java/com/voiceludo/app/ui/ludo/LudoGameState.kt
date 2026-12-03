@@ -51,6 +51,8 @@ class LudoGameState(
 
     var currentIdx = mutableStateOf(0)
     val diceByColor = mutableStateMapOf<LudoColor, Int>().apply { players.forEach { put(it, 1) } }
+    // Har naye dice nateeje par +1 (6 wali animation sirf naye nateeje par chale)
+    val diceSeq = mutableStateMapOf<LudoColor, Int>()
     var diceRolled = mutableStateOf(false)
     var isRolling = mutableStateOf(false)
     // Apna dice ka nateeja screen par aane ka waqt (SystemClock.elapsedRealtime) — diamond extra-roll ki
@@ -64,6 +66,9 @@ class LudoGameState(
     // tap karne se ek se zyada "roll" request chali jati thi, jisse kabhi
     // kabhi dice ghalat/jaldi roll hone jaisa lagta tha.
     var rollRequested = mutableStateOf(false)
+    // Diamond se dobara roll dabaya: server ke jawab tak dice FORAN ghoomta hai (intezar mehsoos na ho).
+    // Server mana kare (error) ya 3 sec mein jawab na aaye to ghoomna khud band — kabhi atak kar ghoomta na rahe.
+    var rerollPending = mutableStateOf(false)
     // Koi token chal nahi sakta (jaise koi token abhi bahar nahi): server turn ko diamond-reroll ki window
     // (3 sec) tak rok leta hai taake "number galat aaya" par dobara roll mil sake. Is dauran dice band rehta hai.
     var holdPass = mutableStateOf(false)
@@ -112,6 +117,9 @@ class LudoGameState(
     // Counter isliye hai taake SAME color dobara uthaye to bhi dobara trigger ho.
     var goldenDiceFlightColor = mutableStateOf<LudoColor?>(null)
     var goldenDiceFlightTrigger = mutableStateOf(0)
+    // Token ghar pahuncha: screen ke upar ek baar "TOKEN HOME!" animation (LudoGameScreen TokenHomeBanner)
+    val homeWinTick = mutableStateOf(0)
+    val homeWinColor = mutableStateOf<LudoColor?>(null)
     var movable = mutableStateListOf<Int>()
     var killerFlashPos = mutableStateOf<Int?>(null)
     var killedFlashPos = mutableStateOf<Int?>(null)
@@ -293,6 +301,18 @@ class LudoGameState(
                         } else {
                             playEvents(evs, snap)
                         }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        // Kisi event mein galti se poori queue mar jati thi -> dice hamesha ghoomta reh jata tha / game atak jati thi.
+                        // Ab sirf server ki asli halat par wapas aa jate hain aur agle events chalte rehte hain.
+                        android.util.Log.e("LudoGameState", "event play failed", e)
+                        runCatching {
+                            isRolling.value = false
+                            isMoving.value = false
+                            movingTokenKey.value = null
+                            syncFromSnapshot(snap)
+                        }
                     } finally {
                         pendingBatches.decrementAndGet()
                     }
@@ -309,6 +329,7 @@ class LudoGameState(
                 "dice" -> {
                     val c = e.color?.let { runCatching { LudoColor.valueOf(it) }.getOrNull() } ?: continue
                     rollRequested.value = false
+                    rerollPending.value = false
                     holdPass.value = false
                     isRolling.value = true
                     if (goldenRollColor.value == c) goldenRollColor.value = null
@@ -321,6 +342,7 @@ class LudoGameState(
                     delay(GameTuning.diceRollMs.toLong())
                     isRolling.value = false
                     diceByColor[c] = e.value
+                    diceSeq[c] = (diceSeq[c] ?: 0) + 1
                     if (e.golden) {
                         goldenRollColor.value = c
                         if (c !in goldenRolled) goldenRolled.add(c)
@@ -598,7 +620,11 @@ class LudoGameState(
             goldenDiceFlightTrigger.value += 1
         }
         // Token ghar (home) pohanch gaya — firework.
-        if (e.reachedHome) SoundManager.playFirework()
+        if (e.reachedHome) {
+            SoundManager.playFirework()
+            homeWinColor.value = color
+            homeWinTick.value += 1
+        }
 
         if (e.captured.isNotEmpty()) {
             if (color !in killedOnce) killedOnce.add(color)
@@ -692,7 +718,25 @@ class LudoGameState(
         lastLocalRollSoundAt = android.os.SystemClock.elapsedRealtime()
         SoundManager.playExtraDice()
         rerollShownAt.value = 0L
+        rerollPending.value = true
+        isRolling.value = true
         BackendClient.buyExtraRoll()
+        scope.launch {
+            delay(3000)
+            if (rerollPending.value) {
+                rerollPending.value = false
+                isRolling.value = false
+            }
+        }
+    }
+
+    // Server ne koi action mana kar diya (jaise dobara roll ka waqt nikal gaya): button khulein, ghoomna band
+    fun onActionError() {
+        rollRequested.value = false
+        if (rerollPending.value) {
+            rerollPending.value = false
+            isRolling.value = false
+        }
     }
 
     // ---- UI se call hone wale actions — sab kuch seedha bekend ko bhej dete hain ----

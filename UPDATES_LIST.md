@@ -1,0 +1,62 @@
+# Voice Ludo Party — saare updates (shuru se ab tak)
+
+Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) LATEST hain. In mein is chat ke saare badlav shamil hain.
+
+## App (voiceparty.zip)
+
+### Profile / ID
+1. Chhoti ID (3 ya 4 digit) wale users ke liye "ID:" ki jagah GIF badge, aur number ka rang tier ke hisaab se (peela / turquoise / neela). Room, search, social, user card, share sab jagah.
+2. Mic seat par Magic Card lagne se DP chhoti ho jati thi, theek ki.
+
+### Store (sab abhi "Coming soon")
+3. Entry Effects: 6 naye chalte hue banners. Tap karne par preview. Royal 3/4/5 ke cards par wahi asli patti (SVGA) jo game mein chalti hai.
+4. Profile Card: Starry Promise, Cars (asli gulab ki pattiyan girti hain, gaadiyan aage-peeche) aur Butterfly. Preview mein room ke user card mein DP ke peeche dikhta hai.
+5. Royal Vehicle: sunehri sports car ki entry, preview ke saath.
+6. NAYA: admin panel se "Coming soon" sirf chuni hui IDs ke liye kholo, ya sab ke liye (neeche backend mein dekho). Khule user ko "Coming soon" ki jagah "Available" dikhta hai.
+
+### Official restriction
+7. Official report se lagi pabandi: mic seat, room chat aur DP band. Private chat (DM) band NAHI. Error par baqi waqt ka popup aur room mein chhoti patti (kitna waqt bacha).
+
+### Events
+8. Level Reward: naya design. "My Level" card mein kul XP (pichli XP saath), aaj ki Game XP aur Gift XP ki patti, levels ki seedhi, chamakta sunehra Collect button, "Collect all".
+9. Daily Reward: naya popup. Day 1-6 grid aur Day 7 chest, game ke apne coin / diamond / chest, tick, "TODAY", har din EK reward (x2 nahi).
+10. Daily Tasks: diary jaisa design, har task ka dabba (chhota sona / bada sona / neela diamond), Go / Claim / Done. Claim par dabba khulta hai aur reward dikhta hai.
+
+### Room
+11. Room chat ki photo ab 24 ghante baad khud mit jati hai (MongoDB mein nahi jati).
+12. Rooms ki list: pehle jaisi (aap ka design), koi badlav nahi.
+
+### Crash fixes (room mein background par)
+13. Android ne app band kar di ho to wapsi par app saaf shuru hoti hai (purani room screen khali memory ke saath nahi khulti, jis se "Close app" aata tha).
+14. Mic service ka crash (background mein) theek.
+15. Background mein aane wale room messages ya awaz ke kisi error se app band nahi hoti.
+16. App crash ho to agli baar error screen dikhti hai (Copy karke bhej sakte ho).
+
+### Ludo game
+17. Diamond se dobara roll (re-roll): kabhi kabhi tap ke baad bhi nahi ghoomta tha, theek kiya. Tap karte hi foran ghoomta hai. Atak kar ghoomta rehne wala bug theek.
+18. Re-roll ki ring 2 second. Token na chal sake aur re-roll na kiya to ring khatam hote hi turn agle player ko.
+19. Token khana-ba-khana smooth aur aaram se chalta hai (koi chhalaang nahi), aur khane ke andar fit rehta hai (khane se bada nahi hota).
+20. Dice: wahi pehle wala safed dice (admin panel ki images). Mera koi dice nahi laga.
+21. Game chat yaad rehti hai: chat kholo to upar game ki saari baatein (game khatam hone tak). Naye message par laal ginti.
+22. Token ghar pahunche to upar "TOKEN HOME!" ki chhoti animation, ek baar.
+23. VIP aur Royal crown ab naam ke aage (DP ke upar nahi).
+
+## Backend + Admin panel (backend-admin.zip)
+
+1. Official Panel: admin se link banta hai. Official is se diamonds daal / nikal sakte hain (koi hadd nahi), Royal 0-5, account ban / unban (hamesha), reports delete aur pabandi hatana, Official / Unofficial. Sab par chalta hai. Sab kaam ki history.
+2. Admin mein record: kis Official ne kis ko report kiya.
+3. Admin panel "simple": sirf zaroori kaam (accounts, coins / diamonds, users, Official). Design / game edit ek button se wapas dikhta hai (kuch delete nahi hua).
+4. ID badge ke rang admin se (idbadge_color1..3).
+5. Official report se timed pabandi: default waqt admin chunta hai (report_restrict_hours, default 12, 0 = hamesha), har user ka waqt alag badal sakte ho, waqt poora hote hi khud hat jati hai, admin hata sakta hai.
+6. Account ban (hamesha): login band aur foran bahar.
+7. Level XP (1-100): L2 = 20, L3 = 40, L30 par ~6,600, L40 par ~12,000 XP; pichli XP saath ginti. Har level ka alag Collect (coins + diamonds, har 5th level diamond dugne, har 10th level coins dugne). Roz ki hadd: Game 6,000 XP (goti kaatna 10, ghar 16), Gift 5,000 XP (3 diamond = 1 XP). Har roz nayi. Purane users ka level barqarar.
+8. MongoDB mein koi photo nahi: chat photos ImgBB par 24 ghante (chat_photo_expire_hours), DP / room DP badalne par purani photo delete, purani photos ki safai ka job (lagi hui ImgBB par shift, baqi delete), /admin/api/media/cleanup se halat.
+9. Daily Tasks naye: Win 1 Classic (2 Players), Win 2000 golds, Win 500 golds, Share room 1 time, Stay on mic 20 mins, Send 5 gifts. In sab ki ginti backend mein.
+10. Re-roll: window 2 second (reroll_window_ms, default 2000) + 1 second mohlat; token na chal sake to ring khatam hote hi turn agay.
+11. NAYA: Admin panel > Dashboard > "Coming soon (test IDs / sab ke liye)": Game IDs likho (sirf unke liye khule), ya "Sab ke liye kholo (All)". Settings: soon_test_ids, soon_open_all.
+
+## Deploy ke baad zaroori
+- Backend deploy karo, phir app ka naya build banao.
+- Admin > Game tab mein reroll_window_ms pehle se 2500 save ho to 2000 kar do.
+- ImgBB key (IMGBB_API_KEY) Railway mein sahi ho.
+- Asal Go aur Android build yahan nahi chal saka: build mein koi error aaye to bhej dena.

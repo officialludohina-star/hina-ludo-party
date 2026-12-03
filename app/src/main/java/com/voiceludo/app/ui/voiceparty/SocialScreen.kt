@@ -515,7 +515,7 @@ private fun SoPersonRow(
                     }
                 }
                 if (subtitle.isNotBlank()) {
-                    Text(subtitle, color = SoRowSub, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextWithGameId(subtitle, item.gameId, SoRowSub, 12.sp) // "ID:123" ho to chhota ID = ID badge GIF
                 }
             }
             Spacer(Modifier.width(8.dp))

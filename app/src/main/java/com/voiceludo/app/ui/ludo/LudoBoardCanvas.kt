@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -189,6 +190,8 @@ private val MOVABLE_GLOW: Map<LudoColor, Pair<Color, Color>> = mapOf(
 // cell par 1-2 frame ruk jata tha ("ruk-ruk kar chalna"). Lambe tween ke sath agla step purane
 // tween ke beech mein hi shuru hota hai aur token kabhi ruke bina barabar speed se chalta hai.
 private const val WALK_TWEEN_OVERLAP = 1.25f
+// Har khane ki chhalaang kitni oonchi (token ke size ka hissa)
+private const val HOP_HEIGHT = 0.42f
 
 @Composable
 private fun BoxTokenWithGlow(
@@ -214,7 +217,11 @@ private fun BoxTokenWithGlow(
     // Is color ka koi token ghar (yard) se bahar nikla hua hai? Nahi to white light nahi chalti.
     hasTokenOut: Boolean = true,
     // Yard (ghar) mein khade token ko bounce nahi karna — wo apni jagah par jama rehta hai
-    bounceOn: Boolean = true
+    bounceOn: Boolean = true,
+    // Asli chaal: har khane par ek chhalaang (0 = zameen par, 1 = sab se upar). Layout/draw phase mein padha jata hai.
+    hop: () -> Float = { 0f },
+    // Raste (path) wala token: apne khane (dabbe) ke andar hi rahe — kabhi khane se bada nahi (chalte waqt bhi nahi)
+    fitCell: Boolean = false
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "tokenGlow")
     val glowScale by infiniteTransition.animateFloat(
@@ -254,7 +261,8 @@ private fun BoxTokenWithGlow(
         animationSpec = tween(140, easing = LinearEasing),
         label = "bounceMix"
     )
-    val bounceDy = if (bounceOn) -(tokenSizeDp * (GameTuning.tokenBouncePct / 100f)) * bounceT * bounceMix else 0.dp
+    val bouncePct = if (fitCell) GameTuning.tokenBouncePct.coerceAtMost(8) else GameTuning.tokenBouncePct
+    val bounceDy = if (bounceOn) -(tokenSizeDp * (bouncePct / 100f)) * bounceT * bounceMix else 0.dp
 
     // Fire ring: token ruk jane ke baad ring ko halka sa fade-out ka waqt dene ke liye
     // thori der composition mein rakhte hain (FireRing khud chingariyan bujha deti hai).
@@ -264,11 +272,12 @@ private fun BoxTokenWithGlow(
     }
 
     // Panel (Game tab) ka "Token ka size %" — token apne center se chhota-bada hota hai
-    val tokenScale = GameTuning.tokenScalePct / 100f
+    // Khane mein fit: token khane ke 94% tak (panel ka bada size bhi isse aage nahi jata)
+    val tokenScale = if (fitCell) (GameTuning.tokenScalePct / 100f).coerceAtMost(0.94f) else GameTuning.tokenScalePct / 100f
     // Token jab chal raha ho to thora bada ho jata hai (panel: t_move_scale), jitne number hon utna chalta
     // hai aur ruk jane par wapis apne size mein aa jata hai.
     val moveScale by animateFloatAsState(
-        targetValue = if (fxMoving) GameTuning.moveScalePct / 100f else 1f,
+        targetValue = if (fxMoving && !fitCell) GameTuning.moveScalePct / 100f else 1f,
         animationSpec = tween(160, easing = FastOutSlowInEasing),
         label = "moveScale"
     )
@@ -296,8 +305,9 @@ private fun BoxTokenWithGlow(
     }
     val lp = landProg.value
     val kp = killProg.value
-    val fxPulse = if (fxMoving && moveFx == "pulse") 1f + (glowScale - 1f) * 0.45f else 1f
-    val fxLandScale = if (landFx == "pop") 1f + 0.4f * (1f - lp) else 1f
+    // Khane wale token par size badhane wale effect nahi (token khane se bahar na nikle)
+    val fxPulse = if (fxMoving && moveFx == "pulse" && !fitCell) 1f + (glowScale - 1f) * 0.45f else 1f
+    val fxLandScale = if (landFx == "pop" && !fitCell) 1f + 0.4f * (1f - lp) else 1f
     val fxLandDy = if (landFx == "bounce") tokenSizeDp * (-0.7f * kotlin.math.sin(Math.PI.toFloat() * lp)) else 0.dp
     val fxKillScale = when (killFx) { "shrink" -> 1f - 0.85f * kp; "spin" -> 1f - 0.4f * kp; else -> 1f }
     val fxKillAlpha = if (killFx == "fade") 1f - kp else 1f
@@ -313,14 +323,37 @@ private fun BoxTokenWithGlow(
             .offset {
                 IntOffset(
                     (animX() - (tokenSizeDp * 0.45f)).roundToPx(),
-                    (animY() + bounceDy + fxLandDy - (tokenSizeDp * 0.45f)).roundToPx()
+                    (animY() + bounceDy + fxLandDy - (tokenSizeDp * 0.45f) - tokenSizeDp * HOP_HEIGHT * hop()).roundToPx()
                 )
             }
             .graphicsLayer {
-                scaleX = popScale * tokenScale * moveScale * fxPulse * fxLandScale * fxKillScale
-                scaleY = popScale * tokenScale * moveScale * fxPulse * fxLandScale * fxKillScale
+                // Chhalaang: hawa mein halka sa lamba (stretch), zameen ke qareeb aate hi chaura (squash) — asli giraavat jaisa
+                val h = hop()
+                val sx = if (h > 0f) 1f - 0.05f * h + 0.07f * (1f - h) * (1f - h) * (if (h < 0.35f) 1f else 0f) else 1f
+                val sy = if (h > 0f) 1f + 0.07f * h - 0.08f * (1f - h) * (1f - h) * (if (h < 0.35f) 1f else 0f) else 1f
+                scaleX = popScale * tokenScale * moveScale * fxPulse * fxLandScale * fxKillScale * sx
+                scaleY = popScale * tokenScale * moveScale * fxPulse * fxLandScale * fxKillScale * sy
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.75f)
                 alpha = popAlpha * fxKillAlpha
                 rotationZ = fxKillRot
+            }
+            // Saya: token zameen se jitna upar, saya utna chhota aur halka (saya zameen par hi rehta hai)
+            .drawBehind {
+                val h = hop()
+                if (h > 0.001f) {
+                    val tok = tokenSizeDp.toPx()
+                    val lift = tok * HOP_HEIGHT * h
+                    val w = tok * 0.78f * (1f - 0.38f * h)
+                    val sh = w * 0.34f
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f + tok * 0.40f + lift
+                    drawOval(
+                        Brush.radialGradient(listOf(Color(0x73000000), Color(0x00000000)), center = androidx.compose.ui.geometry.Offset(cx, cy), radius = w / 2f),
+                        topLeft = androidx.compose.ui.geometry.Offset(cx - w / 2f, cy - sh / 2f),
+                        size = androidx.compose.ui.geometry.Size(w, sh),
+                        alpha = 1f - 0.45f * h
+                    )
+                }
             },
         contentAlignment = Alignment.Center
     ) {
@@ -741,6 +774,7 @@ fun LudoBoardCanvas(
                         animationSpec = tween(posTweenMs, easing = posEase),
                         label = "tokenY"
                     )
+                    }
                     // BUG FIX: pehle jab kisi cell mein token aata/jata (jaise
                     // koi token guzarte hue thodi der ke liye usi cell par
                     // aa jaye) to us cell ke sab tokens ka size (1-token wala
@@ -845,6 +879,7 @@ fun LudoBoardCanvas(
                         tokenSizeDp = animSize,
                         animX = { yardX + (animXState.value - yardX) * openT.value },
                         animY = { yardY + (animYState.value - yardY) * openT.value },
+                        fitCell = true,
                         isMovable = isMovable,
                         showGlow = total <= 1 || topMovableOfCell[t.cellKey] == "${t.color}_${t.idx}",
                         hasTokenOut = state.tokens.getValue(t.color).any { it in 0..55 },

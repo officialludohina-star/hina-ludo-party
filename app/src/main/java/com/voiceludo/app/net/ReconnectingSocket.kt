@@ -133,12 +133,12 @@ class ReconnectingSocket(
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (gen != myGen) return
-                onText(text)
+                try { onText(text) } catch (e: Throwable) { android.util.Log.e(tag, "onText error", e); com.voiceludo.app.CrashCatcher.note(e) }
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                 if (gen != myGen) return
-                onBinary(bytes.toByteArray())
+                try { onBinary(bytes.toByteArray()) } catch (e: Throwable) { android.util.Log.e(tag, "onBinary error", e); com.voiceludo.app.CrashCatcher.note(e) }
             }
 
             // Server ne close frame bheja — jawab dena zaroori hai, warna onClosed kabhi nahi aata.

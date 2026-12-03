@@ -68,7 +68,7 @@
         <service
             android:name=".audio.VoiceService"
             android:exported="false"
-            android:foregroundServiceType="microphone|mediaPlayback|mediaProjection" />
+            android:foregroundServiceType="microphone|mediaPlayback|mediaProjection|shortService" />
     </application>
 
 </manifest>
