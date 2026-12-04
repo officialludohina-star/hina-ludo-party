@@ -160,7 +160,7 @@ private fun PfRoyalTop(
             Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.size(dp).clip(CircleShape).background(Color(0xFF0D2818))
-                        .then(if (!hasFrame) Modifier.border(3.dp, Brush.linearGradient(royalSkinOf(royal).border), CircleShape) else Modifier)
+                        .then(if (!hasFrame) Modifier.border(3.dp, Brush.linearGradient(royalSkinOf(royal).metal), CircleShape) else Modifier)
                         .clickable { SoundManager.playClick(); onEditPhoto() },
                     contentAlignment = Alignment.Center
                 ) {

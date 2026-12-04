@@ -1,5 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
 import kotlinx.coroutines.launch
+import androidx.compose.ui.composed
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.voiceludo.app.ui.common.OfficialLogo
@@ -1475,7 +1476,7 @@ internal fun NavIconBox(iconUrl: String, label: String, active: Boolean, badge: 
 // (spring), aur peeche sunehri roshni ka chhalla phail kar gayab — saaf pata chalta hai ke tap hua. Click ki awaaz foran,
 // kaam (screen kholna) 120ms baad taake asar nazar aaye.
 internal fun Modifier.navTapFx(enabled: Boolean = true, onClick: () -> Unit): Modifier = this.then(
-    androidx.compose.ui.composed {
+    Modifier.composed {
         val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         val pressed by src.collectIsPressedAsState()
         val scale = remember { androidx.compose.animation.core.Animatable(1f) }
