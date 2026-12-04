@@ -1,5 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
 
+import androidx.compose.animation.core.animateFloat
 import com.voiceludo.app.ui.common.OfficialLogo
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image

@@ -431,3 +431,7 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
   sirf rang-birange music-notes uthte rehte hain.
 - Music band (stop) karte hi notes band. NAYA: music PAUSE karne par bhi band (RoomMusicPlayer.togglePause ab server ko
   party_music false / true bhejta hai — sab ko foran), dobara chalao to phir shuru. Apni seat par bhi pause par foran band.
+
+## FIX (4 Dec 2026 — subah 9:15): Build error (compileDebugKotlin)
+- ProfilePageUi.kt + RoyalLevelScreen.kt: "Unresolved reference: animateFloat" -> import androidx.compose.animation.core.animateFloat.
+- StageFx.kt: "Unresolved reference: dp" -> import androidx.compose.ui.unit.dp.

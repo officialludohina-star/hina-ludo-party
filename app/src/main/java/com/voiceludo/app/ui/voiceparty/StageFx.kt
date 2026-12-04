@@ -1,5 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
