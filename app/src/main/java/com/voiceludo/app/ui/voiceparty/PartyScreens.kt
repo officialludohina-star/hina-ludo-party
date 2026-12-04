@@ -3248,10 +3248,16 @@ private fun MicSeat(
     // NAYA: Magic Card ka poora size = mic seat jitna (MIC_SEAT_SIZE, 52dp) — na mic se bada (bahar), na chhota (andar).
     // Pehle card 92dp tak ban jata tha aur baaki mics se bada dikhta tha. DP card ke andar wale gol hisse mein (thodi badi,
     // MAGIC_CARD_DP_FIT, taake kinara card ke neeche chhupe). Admin Settings "magic_card_size" (40..80 dp) se badal sakte ho.
-    // FINAL: DP hamesha poori mic jitni (MIC_SEAT_SIZE) — card laga ho tab bhi chhoti nahi hoti. Card bhi bilkul utna hi
-    // (MIC_SEAT_SIZE) aur DP ke UPAR (saamne) lagta hai: na DP se bahar nikalta hai, na DP ko apne andar chhota karta hai.
-    val magicCardSize = MIC_SEAT_SIZE
+    // FINAL: DP hamesha poori mic jitni (MIC_SEAT_SIZE) — card laga ho tab bhi chhoti nahi hoti.
+    // Card DP ke UPAR (saamne) lagta hai aur uska gol (transparent) hissa bilkul mic/DP ke kinare par baithta hai:
+    // card = mic / (gol hissa x fit). Isse frame ki ring DP ke kinare par aati hai (frame chhota nahi hota), sajawat bahar.
+    // Card ki hadd: admin Settings "magic_card_max" (60..130 dp, default 92) — bahut chhote gol wale cards us hadd par ruk jate hain
+    // (tab DP phir bhi poori mic jitni rehti hai).
     val photoSize = MIC_SEAT_SIZE
+    val magicCardSize = if (magicCard.isNotBlank())
+        minOf(MIC_SEAT_SIZE / (MagicCatalog.inner(magicCard) * MAGIC_CARD_DP_FIT),
+            magicSeatSetting("magic_card_max", MAGIC_SEAT_CARD_MAX_DEFAULT, 60, 130))
+    else MAGIC_CARD_MAX
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(MIC_SEAT_W)) {
         // Fixed MIC_SEAT_SIZE ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
         Box(modifier = Modifier.size(MIC_SEAT_SIZE), contentAlignment = Alignment.Center) {
@@ -3261,7 +3267,7 @@ private fun MicSeat(
         // is liye card ke bahar ripple ka kinara phir bhi dikhta hai.
         // Card bada ho to ripple bhi card ke hisaab se badi (ripple ka gol = card ka ~72%), taake card ke peeche chhup na jaye.
         // Card na ho to pehle jaisi (52dp DP, 80dp ka box).
-        val rippleBase = if (magicCard.isNotBlank()) maxOf(MIC_SEAT_SIZE, magicCardSize * 0.72f) else MIC_SEAT_SIZE
+        val rippleBase = MIC_SEAT_SIZE // awaaz ki ripple hamesha DP ke kinare se nikalti hai (card uske upar)
         if (taken && speaking && !muted) MicSpeakingRipple(rippleBase, royal, Modifier.requiredSize(maxOf(80.dp, rippleBase * 1.5f)))
         Box(
             Modifier.size(photoSize).clip(CircleShape)
