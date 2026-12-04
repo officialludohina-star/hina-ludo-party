@@ -435,3 +435,11 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
 ## FIX (4 Dec 2026 — subah 9:15): Build error (compileDebugKotlin)
 - ProfilePageUi.kt + RoyalLevelScreen.kt: "Unresolved reference: animateFloat" -> import androidx.compose.animation.core.animateFloat.
 - StageFx.kt: "Unresolved reference: dp" -> import androidx.compose.ui.unit.dp.
+
+## NAYA (4 Dec 2026 — subah 9:30): Royal 4/5 naam ke peeche ki laal / neeli patti hata di
+- RoyalProfileUi.kt > RoyalNameText: nameplate (laal / neeli gol patti) hata di. Naam ki chamak wahi: sunehra (R5) / chandi-neela (R4)
+  dhaat jaisa rang, gehri moti kinari (halke hare par bhi saaf), saaya, guzarti chamak aur do jhilmilate taare.
+
+## NAYA (4 Dec 2026 — subah 9:35): Profile Card par hamari roshni nahi
+- ProfilePageUi.kt (apni + doosre ki profile): Profile Card laga ho to upar banner par hamari StageFx kirnein / zarre (RoyalBannerFx)
+  nahi — sirf card ki apni animation / roshni. Card na ho (hara pattern) to pehle jaisi halki roshni.

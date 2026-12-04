@@ -370,39 +370,19 @@ internal fun RoyalNameText(name: String, level: Int, base: Color, fontSize: andr
         )
         return
     }
-    // Royal 4 / 5: naam ek chamakdar "nameplate" (gehri patti + sunehri kinari) par — peela naam halke hare par
-    // nazar nahi aata tha, ab gehri patti par saaf. Akshar: upar roshan -> neeche gehra sunehra (dhaat jaisa),
-    // gehri moti kinari, neeche chhota saaya; patti aur naam par baar baar chamak guzarti hai.
+    // Royal 4 / 5: chamakta naam, BINA patti ke. Akshar: upar roshan -> neeche gehra sunehra (dhaat jaisa),
+    // gehri moti kinari (halke hare par bhi saaf), neeche chhota saaya; naam par baar baar chamak guzarti hai.
     val gold = level >= 5
-    val plate = if (gold) listOf(Color(0xFF4A0710), Color(0xFF8E1622), Color(0xFF4A0710)) else listOf(Color(0xFF0B1A52), Color(0xFF26479A), Color(0xFF0B1A52))
-    val rim = if (gold) GoldMetal else listOf(Color(0xFF6E86C9), Color(0xFFE4ECFF), Color(0xFF8FA6E0), Color(0xFF4E66B0))
     val fill = if (gold) listOf(Color(0xFFFFFBE0), Color(0xFFFFE07A), Color(0xFFF2A818)) else listOf(Color.White, Color(0xFFE2EBFF), Color(0xFFA9C2FF))
     val edge = if (gold) Color(0xFF2E0800) else Color(0xFF060E33)
-    val glow = if (gold) Color(0xFFFFB300) else Color(0xFF6F8BFF)
     val strokePx = with(androidx.compose.ui.platform.LocalDensity.current) { 3.dp.toPx() }
     val anim = rememberInfiniteTransition(label = "rname")
     val t by anim.animateFloat(-0.3f, 1.3f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "shine")
     val tw by anim.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse), label = "twinkle")
-    val plateShape = RoundedCornerShape(50)
     Box(modifier, contentAlignment = Alignment.Center) {
+        // Laal / neeli patti (nameplate) hata di — sirf chamakta naam (gehri moti kinari ki wajah se har background par saaf)
         Box(
             Modifier
-                .shadow(6.dp, plateShape, ambientColor = glow, spotColor = glow)
-                .clip(plateShape)
-                .background(Brush.horizontalGradient(plate))
-                .border(1.6.dp, Brush.linearGradient(rim), plateShape)
-                .drawWithContent {
-                    // patti ke upar ka sheesha (gloss) + guzarti chamak
-                    drawRect(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF)), endY = size.height * 0.5f))
-                    drawContent()
-                    val x = size.width * t
-                    drawRect(
-                        Brush.linearGradient(
-                            listOf(Color.Transparent, Color.White.copy(alpha = 0.18f), Color.Transparent),
-                            start = Offset(x - size.height, 0f), end = Offset(x + size.height, size.height)
-                        )
-                    )
-                }
                 .padding(horizontal = 16.dp, vertical = 3.dp),
             contentAlignment = Alignment.Center
         ) {

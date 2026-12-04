@@ -131,7 +131,8 @@ private fun PfRoyalTop(
             } else {
                 Canvas(Modifier.matchParentSize()) { drawBannerPattern() }
             }
-            RoyalBannerFx(royal)
+            // Profile Card laga ho to sirf us ki apni roshni / animation — upar se hamari koi kirnein / zarre nahi
+            if (pcFile == null) RoyalBannerFx(royal)
             // neeche halka saaya taake DP aur card mein mil jaye
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp)
                 .background(Brush.verticalGradient(listOf(Color(0x00000000), Color(0x33000000)))))
@@ -998,7 +999,7 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                     ) {
                         if (pcFile != null) AssetSvgAnim("profilecard/$pcFile.svg", Modifier.matchParentSize(), cover = true)
                         else Canvas(Modifier.matchParentSize()) { drawBannerPattern() }
-                        RoyalBannerFx(lv)
+                        if (pcFile == null) RoyalBannerFx(lv) // Profile Card ho to sirf us ki apni roshni
                         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp)
                             .background(Brush.verticalGradient(listOf(Color(0x00000000), Color(0x33000000)))))
                         Image(
