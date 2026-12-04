@@ -198,18 +198,6 @@ internal fun RoomUserCardSheet(
         // Profile Card (diamonds se khareeda, soon_items.go): panel ke upar poori chaurai mein (2:1) animated card,
         // DP us ke aage. Card ka neeche wala hissa panel ke peeche chhupta hai; neeche halka andhera taake panel mein mil jaye.
         val pcFile = profileCardFileOf(com.voiceludo.app.net.SoonStore.cardOf(user.gameId))
-        if (pcFile != null) {
-            Box(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().aspectRatio(2f)
-                    .graphicsLayer { translationY = -size.height * 0.72f }
-            ) {
-                AssetSvgAnim("profilecard/$pcFile.svg", Modifier.fillMaxSize(), cover = true)
-                Box(
-                    Modifier.fillMaxWidth().fillMaxHeight(0.45f).align(Alignment.BottomCenter)
-                        .background(Brush.verticalGradient(listOf(Color(0x00101D23), Color(0xCC101D23), UcTop)))
-                )
-            }
-        }
         Column(
             Modifier.fillMaxWidth() // screenshot mein panel ka upar ka kinara seedha hai (gol kone nahi)
                 // Panel ka background (screenshot se naapa): upar patli neeli kinari, beech mein ek jaisa dark teal,
@@ -354,6 +342,21 @@ internal fun RoomUserCardSheet(
         }
         // ---- DP + moon frame (screenshot se crop): card ke upar ke kinare par, aadhi bahar ----
         // Frame ki photo wali jagah khali (transparent) hai; DP (0.72 size) uske neeche, frame upar.
+        // Profile Card ab DP + frame ke NEECHE tak aata hai (pehle panel ke kinare par, DP ke beech mein khatam ho jata tha):
+        // card ka neeche wala kinara = frame ke neeche (UcDpBox / 2 + 8dp), aakhri hissa halka ho kar panel mein mil jata hai.
+        // Panel ke baad, DP se pehle draw hota hai — DP aur frame card ke upar rehte hain.
+        if (pcFile != null) {
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().aspectRatio(2f)
+                    .graphicsLayer { translationY = -size.height + (UcDpBox / 2 + 8.dp).toPx() }
+            ) {
+                AssetSvgAnim("profilecard/$pcFile.svg", Modifier.fillMaxSize(), cover = true)
+                Box(
+                    Modifier.fillMaxWidth().fillMaxHeight(0.3f).align(Alignment.BottomCenter)
+                        .background(Brush.verticalGradient(listOf(Color(0x00101D23), Color(0x99101D23), UcTop)))
+                )
+            }
+        }
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = (-UcDpBox / 2)).size(UcDpBox)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {

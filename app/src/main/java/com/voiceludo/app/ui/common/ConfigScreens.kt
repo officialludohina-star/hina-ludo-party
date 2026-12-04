@@ -778,41 +778,31 @@ fun RoomLoadingPopup(navController: NavController) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (customBg) Modifier else Modifier.background(Color.Black.copy(alpha = 0.55f)))
+            .then(if (customBg) Modifier else Modifier.background(Color.Black.copy(alpha = 0.35f)))
             .pointerInput(Unit) { detectTapGestures { } },
         contentAlignment = Alignment.Center
     ) {
         if (customBg) ConfigScreenBackground("roomLoading")
-        if (cfgVisible("rmLoadBox")) {
-            val boxImg = cfgImage("rmLoadBox")
-            Box(Modifier.cfgElement("rmLoadBox"), contentAlignment = Alignment.Center) {
-                if (boxImg.isNotBlank()) {
-                    RemoteArt(boxImg, Modifier.size(180.dp, 130.dp), ContentScale.Fit)
-                } else {
-                    Spacer(
-                        Modifier.size(180.dp, 130.dp)
-                            .background(Color(0xFF1c1c1c), RoundedCornerShape(14.dp))
-                    )
+        // Naya: koi dabba nahi (pehle bara gol-kone wala dabba aata tha) — sirf Reels jaisa ghoomta chhalla + likhai.
+        // Admin ka apna spinner (rmLoadSpinner) laga ho to wohi; likhai (rmLoadText) admin se badal sakte ho.
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (cfgVisible("rmLoadSpinner")) {
+                Box(Modifier.size(46.dp).cfgElement("rmLoadSpinner"), contentAlignment = Alignment.Center) {
+                    val spin = cfgImage("rmLoadSpinner")
+                    if (spin.isNotBlank()) RemoteArt(spin, Modifier.fillMaxSize(), ContentScale.Fit)
+                    else ReelSpinner(46.dp)
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (cfgVisible("rmLoadSpinner")) {
-                        Box(Modifier.size(44.dp).cfgElement("rmLoadSpinner"), contentAlignment = Alignment.Center) {
-                            val spin = cfgImage("rmLoadSpinner")
-                            if (spin.isNotBlank()) RemoteArt(spin, Modifier.fillMaxSize(), ContentScale.Fit)
-                            else androidx.compose.material3.CircularProgressIndicator(color = Color(0xFF4CC9A0))
-                        }
-                    }
-                    if (cfgVisible("rmLoadText")) {
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            cfgLabel("rmLoadText", "Loading..."),
-                            color = Color.White,
-                            fontSize = cfgFont("rmLoadText", 14).sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.cfgElement("rmLoadText")
-                        )
-                    }
-                }
+            }
+            if (cfgVisible("rmLoadText")) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    cfgLabel("rmLoadText", "Loading..."),
+                    color = Color.White,
+                    fontSize = cfgFont("rmLoadText", 14).sp,
+                    fontWeight = FontWeight.Bold,
+                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 1f), 6f)),
+                    modifier = Modifier.cfgElement("rmLoadText")
+                )
             }
         }
         ConfigScreenElements("roomLoading", navController)

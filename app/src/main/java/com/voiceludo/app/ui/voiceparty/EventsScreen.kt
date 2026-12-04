@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
@@ -164,8 +165,12 @@ fun EventsScreen(navController: NavController) {
         }
     }
     LaunchedEffect(popup) {
-        if (popup != null) {
-            delay(2400L)
+        val pp0 = popup
+        if (pp0 != null) {
+            // Dabba khulne ki poori animation (~4 sec) dikhe — us ke liye zyada waqt; baaki popup pehle jaise 2.4 sec
+            val isBox = pp0.first == "chest" || pp0.first.startsWith("task:") || pp0.first.startsWith("level") ||
+                (pp0.first == "daily" && pp0.second > 0L && pp0.third > 0L)
+            delay(if (isBox) 7000L else 2400L)
             popup = null
         }
     }
@@ -222,7 +227,10 @@ fun EventsScreen(navController: NavController) {
                         if (s == null) {
                             Text("...", color = Color.White, fontSize = 14.sp)
                         } else if (chestLeft <= 0L) {
-                            EvButton("Collect", EvGold, Color(0xFF5A3A00)) { claim("chest") }
+                            // Chest tayyar: Collect button dhadakta hai (pata chale ke kholna hai)
+                            val cp = androidx.compose.animation.core.rememberInfiniteTransition(label = "chestBtn")
+                            val cs by cp.animateFloat(1f, 1.1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(650), androidx.compose.animation.core.RepeatMode.Reverse), label = "cs")
+                            Box(Modifier.graphicsLayer { scaleX = cs; scaleY = cs }) { EvButton("Collect", EvGold, Color(0xFF5A3A00)) { claim("chest") } }
                         } else {
                             Text("\u23F1 " + evClock(chestLeft), color = Color(0xFFFFE9A8), fontSize = 17.sp, fontWeight = FontWeight.Black)
                         }
@@ -324,11 +332,13 @@ fun EventsScreen(navController: NavController) {
         val pp = popup
         if (pp != null) {
             val box = if (pp.first.startsWith("task:")) s?.tasks?.firstOrNull { it.id == pp.first.removePrefix("task:") }?.box ?: "medium" else ""
-            if (box.isNotEmpty()) EvRewardPopup("", "Box opened!", "", pp.second, pp.third, art = evBoxImg(box)) { popup = null }
+            if (box.isNotEmpty()) EvRewardPopup("", "Box opened!", "", pp.second, pp.third, art = evBoxImg(box), chest = true) { popup = null }
             else if (pp.first.startsWith("level")) {
                 val lv = pp.first.removePrefix("level").removePrefix(":").toLongOrNull() ?: (s?.level ?: 0L)
                 EvRewardPopup("", if (pp.first.contains(":")) "Level $lv reward!" else "Level rewards collected!", "", pp.second, pp.third, level = lv.coerceAtLeast(1L)) { popup = null }
             }
+            else if (pp.first == "chest") EvRewardPopup("", "Golds Chest opened!", "", pp.second, pp.third, art = EV_SHOP + "coin_6.webp", chest = true) { popup = null }
+            else if (pp.first == "daily" && pp.second > 0L && pp.third > 0L) EvRewardPopup("", "Day 7 chest opened!", "", pp.second, pp.third, art = EV_SHOP + "coin_6.webp", chest = true) { popup = null }
             else EvRewardPopup("\uD83C\uDF89", "You got", "", pp.second, pp.third) { popup = null }
         }
         // Gold Chest se Ludo Skin ke tukde (coins wala popup band hone ke baad)
@@ -817,7 +827,8 @@ private fun EvTasksSheet(s: EvState, busy: Boolean, onClaim: (String) -> Unit, o
                     }
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(92.dp), contentAlignment = Alignment.Center) {
-                            RemoteArt(evBoxImg(t.box), Modifier.size(evBoxSize(t.box) * 1.25f, evBoxSize(t.box)), ContentScale.Fit)
+                            // Zinda dabba: tayyar = chamakta + hilta (tap se bhi khulta), khul chuka = madham + tick
+                            LiveBoxArt(evBoxImg(t.box), evBoxSize(t.box) * 1.25f, evBoxSize(t.box), ready = ready && !busy, done = t.claimed) { onClaim(t.id) }
                         }
                         Column(Modifier.weight(1f).padding(start = 4.dp, end = 8.dp)) {
                             Box(Modifier.height(34.dp), contentAlignment = Alignment.CenterStart) {
@@ -1025,13 +1036,24 @@ private fun EvLevelSheet(s: EvState, busy: Boolean, onClaim: (String) -> Unit) {
     val span = (s.xpNext - s.xpBase).coerceAtLeast(1L)
     val left = (s.xpNext - s.xp).coerceAtLeast(0L)
     // ---- My level ----
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(18.dp))
+    // Card par asli roshni: level tasveer ke peeche ghoomti sunehri kirnein + dhadakti roshni + uthte zarre, upar sheesha
+    val lvFloat = androidx.compose.animation.core.rememberInfiniteTransition(label = "myLv")
+    val lvDy by lvFloat.animateFloat(-3f, 3f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1500), androidx.compose.animation.core.RepeatMode.Reverse), label = "lvDy")
+    Box(
+        Modifier.fillMaxWidth().padding(bottom = 9.dp).shadow(6.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF7C4DFF), Color(0xFF3A1C9A), Color(0xFF1D0F5A))))
-            .border(1.5.dp, Color(0xFFFFD54A), RoundedCornerShape(18.dp)).padding(12.dp),
+            .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFF3B0), Color(0xFFFFD54A), Color(0xFFB8860B))), RoundedCornerShape(18.dp))
+    ) {
+    StageFx(
+        remember { StageFxStyle(Color(0xFFFFD54A), Color(0xFFFFF1B0), rays = true, pedestal = false, particles = 14, cx = 0.15f, cy = 0.5f, strength = 0.75f) },
+        Modifier.matchParentSize()
+    )
+    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x30FFFFFF), Color(0x00FFFFFF), Color(0x00FFFFFF)))))
+    Row(
+        Modifier.fillMaxWidth().padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        EvShieldBadge(s.level, 60.dp)
+        Box(Modifier.graphicsLayer { translationY = lvDy * density }) { EvShieldBadge(s.level, 60.dp) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("MY LEVEL", color = Color(0xFFD8CCFF), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
@@ -1049,6 +1071,9 @@ private fun EvLevelSheet(s: EvState, busy: Boolean, onClaim: (String) -> Unit) {
             }
         }
     }
+    }
+    // ---- Game ki level shields ki seedhi (1-9 ... 90+) ----
+    LevelTierStrip(s.level)
     // ---- Aaj ki XP (dono ki roz ki hadd, har roz nayi) ----
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         EvTodayCard(Modifier.weight(1f), "Game XP", s.xpGame, s.xpGameCap, listOf(Color(0xFF4DD0E1), Color(0xFF00B0FF)), com.voiceludo.app.R.drawable.yalla_game_dice)
@@ -1060,6 +1085,7 @@ private fun EvLevelSheet(s: EvState, busy: Boolean, onClaim: (String) -> Unit) {
         EvChip(s.xpGiftDia.toString() + " # gift = 1 XP", gem = true)
     }
     // ---- Level ki seedhi ----
+    val readyGlow = levelReadyGlow() // tayyar (Collect) rows ki kinari dhadakti hai
     val rows = s.lvRows
     rows.forEachIndexed { i, r ->
         val big = r.level % 5L == 0L
@@ -1092,7 +1118,7 @@ private fun EvLevelSheet(s: EvState, busy: Boolean, onClaim: (String) -> Unit) {
                             else -> Brush.horizontalGradient(listOf(Color(0x1AFFFFFF), Color(0x1AFFFFFF)))
                         }
                     )
-                    .border(1.5.dp, if (r.ready) Color(0xFFFFD54A) else if (big) Color(0x8CFFD54A) else Color(0x2EFFFFFF), shape)
+                    .border(if (r.ready) (1.5f + 1.5f * readyGlow).dp else 1.5.dp, if (r.ready) Color(0xFFFFD54A).copy(alpha = 0.6f + 0.4f * readyGlow) else if (big) Color(0x8CFFD54A) else Color(0x2EFFFFFF), shape)
                     .padding(start = 10.dp, end = 9.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1164,7 +1190,11 @@ private fun EvLevelFooter(s: EvState, busy: Boolean, onClaim: (String) -> Unit) 
 // ---------------- reward popup (Events claim + VIP khareedna, dono ek hi) ----------------
 
 @Composable
-internal fun EvRewardPopup(emoji: String, heading: String, sub: String, c: Long, d: Long, art: String = "", level: Long = 0L, onDismiss: () -> Unit) {
+internal fun EvRewardPopup(emoji: String, heading: String, sub: String, c: Long, d: Long, art: String = "", level: Long = 0L, chest: Boolean = false, onDismiss: () -> Unit) {
+    // Dabba (Gold Chest / Daily Tasks / Day 7): poori asli khulne wali screen (ChestRewardScene.kt)
+    if (chest && art.isNotEmpty()) { ChestRewardPopup(heading, sub, c, d, art, onDismiss); return }
+    // Level reward: "LEVEL UP" screen, game ki level shield ke saath (LevelRewardUi.kt)
+    if (level > 0L && art.isEmpty()) { LevelRewardPopup(level, heading, c, d, onDismiss); return }
     // ---- Khulne ki animation ----
     // 1) dabba / tasveer upar se gir kar aata hai aur hilta hai  2) safed chamak (flash)  3) peeche sunehri kirnein ghoomti hain,
     // 4) chamakte zarre bahar ki taraf udte hain  5) coins / heere 0 se ginti kar ke barhte hain  6) "Tap to collect" jhilmilata hai.
@@ -1175,12 +1205,18 @@ internal fun EvRewardPopup(emoji: String, heading: String, sub: String, c: Long,
     val burst = remember { androidx.compose.animation.core.Animatable(0f) }
     val count = remember { androidx.compose.animation.core.Animatable(0f) }
     val showRays = remember { mutableStateOf(false) }
+    val chestOpened = remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         launch { drop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 380f)) }
         sc.animateTo(1f, androidx.compose.animation.core.tween(280))
-        repeat(3) { rot.animateTo(9f, androidx.compose.animation.core.tween(55)); rot.animateTo(-9f, androidx.compose.animation.core.tween(55)) }
-        rot.animateTo(0f, androidx.compose.animation.core.tween(50))
-        com.voiceludo.app.audio.SoundManager.playClick()
+        if (chest) {
+            // Dabba (ChestOpenFx) khud hilta aur khulta hai — khulte hi kirnein / chamak / ginti
+            while (!chestOpened.value) delay(16L)
+        } else {
+            repeat(3) { rot.animateTo(9f, androidx.compose.animation.core.tween(55)); rot.animateTo(-9f, androidx.compose.animation.core.tween(55)) }
+            rot.animateTo(0f, androidx.compose.animation.core.tween(50))
+            com.voiceludo.app.audio.SoundManager.playClick()
+        }
         showRays.value = true
         launch { flash.snapTo(1f); flash.animateTo(0f, androidx.compose.animation.core.tween(520)) }
         launch { burst.animateTo(1f, androidx.compose.animation.core.tween(950, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
@@ -1218,6 +1254,7 @@ internal fun EvRewardPopup(emoji: String, heading: String, sub: String, c: Long,
                 // Dabba / level shield / bara coin
                 Box(Modifier.graphicsLayer(translationY = drop.value, scaleX = sc.value, scaleY = sc.value, rotationZ = rot.value), contentAlignment = Alignment.Center) {
                     when {
+                        chest && art.isNotEmpty() -> ChestOpenFx(art, gems = d > 0L && c <= d, width = 170.dp, height = 140.dp) { chestOpened.value = true }
                         art.isNotEmpty() -> RemoteArt(art, Modifier.size(150.dp, 120.dp), ContentScale.Fit)
                         level > 0L -> LevelBadge(level, 110.dp)
                         d > 0L && c <= 0L -> GameGemIcon(100.dp)

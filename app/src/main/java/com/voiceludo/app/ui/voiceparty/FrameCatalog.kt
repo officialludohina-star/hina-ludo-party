@@ -11,7 +11,13 @@ package com.voiceludo.app.ui.voiceparty
 data class FrameDef(val id: String, val asset: String, val animated: Boolean, val inner: Float) {
     // Grid / chhoti jagah ke liye static photo
     val preview: String get() = if (animated) "frames/p$id.webp" else asset
+    // DP par lagate waqt: frame DP se sirf THODA bada (zyada se zyada ~1.39x) — pehle bari sajawat wale frame (inner 0.5)
+    // DP se do guna ho kar bahar nikalte the. Frame ka andar wala kinara DP ke kinare ko thora dhak leta hai (gap nahi).
+    val fit: Float get() = maxOf(inner, FRAME_FIT_MIN)
 }
+
+// Frame ka poora size = DP / fit. 0.72 = frame DP se ~39% bada (DP ke charon taraf patla sa kinara).
+const val FRAME_FIT_MIN = 0.72f
 
 object FrameCatalog {
     const val CLASSIC = "1"

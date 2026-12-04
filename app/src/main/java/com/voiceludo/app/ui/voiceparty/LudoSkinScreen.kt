@@ -1,5 +1,9 @@
 package com.voiceludo.app.ui.voiceparty
 
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -103,7 +107,7 @@ internal fun skinName(id: String): String {
 private val SkinTabs = listOf("dice" to "Dice", "token" to "Token", "bubble" to "Bubble", "board" to "Theme")
 private val SkinGreen = Color(0xFF177656)
 private val SkinGold = Color(0xFFFFD54A)
-private val SkBg = Brush.verticalGradient(listOf(Color(0xFF2FA57A), Color(0xFF23926B), Color(0xFF1E8661)))
+private val SkBg = Brush.verticalGradient(listOf(Color(0xFF145A45), Color(0xFF0D3F31), Color(0xFF082A21)))
 private val SkTabBar = Color(0xFF3DBF8E)
 private val SkTabOn = Brush.verticalGradient(listOf(Color(0xFF62F2C4), Color(0xFF2FD39E)))
 private val SkTabTextOff = Color(0xFF1C7A57)
@@ -150,7 +154,9 @@ fun LudoSkinScreen(navController: NavController) {
     }
     if (help) SkinHelpDialog { help = false }
 
-    Column(Modifier.fillMaxSize().background(SkBg).statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(SkBg)) {
+    StoreAmbient()
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         // ---- Upar: heere (balance + "+"), madad (?), band (X) ----
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
@@ -184,14 +190,24 @@ fun LudoSkinScreen(navController: NavController) {
         }
         // ---- Tabs: Dice | Token | Bubble | Theme (har ek par game ki apni classic tasveer) ----
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(14.dp)).background(SkTabBar)
-                .border(2.dp, Color(0xFF63E2B4), RoundedCornerShape(14.dp)).height(86.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp).shadow(6.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+                .background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x14FFFFFF))))
+                .border(1.dp, Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x14FFFFFF))), RoundedCornerShape(16.dp)).height(86.dp)
         ) {
             SkinTabs.forEachIndexed { i, (k, label) ->
                 val on = tab == k
-                if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0x332A8F6A)))
+                if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 14.dp).background(Color(0x22FFFFFF)))
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().then(if (on) Modifier.clip(RoundedCornerShape(12.dp)).background(SkTabOn) else Modifier)
+                    Modifier.weight(1f).fillMaxHeight().then(
+                        if (on) Modifier.padding(4.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF2FBF8C), Color(0xFF168A62))))
+                            .border(1.dp, Color(0x88FFE27A), RoundedCornerShape(12.dp))
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF)), endY = size.height * 0.5f))
+                            }
+                        else Modifier
+                    )
                         .clickable { SoundManagerClick(); tab = k },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                 ) {
@@ -208,7 +224,7 @@ fun LudoSkinScreen(navController: NavController) {
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        label, color = if (on) Color.White else SkTabTextOff, fontSize = 18.sp, fontWeight = FontWeight.Black,
+                        label, color = if (on) Color.White else Color(0xB3D9FFEE), fontSize = 17.sp, fontWeight = FontWeight.Black,
                         style = androidx.compose.ui.text.TextStyle(shadow = if (on) androidx.compose.ui.graphics.Shadow(Color(0x66000000), androidx.compose.ui.geometry.Offset(0f, 2f), 3f) else null)
                     )
                 }
@@ -219,12 +235,12 @@ fun LudoSkinScreen(navController: NavController) {
             SkinFilters.forEach { (k, label) ->
                 val on = filter == k
                 Box(
-                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(8.dp))
-                        .background(if (on) Color(0xFF1FB487) else Color(0xFF238A64))
-                        .border(2.dp, if (on) Color(0xFF6FF0C2) else SkChipLine, RoundedCornerShape(8.dp))
+                    Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(19.dp))
+                        .background(if (on) Brush.verticalGradient(listOf(Color(0xFFFFE58A), Color(0xFFE0A100))) else Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x10FFFFFF))))
+                        .border(1.dp, if (on) Color(0xFFFFF3C4) else Color(0x33FFFFFF), RoundedCornerShape(19.dp))
                         .clickable { SoundManagerClick(); filter = k },
                     contentAlignment = Alignment.Center
-                ) { Text(label, color = if (on) Color.White else Color(0xFF0F4A35), fontSize = 16.sp, fontWeight = FontWeight.Black) }
+                ) { Text(label, color = if (on) Color(0xFF4A2E00) else Color(0xCCE6FFF5), fontSize = 15.sp, fontWeight = FontWeight.Black) }
             }
         }
         // ---- Section ka naam patti par (Dice / Token ...) ----
@@ -270,6 +286,7 @@ fun LudoSkinScreen(navController: NavController) {
             }
         }
     }
+    }
 }
 
 private fun SoundManagerClick() = com.voiceludo.app.audio.SoundManager.playClick()
@@ -277,52 +294,54 @@ private fun SoundManagerClick() = com.voiceludo.app.audio.SoundManager.playClick
 // Beech mein naam: dono taraf teer wali patti
 @Composable
 internal fun SkinSectionTitle(title: String) {
-    Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 30.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val w = size.width; val h = size.height; val c = Color(0xFF1A6F51)
-            val tail = h * 0.9f
-            // dono kinare ki teer jaisi patti
-            drawPath(androidx.compose.ui.graphics.Path().apply {
-                moveTo(0f, h * 0.25f); lineTo(tail * 1.4f, h * 0.25f); lineTo(tail * 1.4f, h * 0.85f); lineTo(0f, h * 0.85f); lineTo(tail * 0.45f, h * 0.55f); close()
-            }, c)
-            drawPath(androidx.compose.ui.graphics.Path().apply {
-                moveTo(w, h * 0.25f); lineTo(w - tail * 1.4f, h * 0.25f); lineTo(w - tail * 1.4f, h * 0.85f); lineTo(w, h * 0.85f); lineTo(w - tail * 0.45f, h * 0.55f); close()
-            }, c)
-            drawRect(Color(0xFF1E7A59), topLeft = androidx.compose.ui.geometry.Offset(tail * 1.1f, 0f), size = androidx.compose.ui.geometry.Size(w - tail * 2.2f, h))
-            // halki dhaariyan
-            var x = tail * 1.1f
-            while (x < w - tail * 1.1f) {
-                drawLine(Color(0x14FFFFFF), androidx.compose.ui.geometry.Offset(x, h), androidx.compose.ui.geometry.Offset(x + h, 0f), strokeWidth = 6f)
-                x += 22f
-            }
-        }
-        Text(title, color = Color(0xFF7CF5C8), fontSize = 26.sp, fontWeight = FontWeight.Black)
+    // Beech mein naam, dono taraf patli sunehri lakeer (premium store jaisa) — pehle cartoon jaisi teer wali patti thi
+    Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(1.5.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xCCFFD86A)))))
+        Box(Modifier.padding(horizontal = 6.dp).size(6.dp).graphicsLayer { rotationZ = 45f }.background(Color(0xFFFFD86A)))
+        Text(
+            title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
+            modifier = Modifier.padding(horizontal = 8.dp),
+            style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 2f), 5f))
+        )
+        Box(Modifier.padding(horizontal = 6.dp).size(6.dp).graphicsLayer { rotationZ = 45f }.background(Color(0xFFFFD86A)))
+        Box(Modifier.weight(1f).height(1.5.dp).background(Brush.horizontalGradient(listOf(Color(0xCCFFD86A), Color.Transparent))))
     }
+}
+
+// Store ka peeche: halki roshni + bahut halke uthte zarre + kinaron par andhera (asli gehrai)
+@Composable
+internal fun StoreAmbient() {
+    StageFx(
+        androidx.compose.runtime.remember { StageFxStyle(Color(0xFF8CFFD6), Color(0xFFE9FFF7), rays = false, pedestal = false, vignette = true, particles = 14, cx = 0.5f, cy = 0.05f, strength = 0.45f) },
+        Modifier.fillMaxSize()
+    )
 }
 
 // Shelf: upar ki roshan satah (jis par card rakhe hain), saamne ka gehra hissa, neeche saaya — asli takhta jaisa
 @Composable
 internal fun SkinShelf(modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(34.dp)) {
+    // Asli sheeshe ka patla takhta: upar roshni ki lakeer, halka sheesha, neeche narm saaya (pehle mota hara cartoon shelf tha)
+    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(30.dp)) {
         val w = size.width; val h = size.height
-        val topH = h * 0.38f
-        val inset = 10f
-        // upar ki satah (thori pichhe ko jhuki — trapezoid)
-        drawPath(androidx.compose.ui.graphics.Path().apply {
-            moveTo(inset * 2.2f, 0f); lineTo(w - inset * 2.2f, 0f); lineTo(w - inset, topH); lineTo(inset, topH); close()
-        }, Brush.verticalGradient(listOf(Color(0xFF5BE3AE), Color(0xFF3CC893)), startY = 0f, endY = topH))
-        // saamne ka hissa
-        drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xFF2BAE7C), Color(0xFF1C8A60)), startY = topH, endY = h * 0.82f),
-            topLeft = androidx.compose.ui.geometry.Offset(inset, topH), size = androidx.compose.ui.geometry.Size(w - inset * 2, h * 0.82f - topH),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
+        val top = h * 0.42f
+        val slab = h * 0.22f
+        val inset = 8f
+        // card ke neeche roshni ka halka gola (spot)
+        drawOval(
+            Brush.radialGradient(listOf(Color(0x33BFFFE6), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w / 2f, top), radius = w * 0.55f),
+            topLeft = androidx.compose.ui.geometry.Offset(inset, top - h * 0.3f), size = androidx.compose.ui.geometry.Size(w - inset * 2, h * 0.6f)
         )
-        // kinare ki roshni ki lakeer
-        drawLine(Color(0x99B8FFE2), androidx.compose.ui.geometry.Offset(inset, topH), androidx.compose.ui.geometry.Offset(w - inset, topH), strokeWidth = 3f)
-        // neeche saaya
+        // sheeshe ki satah
+        drawRoundRect(
+            Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x1AFFFFFF)), startY = top, endY = top + slab),
+            topLeft = androidx.compose.ui.geometry.Offset(inset, top), size = androidx.compose.ui.geometry.Size(w - inset * 2, slab),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f, 4f)
+        )
+        drawLine(Color(0xCCFFFFFF), androidx.compose.ui.geometry.Offset(inset + 6f, top), androidx.compose.ui.geometry.Offset(w - inset - 6f, top), strokeWidth = 1.6f)
+        // neeche narm saaya
         drawRect(
-            Brush.verticalGradient(listOf(Color(0x55002A1A), Color.Transparent), startY = h * 0.82f, endY = h),
-            topLeft = androidx.compose.ui.geometry.Offset(inset, h * 0.82f), size = androidx.compose.ui.geometry.Size(w - inset * 2, h * 0.18f)
+            Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent), startY = top + slab, endY = h),
+            topLeft = androidx.compose.ui.geometry.Offset(inset, top + slab), size = androidx.compose.ui.geometry.Size(w - inset * 2, h - top - slab)
         )
     }
 }
@@ -331,67 +350,68 @@ internal fun SkinShelf(modifier: Modifier = Modifier) {
 // Band (jo khula nahi) par sirf taala; tukde (7/20) popup mein dikhte hain.
 @Composable
 private fun SkinCard(d: SkinDef, locked: Boolean, onClick: () -> Unit) {
+    // Asli display case: gehra sheesha, upar se spotlight, skin ke neeche chamakti zameen (reflection), patli kinari
+    // (khuli hui = sunehri). Naam neeche saaf safed. Pehle chamakdar neela cartoon card tha.
     val has = SkinStore.has(d.id)
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     val owned = has && !SkinStore.isDefault(d.id)
-    Box(
-        Modifier.fillMaxWidth().shadow(6.dp, shape, ambientColor = Color(0xFF00321F), spotColor = Color(0xFF00321F))
+    val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.95f else 1f, label = "skc")
+    Column(
+        Modifier.fillMaxWidth().graphicsLayer { scaleX = sc; scaleY = sc }
+            .shadow(8.dp, shape, ambientColor = Color(0x99000000), spotColor = Color(0xAA000000))
             .clip(shape)
-            .background(Brush.verticalGradient(if (owned) listOf(Color(0xFFFFF0A8), Color(0xFFE8A915)) else listOf(Color(0xFFE6FBFF), Color(0xFF6FC6EC))))
-            .padding(3.dp)
-            .clickable { onClick() }
+            .background(Brush.verticalGradient(listOf(Color(0xFF1E5546), Color(0xFF113428), Color(0xFF0B241C))))
+            .border(
+                if (owned) 1.5.dp else 1.dp,
+                if (owned) Brush.verticalGradient(listOf(Color(0xFFFFF3B0), Color(0xFFE0A100))) else Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x14FFFFFF))),
+                shape
+            )
+            .clickable(interactionSource = press, indication = null) { onClick() }
     ) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))) {
-            // Naam ki patti
-            Box(
-                Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF9EDDF5), Color(0xFF5EB6E0))))
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(Color(0x40FFFFFF), size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.45f))
-                    }
-                    .padding(vertical = 4.dp, horizontal = 3.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    d.name, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xAA1F5C80), androidx.compose.ui.geometry.Offset(0f, 2f), 2f))
-                )
-            }
-            // Skin ka dabba
-            Box(
-                Modifier.fillMaxWidth().aspectRatio(if (d.kind == "board") 0.68f else 0.92f)
-                    .background(Brush.radialGradient(listOf(Color(0xFFF2FDFF), Color(0xFF9BE2FA), Color(0xFF4AB3E6))))
-                    .drawWithContent {
-                        drawContent()
-                        // neeche andar ka saaya (gehrai)
-                        drawRect(
-                            Brush.verticalGradient(listOf(Color.Transparent, Color(0x33004466)), startY = size.height * 0.7f, endY = size.height),
-                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height * 0.7f), size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.3f)
-                        )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                // Skin ke neeche chhota saaya (zameen par rakhi lagti hai)
-                if (d.kind != "board") androidx.compose.foundation.Canvas(Modifier.fillMaxWidth(0.55f).height(8.dp).align(Alignment.BottomCenter).offset(y = (-8).dp)) {
-                    drawOval(Color(0x33003050))
-                }
-                AsyncImage(
-                    model = SKIN_ASSET + d.id + ".png", contentDescription = d.name, contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(if (d.kind == "board") 6.dp else 11.dp).alpha(if (locked) 0.55f else 1f)
-                )
-                when {
-                    owned -> Text(
-                        "Owned", color = Color(0xFF5A3A00), fontSize = 9.sp, fontWeight = FontWeight.Black,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).clip(RoundedCornerShape(5.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFFFFE58A), Color(0xFFF5B400)))).padding(horizontal = 4.dp, vertical = 1.dp)
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(if (d.kind == "board") 0.72f else 0.95f)
+                .drawWithContent {
+                    // spotlight (upar se)
+                    drawRect(Brush.radialGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF)),
+                        center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.35f), radius = size.width * 0.7f))
+                    // chamakti zameen
+                    drawOval(
+                        Brush.radialGradient(listOf(Color(0x55BFFFE6), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.86f), radius = size.width * 0.42f),
+                        topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.78f),
+                        size = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.16f)
                     )
-                    !has -> androidx.compose.foundation.Image(
-                        androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.seat_lock_yellow), "Locked",
-                        Modifier.align(Alignment.BottomEnd).padding(4.dp).size(20.dp)
-                    )
-                }
+                    drawContent()
+                    // upar sheeshe ki chamak
+                    drawRect(Brush.verticalGradient(listOf(Color(0x1FFFFFFF), Color.Transparent), endY = size.height * 0.35f))
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            AsyncImage(
+                model = SKIN_ASSET + d.id + ".png", contentDescription = d.name, contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(if (d.kind == "board") 6.dp else 12.dp).alpha(if (locked) 0.5f else if (!has) 0.85f else 1f)
+            )
+            when {
+                owned -> Text(
+                    "Owned", color = Color(0xFF4A2E00), fontSize = 9.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(5.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFFFFE58A), Color(0xFFE0A100)))).padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+                !has -> androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.seat_lock_yellow), "Locked",
+                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp)
+                )
             }
         }
+        // naam (neeche, saaf) + patli lakeer upar
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0x33FFFFFF), Color.Transparent))))
+        Text(
+            d.name, color = if (owned) Color(0xFFFFE27A) else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp)
+        )
     }
 }
 

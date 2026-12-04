@@ -73,6 +73,8 @@ object RoomMusicPlayer {
         if (current == null) return
         paused = !paused
         playing = !paused
+        // Pause = room mein sab ko music-notes band; dobara chalao = phir shuru
+        if (VoiceEngine.musicOn) BackendClient.partyMusic(!paused)
     }
 
     fun seekTo(ms: Long) {

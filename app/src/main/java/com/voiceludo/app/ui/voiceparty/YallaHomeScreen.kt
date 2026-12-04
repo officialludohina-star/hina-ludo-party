@@ -2,6 +2,11 @@ package com.voiceludo.app.ui.voiceparty
 import com.voiceludo.app.ui.common.safeNavigate
 
 import androidx.compose.foundation.background
+import com.voiceludo.app.R
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -227,6 +232,8 @@ fun YallaHomeScreen(navController: NavController) {
 
 @Composable
 private fun SettingsDialog(onDismiss: () -> Unit, onLoggedOut: () -> Unit) {
+    // Naya asli design: game jaisa hara panel, upar "Settings" + game ka close, har row ke shuru mein game ka icon,
+    // asli switch (phisalta gola), account ki maloomat ek card mein, neeche laal 3D "Log out" — tap par pakka karne ka sawal.
     val context = androidx.compose.ui.platform.LocalContext.current
     val session = AccountStore.getSession(context)
     val deviceName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
@@ -236,65 +243,173 @@ private fun SettingsDialog(onDismiss: () -> Unit, onLoggedOut: () -> Unit) {
         "facebook" -> "Facebook"
         else -> "Guest (not logged in)"
     }
+    var soundOn by remember { mutableStateOf(SoundManager.soundEnabled) }
+    var musicOn by remember { mutableStateOf(SoundManager.musicEnabled) }
+    var askLogout by remember { mutableStateOf(false) }
+    val doLogout = {
+        SoundManager.playClick()
+        UserScope.wipe(context)
+        AccountStore.clearSession(context)
+        SessionStore.clear(context)
+        onLoggedOut()
+    }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Settings", fontWeight = FontWeight.Black) },
-        text = {
-            Column {
-                // Sound: tap ki tick-tick + game ki awazein | Music: lobby music — dono yaad rehte hain
-                var soundOn by remember { mutableStateOf(SoundManager.soundEnabled) }
-                var musicOn by remember { mutableStateOf(SoundManager.musicEnabled) }
-                SettingsSwitchRow("Sound (tap / game sounds)", soundOn) {
-                    soundOn = it
-                    SoundManager.setSoundEnabled(context, it)
-                    if (it) SoundManager.playClick()
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        val shape = RoundedCornerShape(24.dp)
+        Column(
+            Modifier.fillMaxWidth()
+                .shadow(18.dp, shape)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF1B6B53), Color(0xFF114A3A), Color(0xFF0B3529))))
+                .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFF0B0), Color(0x66E0A100))), shape)
+        ) {
+            // ---- Header ----
+            Box(
+                Modifier.fillMaxWidth().height(58.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x00FFFFFF))))
+            ) {
+                Text(
+                    "Settings", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center),
+                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 2f), 4f))
+                )
+                GameCloseIcon(32.dp, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).clickable { SoundManager.playClick(); onDismiss() })
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp)
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0x88FFE27A), Color.Transparent))))
+            }
+            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                SetSection("AUDIO")
+                SetCard {
+                    SetSwitchRow(if (soundOn) R.drawable.room_sound_on else R.drawable.room_sound_mute, "Sound", "Tap and game sounds", soundOn) {
+                        soundOn = it
+                        SoundManager.setSoundEnabled(context, it)
+                        if (it) SoundManager.playClick()
+                    }
+                    SetDivider()
+                    SetSwitchRow(R.drawable.yalla_room_music, "Music", "Lobby background music", musicOn) {
+                        musicOn = it
+                        SoundManager.setMusicEnabled(context, it)
+                        SoundManager.playClick()
+                    }
                 }
-                SettingsSwitchRow("Music", musicOn) {
-                    musicOn = it
-                    SoundManager.setMusicEnabled(context, it)
+                Spacer(Modifier.height(14.dp))
+                SetSection("ACCOUNT")
+                SetCard {
+                    SettingsInfoRow("Logged in ID", session?.second ?: "\u2014")
+                    SetDivider()
+                    SettingsInfoRow("Login method", methodLabel)
+                    SetDivider()
+                    SettingsInfoRow("Device", deviceName)
                 }
-                Spacer(Modifier.height(6.dp))
-                SettingsInfoRow("Device", deviceName)
-                SettingsInfoRow("Logged in ID", session?.second ?: "—")
-                SettingsInfoRow("Login method", methodLabel)
+                Spacer(Modifier.height(18.dp))
+                // ---- Log out: laal 3D button (neeche gehra kinara), dabane par andar dabta hai ----
+                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val pressed by press.collectIsPressedAsState()
+                Box(
+                    Modifier.fillMaxWidth().height(52.dp)
+                        .clickable(interactionSource = press, indication = null) { SoundManager.playClick(); askLogout = true }
+                ) {
+                    Box(Modifier.fillMaxWidth().height(48.dp).align(Alignment.BottomCenter).clip(RoundedCornerShape(16.dp)).background(Color(0xFF7A1418)))
+                    Box(
+                        Modifier.fillMaxWidth().height(48.dp).offset(y = if (pressed) 4.dp else 0.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFFFF6B6B), Color(0xFFD62F35), Color(0xFFB11F25))))
+                            .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(16.dp))
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF)), endY = size.height * 0.5f))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.room_exit), null, Modifier.size(22.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Log out", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black,
+                                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x66000000), androidx.compose.ui.geometry.Offset(0f, 2f), 3f)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (askLogout) AlertDialog(
+        onDismissRequest = { askLogout = false },
+        title = { Text("Log out?", fontWeight = FontWeight.Black) },
+        text = { Text("You will need to log in again to play.") },
+        confirmButton = {
+            Button(onClick = { askLogout = false; doLogout() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD62F35))) {
+                Text("Log out", color = Color.White, fontWeight = FontWeight.Bold)
             }
         },
-        confirmButton = {
-            Button(
-                onClick = {
-                    SoundManager.playClick()
-                    UserScope.wipe(context)
-                    AccountStore.clearSession(context)
-                    SessionStore.clear(context)
-                    onLoggedOut()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFcc3333))
-            ) { Text("Logout", color = Color.White, fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = {
-            TextButton(onClick = { SoundManager.playClick(); onDismiss() }) { Text("Close") }
-        }
+        dismissButton = { TextButton(onClick = { SoundManager.playClick(); askLogout = false }) { Text("Cancel") } }
     )
 }
 
 @Composable
-private fun SettingsSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SetSection(title: String) {
+    Text(title, color = Color(0xFFFFE27A), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp,
+        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+}
+
+@Composable
+private fun SetCard(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color(0x10FFFFFF))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color(0x55FFFFFF), Color(0x14FFFFFF))), shape),
+        content = content
+    )
+}
+
+@Composable
+private fun SetDivider() {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Color(0x1AFFFFFF)))
+}
+
+// Row: game ka icon (gol sheeshe par) + naam + chhoti line + asli switch
+@Composable
+private fun SetSwitchRow(icon: Int, label: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 15.sp, color = Color(0xFF222222), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF)))),
+            contentAlignment = Alignment.Center
+        ) { androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(icon), null, Modifier.size(28.dp), contentScale = ContentScale.Fit) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+            Text(sub, color = Color(0x99E6FFF5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        SetToggle(checked, onChange)
+    }
+}
+
+// Asli switch: on = hari chamakdar patti, gola phisal kar daayein; off = grey
+@Composable
+private fun SetToggle(on: Boolean, onChange: (Boolean) -> Unit) {
+    val x by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f), label = "st")
+    Box(
+        Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(16.dp))
+            .background(Brush.horizontalGradient(if (on) listOf(Color(0xFF4BE3A8), Color(0xFF1FB37C)) else listOf(Color(0xFF5E6E68), Color(0xFF46544F))))
+            .border(1.dp, if (on) Color(0x88CFFFE9) else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+            .clickable { onChange(!on) }
+            .padding(3.dp)
+    ) {
+        Box(
+            Modifier.offset(x = (24 * x).dp).size(26.dp).shadow(3.dp, CircleShape).clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE3ECE8))))
+        )
     }
 }
 
 @Composable
 private fun SettingsInfoRow(label: String, value: String) {
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-        Text(label, fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-        Text(value, fontSize = 14.sp, color = Color(0xFF222222), fontWeight = FontWeight.Bold)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 13.sp, color = Color(0x99E6FFF5), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Black, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1.4f))
     }
 }
 

@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -118,7 +120,9 @@ fun LeagueScreen(navController: NavController) {
     var showDivisions by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { LeagueStore.refresh(); LeagueStore.openList(-1) }
     val shownLeague = LeagueStore.listLeague
-    Column(Modifier.fillMaxSize().background(Color(0xFFE1FAF4))) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF145A45), Color(0xFF0D3F31), Color(0xFF082A21))))) {
+    StoreAmbient()
+    Column(Modifier.fillMaxSize()) {
         // Title bar
         Box(Modifier.fillMaxWidth().height(84.dp + 24.dp)) {
             Image(painterResource(R.drawable.lg_title_bg), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
@@ -170,42 +174,61 @@ fun LeagueScreen(navController: NavController) {
         }
         // Rank / Name / Earnings
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Text("Rank", color = Color(0xFF3AA384), fontSize = 14.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.width(60.dp))
-            Text("Name", color = Color(0xFF3AA384), fontSize = 14.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            Text("Earnings", color = Color(0xFF3AA384), fontSize = 14.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.width(110.dp))
+            Text("RANK", color = Color(0xB3FFE27A), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp, textAlign = TextAlign.Center, modifier = Modifier.width(60.dp))
+            Text("NAME", color = Color(0xB3FFE27A), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Text("EARNINGS", color = Color(0xB3FFE27A), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp, textAlign = TextAlign.Center, modifier = Modifier.width(110.dp))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (!LeagueStore.listLoaded) {
-                Text("Loading...", color = Color(0xFF3AA384), fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+                Text("Loading...", color = Color(0xCCE6FFF5), fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
             }
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(LeagueStore.rows, key = { it.gameId }) { r -> LeagueRowItem(r, navController) }
                 item { Spacer(Modifier.height(4.dp)) }
             }
         }
         LeagueMeRow()
     }
+    }
     if (showDivisions) DivisionsDialog { showDivisions = false }
+}
+
+// Top 3: game ka saaf medal (gs_medal_1..3, bina crop ke dabbe) + upar number
+@Composable
+internal fun RankMedal(rank: Int, height: androidx.compose.ui.unit.Dp) {
+    val res = when (rank) { 1 -> R.drawable.gs_medal_1; 2 -> R.drawable.gs_medal_2; else -> R.drawable.gs_medal_3 }
+    Box(contentAlignment = Alignment.Center) {
+        Image(painterResource(res), "Rank $rank", Modifier.height(height), contentScale = ContentScale.Fit)
+        Text(
+            "$rank", color = Color.White, fontSize = (height.value * 0.3f).sp, fontWeight = FontWeight.Black,
+            modifier = Modifier.padding(top = height * 0.3f),
+            style = TextStyle(shadow = Shadow(Color(0xAA000000), Offset(0f, 2f), 4f))
+        )
+    }
 }
 
 @Composable
 private fun LeagueRowItem(r: LeagueStore.Row, navController: NavController) {
+    // Asli card: sheesha jaisa gehra card, top 3 par sona / chandi / kaansa ki halki chamak + kinari, saaya
+    val tint = when (r.rank) {
+        1 -> listOf(Color(0x66FFD54A), Color(0x1AFFD54A)); 2 -> listOf(Color(0x5CCFE3F5), Color(0x14CFE3F5)); 3 -> listOf(Color(0x5CE08A4A), Color(0x14E08A4A))
+        else -> listOf(Color(0x24FFFFFF), Color(0x10FFFFFF))
+    }
+    val edge = when (r.rank) { 1 -> Color(0xAAFFE27A); 2 -> Color(0x99E3F0FF); 3 -> Color(0x99F0A86A); else -> Color(0x33FFFFFF) }
+    val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFD2EBE5))
-            .border(1.dp, Color(0xFFBBDCD2), RoundedCornerShape(6.dp))
+        Modifier.fillMaxWidth().height(58.dp).shadow(4.dp, shape).clip(shape)
+            .background(Brush.horizontalGradient(tint))
+            .border(1.dp, edge, shape)
             .clickable(enabled = !r.bot) { navController.openUserProfile(r.gameId, r.name, r.avatar, r.royal, "") },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.width(60.dp), contentAlignment = Alignment.Center) {
-            when (r.rank) {
-                1 -> Image(painterResource(R.drawable.lg_medal1), null, Modifier.size(width = 37.dp, height = 60.dp))
-                2 -> Image(painterResource(R.drawable.lg_medal2), null, Modifier.size(width = 37.dp, height = 60.dp))
-                3 -> Image(painterResource(R.drawable.lg_medal3), null, Modifier.size(width = 37.dp, height = 60.dp))
-                else -> {
-                    Box(Modifier.align(Alignment.TopCenter).padding(top = 1.dp).size(width = 22.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3EEA2A)))
-                    Text("${r.rank}", color = Color(0xFF5E9A8A), fontSize = 22.sp, fontWeight = FontWeight.Black)
-                }
-            }
+            if (r.rank in 1..3) RankMedal(r.rank, 46.dp)
+            else Box(
+                Modifier.size(34.dp).clip(CircleShape).background(Color(0x33000000)).border(1.dp, Color(0x33FFFFFF), CircleShape),
+                contentAlignment = Alignment.Center
+            ) { Text("${r.rank}", color = Color(0xE6FFFFFF), fontSize = if (r.rank >= 100) 12.sp else 15.sp, fontWeight = FontWeight.Black) }
         }
         Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
             val photo = frameFitPhoto(r.frame, 40.dp, 46.dp)
@@ -216,17 +239,18 @@ private fun LeagueRowItem(r: LeagueStore.Row, navController: NavController) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    r.name, color = Color(0xFF5B8F82), fontSize = 16.sp, fontWeight = FontWeight.Black,
+                    r.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                 )
                 if (r.royal in 1..5) { Spacer(Modifier.width(4.dp)); RoyalCrown(r.royal, 18.dp) }
             }
-            if (r.flagIcon.isNotBlank()) Text(r.flagIcon, fontSize = 15.sp)
+            if (r.flagIcon.isNotBlank()) Text(r.flagIcon, fontSize = 14.sp)
         }
         Row(Modifier.width(110.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.pf_coin), null, Modifier.size(22.dp))
             Spacer(Modifier.width(4.dp))
-            Text(formatCoins(r.coins), color = Color(0xFF5E9A8A), fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            Text(formatCoins(r.coins), color = Color(0xFFFFE27A), fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                style = TextStyle(shadow = Shadow(Color(0x88000000), Offset(0f, 1f), 3f)))
         }
     }
 }
@@ -235,11 +259,19 @@ private fun LeagueRowItem(r: LeagueStore.Row, navController: NavController) {
 @Composable
 private fun LeagueMeRow() {
     Row(
-        Modifier.fillMaxWidth().height(58.dp).background(Brush.horizontalGradient(listOf(Color(0xFFFFCE07), Color(0xFFF9C511)))),
+        Modifier.fillMaxWidth().height(62.dp).shadow(10.dp)
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFE27A), Color(0xFFF5B800), Color(0xFFE0A100))))
+            .drawWithContent {
+                drawContent()
+                drawRect(Brush.verticalGradient(listOf(Color(0x55FFFFFF), Color(0x00FFFFFF)), endY = size.height * 0.45f))
+                drawRect(Color(0xCCFFF6D0), size = androidx.compose.ui.geometry.Size(size.width, 1.5.dp.toPx()))
+            },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.width(70.dp), contentAlignment = Alignment.Center) {
-            Text(if (LeagueStore.meRank > 0) "${LeagueStore.meRank}" else "-", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+            if (LeagueStore.meRank in 1..3) RankMedal(LeagueStore.meRank, 48.dp)
+            else Text(if (LeagueStore.meRank > 0) "${LeagueStore.meRank}" else "-", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black,
+                style = TextStyle(shadow = Shadow(Color(0x998A5A00), Offset(0f, 2f), 3f)))
         }
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val myFrame = com.voiceludo.app.net.FrameStore.frameOf(com.voiceludo.app.net.SessionStore.getGameId(ctx) ?: 0L)
@@ -250,7 +282,7 @@ private fun LeagueMeRow() {
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            BackendClient.myName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black,
+            BackendClient.myName, color = Color(0xFF4A2E00), fontSize = 16.sp, fontWeight = FontWeight.Black,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
         Row(Modifier.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -289,9 +321,9 @@ private fun DivisionsDialog(onClose: () -> Unit) {
 private fun DivisionPlate(L: Int) {
     val legend = L == 5
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF2AB4EE), Color(0xFF0C6BAD))))
-            .border(1.dp, Color(0xFF53D1DF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
+            .background(Brush.verticalGradient(if (legend) listOf(Color(0xFF5A2A8E), Color(0xFF2A1250)) else listOf(Color(0xFF1E5546), Color(0xFF0B241C))))
+            .border(1.dp, if (legend) Color(0xCCFFE27A) else Color(0x55FFFFFF), RoundedCornerShape(12.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         LeagueCup(L, Modifier.size(width = 88.dp, height = if (legend) 80.dp else 62.dp))
@@ -300,11 +332,10 @@ private fun DivisionPlate(L: Int) {
             val cols = if (legend) 5 else 4
             Row(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.width(36.dp))
-                val ids = listOf(R.drawable.lg_m1, R.drawable.lg_m2, R.drawable.lg_m3)
                 for (c in 0 until cols) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         when {
-                            c < 3 -> Image(painterResource(ids[c]), null, Modifier.size(17.dp))
+                            c < 3 -> RankMedal(c + 1, 22.dp)
                             c == 3 -> Text("4-10", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
                             else -> Text("11-40", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
                         }
@@ -313,11 +344,11 @@ private fun DivisionPlate(L: Int) {
             }
             Spacer(Modifier.height(3.dp))
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Color(0x66082F6B))
-                    .border(1.dp, Color(0xFF53D1DF), RoundedCornerShape(6.dp))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x40000000))
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(8.dp))
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.lg_gem), null, Modifier.size(20.dp)) }
+                    Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) { GameGemIcon(20.dp) }
                     LeagueRewardTable[L].forEach { v ->
                         Text(v, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(vertical = 5.dp))
                     }

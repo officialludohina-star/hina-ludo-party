@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -21,6 +22,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -131,7 +134,7 @@ fun FrameImage(f: FrameDef, size: Dp, modifier: Modifier = Modifier) {
 @Composable
 fun FramedAvatar(frameId: String, size: Dp, modifier: Modifier = Modifier, photo: @Composable (Dp) -> Unit) {
     val f = FrameCatalog.get(frameId)
-    val inner = size * f.inner
+    val inner = size * f.fit // photo bari, frame us se thoda hi bada (FrameDef.fit)
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Box(Modifier.size(inner).clip(CircleShape)) { photo(inner) }
         FrameImage(f, size)
@@ -193,17 +196,28 @@ fun BasicInfoDialog(
         ) {
             Column(
                 Modifier
-                    .padding(horizontal = 6.dp)
+                    .padding(horizontal = 8.dp)
                     .fillMaxWidth()
-                    .fillMaxHeight(0.74f)
+                    .fillMaxHeight(0.76f)
+                    .shadow(20.dp, RoundedCornerShape(26.dp))
                     .clip(RoundedCornerShape(26.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF4DDDB0), Color(0xFF2FBF95))))
+                    // Asli panel: gehra emerald sheesha + sunehri patli kinari (pehle chamakdar cartoon hara tha)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1B6B53), Color(0xFF114A3A), Color(0xFF0B3529))))
+                    .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFF0B0), Color(0x66E0A100))), RoundedCornerShape(26.dp))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
             ) {
                 // ---- Header ----
-                Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.Center) {
-                    Text("Basic Info", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black)
-                    BiCloseX(onClose, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(58.dp).background(Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x00FFFFFF)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "Basic Info", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black,
+                        style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), Offset(0f, 2f), 4f))
+                    )
+                    GameCloseIcon(32.dp, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).clickable { SoundManager.playClick(); onClose() })
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp)
+                        .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0x88FFE27A), Color.Transparent))))
                 }
 
                 // ---- Body ----
@@ -211,9 +225,10 @@ fun BasicInfoDialog(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(BiPanel)
+                        .padding(start = 8.dp, end = 8.dp, bottom = 8.dp, top = 6.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0x26000000))
+                        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(20.dp))
                 ) {
                     // Upar ki row: photo (frame ke saath) + likhai + button
                     val shownFrame = if (tab == 0) previewId else activeFrameId
@@ -221,7 +236,10 @@ fun BasicInfoDialog(
                         Modifier.fillMaxWidth().height(104.dp).padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FramedAvatar(shownFrame, 84.dp) { d ->
+                        Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+                        // peeche roshni ka gola (spotlight)
+                        Box(Modifier.size(96.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0x55BFFFE6), Color(0x00BFFFE6)))))
+                        FramedAvatar(shownFrame, 88.dp) { d ->
                             AsyncImage(
                                 model = avatarModel,
                                 contentDescription = null,
@@ -229,25 +247,18 @@ fun BasicInfoDialog(
                                 contentScale = ContentScale.Crop
                             )
                         }
+                        }
                         Spacer(Modifier.width(8.dp))
                         if (tab == 1) {
                             Text(
                                 "Select your\nprofile photo",
-                                color = Color(0xFF2F8C74), fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                                color = Color(0xE6FFFFFF), fontSize = 16.sp, fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center, lineHeight = 22.sp, softWrap = false,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(Modifier.width(6.dp))
                             // Upload button: reference screenshot se kata hua image
-                            androidx.compose.foundation.Image(
-                                painter = painterResource(R.drawable.bi_btn_upload),
-                                contentDescription = "Upload",
-                                contentScale = ContentScale.FillBounds,
-                                modifier = Modifier
-                                    .width(94.dp)
-                                    .aspectRatio(184f / 74f)
-                                    .clickable { SoundManager.playClick(); onUpload() }
-                            )
+                            BiGoldButton("Upload", camera = true) { onUpload() }
                         } else {
                             // Frame ka hal server se (kaun sa khula hai, kaise khulta hai)
                             val frameInfo = com.voiceludo.app.net.FrameStore.info(previewId)
@@ -255,28 +266,33 @@ fun BasicInfoDialog(
                             val canUse = previewId == FrameCatalog.CLASSIC || frameInfo?.owned == true
                             Text(
                                 if (!canUse && frameInfo != null) frameUnlockText(frameInfo) else FrameCatalog.name(previewId),
-                                color = Color(0xFF3E6F62), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                color = Color(0xE6FFFFFF), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                 maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f).padding(start = 6.dp)
                             )
                             Spacer(Modifier.width(6.dp))
                             when {
-                                isActive -> BiPill("Active", Color(0xFFA9DCC9), Color.White, false) { }
-                                canUse -> BiPill("Use", Color(0xFFFFC21A), Color(0xFF7A4300), true) { onUseFrame(previewId) }
+                                isActive -> BiPill("\u2713 Active", Color(0xFF2BC46B), Color.White, false) { }
+                                canUse -> BiGoldButton("Use") { onUseFrame(previewId) }
                                 frameInfo != null && frameInfo.kind == "coins" ->
-                                    BiPill("Buy", Color(0xFFFFC21A), Color(0xFF7A4300), true) { com.voiceludo.app.net.BackendClient.frameBuy(previewId) }
+                                    BiGoldButton("Buy") { com.voiceludo.app.net.BackendClient.frameBuy(previewId) }
                                 frameInfo != null && frameInfo.kind == "diamonds" ->
-                                    BiPill("Buy", Color(0xFFFFC21A), Color(0xFF7A4300), true) { com.voiceludo.app.net.BackendClient.frameBuy(previewId) }
-                                else -> BiPill(frameLockLabel(frameInfo), Color(0xFFB9C7C1), Color.White, false) { }
+                                    BiGoldButton("Buy") { com.voiceludo.app.net.BackendClient.frameBuy(previewId) }
+                                else -> BiPill(frameLockLabel(frameInfo), Color(0x33FFFFFF), Color(0xCCFFFFFF), false) { }
                             }
                         }
                     }
 
                     // Tabs: Profile Frame | Profile Photo
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                    // Segmented tabs (sheesha) — chuni hui par hari chamak + sunehri kinari
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x33000000)).border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp)).padding(3.dp)
+                    ) {
                         BiTab("Profile Frame", tab == 0, Modifier.weight(1f)) { tab = 0 }
                         BiTab("Profile Photo", tab == 1, Modifier.weight(1f)) { tab = 1 }
                     }
+                    Spacer(Modifier.height(6.dp))
 
                     // Tab ka content
                     Box(
@@ -284,8 +300,8 @@ fun BasicInfoDialog(
                             .weight(1f)
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp)
-                            .clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
-                            .background(Color(0xFFF7FFFC))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0x1A000000))
                     ) {
                         if (tab == 1) PhotoGrid(selectedPreset, onPickPreset)
                         else FrameTab(subTab, { subTab = it }, previewId, activeFrameId) { previewId = it }
@@ -300,13 +316,38 @@ fun BasicInfoDialog(
 private fun BiPill(text: String, bg: Color, fg: Color, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(bg)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.verticalGradient(listOf(bg.copy(alpha = (bg.alpha * 1.0f).coerceAtMost(1f)), bg)))
+            .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(22.dp))
             .then(if (enabled) Modifier.clickable { SoundManager.playClick(); onClick() } else Modifier)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = fg, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(text, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
+    }
+}
+
+// Sunehra 3D button (neeche gehra kinara + upar sheesha), dabane par andar dabta hai. camera = Upload ka nishan.
+@Composable
+private fun BiGoldButton(text: String, camera: Boolean = false, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    Box(Modifier.height(46.dp).clickable(interactionSource = press, indication = null) { SoundManager.playClick(); onClick() }) {
+        Box(Modifier.matchParentSize().padding(top = 4.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFA86A00)))
+        Row(
+            Modifier.offset(y = if (pressed) 3.dp else 0.dp).height(42.dp).clip(RoundedCornerShape(16.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFFFFF1A8), Color(0xFFFFC21A), Color(0xFFF29A00))))
+                .border(1.dp, Color(0xFFFFF6D0), RoundedCornerShape(16.dp))
+                .drawWithContent {
+                    drawContent()
+                    drawRect(Brush.verticalGradient(listOf(Color(0x55FFFFFF), Color(0x00FFFFFF)), endY = size.height * 0.5f))
+                }
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (camera) { BiCameraIcon(20.dp); Spacer(Modifier.width(6.dp)) }
+            Text(text, color = Color(0xFF5A2C00), fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        }
     }
 }
 
@@ -314,16 +355,24 @@ private fun BiPill(text: String, bg: Color, fg: Color, enabled: Boolean, onClick
 private fun BiTab(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier
-            .height(50.dp)
-            .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-            .background(if (selected) Color(0xFFF7FFFC) else Color(0xFFA9C4BA))
+            .height(42.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .then(
+                if (selected) Modifier.background(Brush.verticalGradient(listOf(Color(0xFF2FBF8C), Color(0xFF168A62))))
+                    .border(1.dp, Color(0x99FFE27A), RoundedCornerShape(11.dp))
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF)), endY = size.height * 0.5f))
+                    }
+                else Modifier
+            )
             .clickable { SoundManager.playClick(); onClick() },
         contentAlignment = Alignment.Center
     ) {
         Text(
             text,
-            color = if (selected) BiTeal else Color(0xFF5F7F73),
-            fontSize = 21.sp, fontWeight = FontWeight.Black, maxLines = 1
+            color = if (selected) Color.White else Color(0x99E6FFF5),
+            fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1
         )
     }
 }
@@ -341,19 +390,27 @@ private fun PhotoGrid(selectedPreset: Int, onPick: (Int) -> Unit) {
     ) {
         items((1..PRESET_COUNT).toList()) { n ->
             val sel = n == selectedPreset
-            Box(
-                Modifier
-                    .aspectRatio(1f)
-                    .clip(CircleShape)
-                    .then(if (sel) Modifier.border(3.dp, BiTeal, CircleShape) else Modifier)
-                    .clickable { SoundManager.playClick(); onPick(n) }
-            ) {
-                AsyncImage(
-                    model = "file:///android_asset/avatars/defaultPhoto_$n.webp",
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+            Box(Modifier.aspectRatio(1f)) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .shadow(5.dp, CircleShape)
+                        .clip(CircleShape)
+                        .border(if (sel) 3.dp else 1.5.dp, if (sel) Brush.linearGradient(listOf(Color(0xFFFFF3B0), Color(0xFFE0A100))) else Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x22FFFFFF))), CircleShape)
+                        .clickable { SoundManager.playClick(); onPick(n) }
+                ) {
+                    AsyncImage(
+                        model = "file:///android_asset/avatars/defaultPhoto_$n.webp",
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                if (sel) Box(
+                    Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(Color(0xFFFFE27A), Color(0xFFE0A100)))).border(1.5.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) { Text("\u2713", color = Color(0xFF5A2C00), fontSize = 13.sp, fontWeight = FontWeight.Black) }
             }
         }
     }
@@ -376,23 +433,22 @@ private fun FrameTab(subTab: Int, onSubTab: (Int) -> Unit, previewId: String, ac
                 val sel = i == subTab
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (sel) Color(0xFFE3F8EF) else Color.White)
-                        .border(if (sel) 2.dp else 1.5.dp, if (sel) Color(0xFF39B592) else Color(0xFFD7E7E1), RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (sel) Brush.verticalGradient(listOf(Color(0xFFFFE58A), Color(0xFFE0A100))) else Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x10FFFFFF))))
+                        .border(1.dp, if (sel) Color(0xFFFFF3C4) else Color(0x33FFFFFF), RoundedCornerShape(18.dp))
                         .clickable { SoundManager.playClick(); onSubTab(i) }
-                        .padding(horizontal = 18.dp, vertical = 11.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(t, color = if (sel) Color(0xFF2A8A70) else Color(0xFFB4C9C1), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(t, color = if (sel) Color(0xFF4A2E00) else Color(0xCCE6FFF5), fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
                 }
             }
         }
         // Section ki patti
-        Box(
-            Modifier.fillMaxWidth().padding(horizontal = 36.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFDDF2E9)).padding(vertical = 7.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(titles[subTab], color = Color(0xFF8CC9B5), fontSize = 20.sp, fontWeight = FontWeight.Black)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xAAFFD86A)))))
+            Text(titles[subTab], color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 10.dp))
+            Box(Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(Color(0xAAFFD86A), Color.Transparent))))
         }
         val shownInfos = when (subTab) {
             0 -> infos.filter { it.owned && it.kind != "off" }
@@ -406,15 +462,15 @@ private fun FrameTab(subTab: Int, onSubTab: (Int) -> Unit, previewId: String, ac
         val list: List<FrameDef> = shownInfos.map { FrameCatalog.get(it.id) }
         if (list.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(if (infos.isEmpty()) "Loading..." else "No frames here yet", color = Color(0xFFA9C4BA), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(if (infos.isEmpty()) "Loading..." else "No frames here yet", color = Color(0x99E6FFF5), fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(list, key = { it.id }) { f ->
                     val previewed = f.id == previewId
@@ -422,15 +478,21 @@ private fun FrameTab(subTab: Int, onSubTab: (Int) -> Unit, previewId: String, ac
                         Modifier
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .then(
-                                if (previewed) Modifier.background(Color(0x2239CC99)).border(2.dp, Color(0xFF39B592), RoundedCornerShape(14.dp))
-                                else Modifier
+                            .background(Brush.verticalGradient(listOf(Color(0xFF1E5546), Color(0xFF0E2E25))))
+                            .drawWithContent {
+                                drawRect(Brush.radialGradient(listOf(Color(0x30FFFFFF), Color(0x00FFFFFF)), center = Offset(size.width / 2f, size.height * 0.4f), radius = size.width * 0.6f))
+                                drawContent()
+                            }
+                            .border(
+                                if (previewed) 2.dp else 1.dp,
+                                if (previewed) Brush.verticalGradient(listOf(Color(0xFFFFF3B0), Color(0xFFE0A100))) else Brush.verticalGradient(listOf(Color(0x44FFFFFF), Color(0x11FFFFFF))),
+                                RoundedCornerShape(14.dp)
                             )
                             .clickable { SoundManager.playClick(); onPreview(f.id) },
                         contentAlignment = Alignment.Center
                     ) {
                         // frame ke andar halka gol (jaise screenshot mein photo ki jagah)
-                        Box(Modifier.fillMaxSize(f.inner * 0.98f).clip(CircleShape).background(Color(0xFFD5E3DD)))
+                        Box(Modifier.fillMaxSize(f.inner * 0.98f).clip(CircleShape).background(Color(0x33FFFFFF)))
                         AsyncImage(
                             model = "file:///android_asset/" + f.preview,
                             contentDescription = null,
@@ -439,7 +501,8 @@ private fun FrameTab(subTab: Int, onSubTab: (Int) -> Unit, previewId: String, ac
                         )
                         if (f.id == activeId) {
                             Box(
-                                Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(Color(0xFF2BC46B)),
+                                Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).clip(CircleShape)
+                                    .background(Brush.verticalGradient(listOf(Color(0xFF4BE3A8), Color(0xFF1FB37C)))).border(1.dp, Color.White, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) { Text("\u2713", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
                         }

@@ -7,10 +7,16 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -837,37 +843,111 @@ private fun RsMomentsTab(info: ServerMessage.PartyInfo) {
 // ============================================================================
 @Composable
 private fun StCard(content: @Composable () -> Unit) {
+    // Asli card: halka gradient (upar roshan), saaya, patli kinari, upar sheeshe ki chamak
+    val shape = RoundedCornerShape(18.dp)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StCard)
-            .border(2.dp, StCardBorder, RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth()
+            .shadow(6.dp, shape, ambientColor = Color(0x55000000), spotColor = Color(0x66000000))
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.98f), StCard)))
+            .border(1.5.dp, Brush.verticalGradient(listOf(Color.White, StCardBorder)), shape)
+            .drawWithContent {
+                drawContent()
+                drawRect(Brush.verticalGradient(listOf(Color(0x22FFFFFF), Color.Transparent), endY = 30.dp.toPx()))
+            }
     ) { content() }
 }
 
+// Section ka chhota sa sar-naama (PERMISSIONS / MANAGEMENT ...) + patli lakeer
 @Composable
-private fun StRow(title: String, hint: String? = null, value: String? = null, arrow: Boolean = true, key: String? = null, onClick: () -> Unit) {
+private fun StSection(title: String) {
+    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFFD54A)))
+        Spacer(Modifier.width(6.dp))
+        Text(title, color = Color(0xFFE9FFF7), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp,
+            style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x66000000), Offset(0f, 1f), 3f)))
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(Color(0x88FFFFFF), Color.Transparent))))
+    }
+}
+
+// Row ke shuru mein game ka icon, gol roshan tile par
+@Composable
+private fun StIconTile(res: Int) {
+    Box(
+        Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFFF0FFF9), Color(0xFFCDEFE3))))
+            .border(1.dp, Color(0xFFBFE9DA), RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(res), null, Modifier.size(28.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+    }
+}
+
+// Saaf teer (Canvas) — "▶" akshar ki jagah
+@Composable
+private fun StChevron() {
+    Canvas(Modifier.size(9.dp, 14.dp)) {
+        val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); lineTo(size.width, size.height / 2f); lineTo(0f, size.height) }
+        drawPath(p, StAccent, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+// Apna toggle (asli switch jaisa): hari patti + safed gola jo phisal kar jata hai
+@Composable
+private fun StToggle(on: Boolean, onChange: (Boolean) -> Unit) {
+    val x by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f), label = "tg")
+    Box(
+        Modifier.size(52.dp, 30.dp).clip(RoundedCornerShape(15.dp))
+            .background(Brush.horizontalGradient(if (on) listOf(Color(0xFF36D39A), Color(0xFF1FA977)) else listOf(Color(0xFFC9D6D1), Color(0xFFB3C2BC))))
+            .clickable { SoundManager.playClick(); onChange(!on) }
+            .padding(3.dp)
+    ) {
+        Box(
+            Modifier.offset(x = (22 * x).dp).size(24.dp).shadow(3.dp, CircleShape).clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFEAF2EF))))
+        )
+    }
+}
+
+@Composable
+private fun StRow(title: String, hint: String? = null, value: String? = null, arrow: Boolean = true, key: String? = null, iconRes: Int? = null, onClick: () -> Unit) {
     // key = admin panel ka element (Screens > Room: Settings): naam, icon, font size, chhupana
     if (key != null && !com.voiceludo.app.ui.common.cfgVisible(key)) return
     val label = if (key != null) com.voiceludo.app.ui.common.cfgLabel(key, title) else title
     val fs = if (key != null) com.voiceludo.app.ui.common.cfgFont(key, 15) else 15
     val icon = if (key != null) com.voiceludo.app.ui.common.cfgImage(key) else ""
     val rowBase = if (key != null) Modifier.cfgElement(key).fillMaxWidth() else Modifier.fillMaxWidth()
+    // Dabate hi row halki si andar dabti hai (asli button jaisa)
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.97f else 1f, label = "stRow")
     Row(
-        rowBase.clickable { SoundManager.playClick(); onClick() }.let { m -> if (key != null) m.cfgOverride(key) else m }.padding(horizontal = 14.dp, vertical = 12.dp),
+        rowBase.graphicsLayer { scaleX = sc; scaleY = sc }
+            .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current) { SoundManager.playClick(); onClick() }
+            .let { m -> if (key != null) m.cfgOverride(key) else m }.padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon.isNotBlank()) {
-            com.voiceludo.app.ui.common.RemoteArt(icon, Modifier.size(28.dp), androidx.compose.ui.layout.ContentScale.Fit)
-            Spacer(Modifier.width(10.dp))
+            com.voiceludo.app.ui.common.RemoteArt(icon, Modifier.size(32.dp), androidx.compose.ui.layout.ContentScale.Fit)
+            Spacer(Modifier.width(12.dp))
+        } else if (iconRes != null) {
+            StIconTile(iconRes)
+            Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(label, color = StText, fontSize = fs.sp, fontWeight = FontWeight.Black)
-            if (hint != null) Text(hint, color = StHint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            if (hint != null) Text(hint, color = StHint, fontSize = 12.sp, fontWeight = FontWeight.Bold, lineHeight = 14.sp)
         }
         if (value != null) {
-            Text(value, color = StAccent, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Text(
+                value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF5ED8AE), Color(0xFF2FB386))))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
             Spacer(Modifier.width(8.dp))
         }
-        if (arrow) Text("\u25B6", color = StAccent, fontSize = 13.sp)
+        if (arrow) StChevron()
     }
 }
 
@@ -912,11 +992,24 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
     ) {
         // Admin panel ka wallpaper (Screens > Room: Settings) — neeche ka default gradient uske peeche rehta hai
         com.voiceludo.app.ui.common.ConfigScreenBackground("roomSettings")
+        // Asli feel: halki roshni + uthte chamakte zarre (sirf andaaz, admin ka wallpaper upar se bhi chalta hai)
+        StageFx(
+            remember { StageFxStyle(Color(0xFFB9FFE3), Color(0xFFFFFFFF), rays = false, pedestal = false, vignette = true, particles = 16, cx = 0.5f, cy = 0.1f, strength = 0.5f) },
+            Modifier.fillMaxSize()
+        )
         // Admin: Screens > "Room: Permission pages" ka wallpaper Admin / Remove / Blocked / Records pages par (khali = Settings wala)
         if (page != "main") com.voiceludo.app.ui.common.ConfigScreenBackground("roomPerm")
         Column(Modifier.fillMaxSize()) {
             // ---- Header ----
-            Box(Modifier.fillMaxWidth().height(64.dp).background(StHeadBar)) {
+            Box(
+                Modifier.fillMaxWidth().height(64.dp).background(StHeadBar)
+                    .background(Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x00FFFFFF))))
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color(0x88FFE27A), Color.Transparent)),
+                            topLeft = Offset(0f, size.height - 1.5.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 1.5.dp.toPx()))
+                    }
+            ) {
                 if (page != "main") {
                     Box(
                         Modifier.align(Alignment.CenterStart).size(64.dp).clickable { SoundManager.playClick(); page = "main" },
@@ -974,10 +1067,24 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         // ---- Room card: DP + name + announcement ----
+                        StSection("ROOM INFO")
                         StCard {
+                            Box(Modifier.fillMaxWidth()) {
+                            // peeche room ki apni photo (halki) + upar se roshni — card zinda lagta hai
+                            if (info.avatar.isNotBlank()) com.voiceludo.app.ui.common.AsyncImage(
+                                model = absAvatarUrl(info.avatar), contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.matchParentSize().alpha(0.14f)
+                            )
+                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x00FFFFFF), Color(0xCCFFFFFF)))))
                             Row(Modifier.fillMaxWidth().padding(14.dp)) {
                                 Box(Modifier.clickable { SoundManager.playClick(); onEditPhoto() }) {
-                                    RoomDpImage(info.avatar, 84.dp, 12.dp)
+                                    // DP par sunehri kinari + saaya
+                                    Box(
+                                        Modifier.shadow(6.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+                                            .border(2.5.dp, Brush.linearGradient(listOf(Color(0xFFFFF3B0), Color(0xFFE0A100), Color(0xFFFFE27A))), RoundedCornerShape(14.dp))
+                                            .padding(2.5.dp)
+                                    ) { RoomDpImage(info.avatar, 84.dp, 12.dp) }
                                     androidx.compose.foundation.Image(
                                         painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_pencil_badge), contentDescription = "Edit",
                                         modifier = Modifier.align(Alignment.BottomEnd).size(34.dp)
@@ -994,7 +1101,7 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                                             info.name, color = StText, fontSize = 20.sp, fontWeight = FontWeight.Black,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                                         )
-                                        Text("\u25B6", color = StAccent, fontSize = 16.sp)
+                                        StChevron()
                                     }
                                     RsDivider(Modifier.padding(vertical = 8.dp), color = StDivider)
                                     StCaption("rmSetRowAnn", "Room Announcement")
@@ -1007,24 +1114,27 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                                             color = StHint, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                                             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                                         )
-                                        Text("\u25B6", color = StAccent, fontSize = 16.sp)
+                                        StChevron()
                                     }
                                 }
+                            }
                             }
                         }
 
                         // ---- Mic Permission (+ Mic Settings: sirf un rooms mein jin ke liye 10 mic available hain) ----
+                        StSection("PERMISSIONS")
                         StCard {
-                            StRow("Mic Permission", value = rsPermLabel(info.micPerm), key = "rmSetRowMicPerm") { needAdmin { dlg = "mic" } }
+                            StRow("Mic Permission", value = rsPermLabel(info.micPerm), key = "rmSetRowMicPerm", iconRes = com.voiceludo.app.R.drawable.rm_menu_micmode) { needAdmin { dlg = "mic" } }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
-                            StRow("Messaging Restrictions", hint = "Set messaging restrictions for the room") { needAdmin { dlg = "msg" } }
+                            StRow("Messaging Restrictions", hint = "Set messaging restrictions for the room", iconRes = com.voiceludo.app.R.drawable.uc_ic_message) { needAdmin { dlg = "msg" } }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
-                            StRow("Keyword Blocking", hint = "Messages containing blocked keywords will be hidden in the room") { needAdmin { page = "keywords" } }
+                            StRow("Keyword Blocking", hint = "Messages containing blocked keywords will be hidden in the room", iconRes = com.voiceludo.app.R.drawable.uc_ic_mention) { needAdmin { page = "keywords" } }
                         }
 
                         // ---- Admin / Fee ----
+                        StSection("MANAGEMENT")
                         StCard {
-                            StRow("Admin Permission", key = "rmSetRowAdmin") { needOwner { page = "admins" } }
+                            StRow("Admin Permission", key = "rmSetRowAdmin", iconRes = com.voiceludo.app.R.drawable.uc_ic_setrole) { needOwner { page = "admins" } }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
                             if (com.voiceludo.app.ui.common.cfgVisible("rmSetRowFee")) Row(
                                 Modifier.fillMaxWidth().clickable { SoundManager.playClick(); needOwner { dlg = "fee" } }
@@ -1033,9 +1143,9 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                             ) {
                                 com.voiceludo.app.ui.common.cfgImage("rmSetRowFee").let { ic ->
                                     if (ic.isNotBlank()) {
-                                        com.voiceludo.app.ui.common.RemoteArt(ic, Modifier.size(28.dp), androidx.compose.ui.layout.ContentScale.Fit)
-                                        Spacer(Modifier.width(10.dp))
-                                    }
+                                        com.voiceludo.app.ui.common.RemoteArt(ic, Modifier.size(32.dp), androidx.compose.ui.layout.ContentScale.Fit)
+                                    } else StIconTile(com.voiceludo.app.R.drawable.tier_gem)
+                                    Spacer(Modifier.width(12.dp))
                                 }
                                 Text(
                                     com.voiceludo.app.ui.common.cfgLabel("rmSetRowFee", "Membership Fee"), color = StText,
@@ -1044,28 +1154,31 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                                 )
                                 IconText("\uD83D\uDC8E ${info.fee}", color = Color(0xFF1CA7E8), fontSize = 15.sp, fontWeight = FontWeight.Black)
                                 Spacer(Modifier.width(8.dp))
-                                Text("\u25B6", color = StAccent, fontSize = 13.sp)
+                                StChevron()
                             }
                         }
 
                         // ---- Members tools ----
+                        StSection("MEMBERS")
                         StCard {
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Auto Remove Inactive Members", color = StText, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-                                androidx.compose.material3.Switch(
-                                    checked = info.autoRemove,
-                                    onCheckedChange = { on -> needOwner { BackendClient.partyAdminFlag("auto_remove", on) } }
-                                )
+                                StIconTile(com.voiceludo.app.R.drawable.tier_info_clean)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Auto Remove Inactive Members", color = StText, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                                    Text(if (info.autoRemove) "On" else "Off", color = StHint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                StToggle(info.autoRemove) { on -> needOwner { BackendClient.partyAdminFlag("auto_remove", on) } }
                             }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
-                            StRow("Remove Members", key = "rmSetRowRemove") { needAdmin { page = "remove" } }
+                            StRow("Remove Members", key = "rmSetRowRemove", iconRes = com.voiceludo.app.R.drawable.uc_ic_remove) { needAdmin { page = "remove" } }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
-                            StRow("Room Entry Blocked List", key = "rmSetRowBlocked") { needAdmin { page = "blocked" } }
+                            StRow("Room Entry Blocked List", key = "rmSetRowBlocked", iconRes = com.voiceludo.app.R.drawable.uc_ic_ban) { needAdmin { page = "blocked" } }
                             RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
-                            StRow("Operation Records", key = "rmSetRowOps") { needAdmin { page = "ops" } }
+                            StRow("Operation Records", key = "rmSetRowOps", iconRes = com.voiceludo.app.R.drawable.tier_info_rank) { needAdmin { page = "ops" } }
                         }
                         Spacer(Modifier.height(10.dp))
                     }
@@ -1134,7 +1247,11 @@ private fun StListRow(avatar: String, title: String, sub: String?, gameId: Long 
 @Composable
 private fun StPageBox(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(StCard)) { content() }
+        Column(
+            Modifier.fillMaxWidth().weight(1f).shadow(6.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.98f), StCard)))
+                .border(1.5.dp, Brush.verticalGradient(listOf(Color.White, StCardBorder)), RoundedCornerShape(18.dp))
+        ) { content() }
     }
 }
 

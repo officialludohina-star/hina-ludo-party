@@ -83,6 +83,63 @@ private const val H264_ONLY_JS = """
       proto.canPlayType = function (t) { return bad.test(String(t)) ? '' : oc.call(this, t); };
     }
   } catch (e) {}
+  // AUDIO LANGUAGE (dubbed audio, jaise Turkish drama ki Hindi awaz): IFrame API audio tracks nahi deti, is liye
+  // YouTube ke frame ke andar (yahi script wahan chalti hai) asal player (#movie_player) se list / badlav, aur
+  // hamare page ko postMessage se jawab. Sirf apne parent page (hamari app) ki baat sunte hain.
+  try {
+    var vlInfo = function (t) {
+      var nm = '', id = '';
+      try {
+        if (t && typeof t.getLanguageInfo === 'function') {
+          var li = t.getLanguageInfo();
+          if (li) { nm = (li.getName && li.getName()) || li.name || ''; id = (li.getId && li.getId()) || li.id || ''; }
+        }
+      } catch (e1) {}
+      if (!nm && t && typeof t === 'object') {
+        for (var k in t) {
+          var v = null;
+          try { v = t[k]; } catch (e2) {}
+          if (v && typeof v === 'object' && typeof v.name === 'string' && v.name) { nm = v.name; if (!id && v.id) id = String(v.id); break; }
+        }
+      }
+      if (!nm && t && typeof t.name === 'string') nm = t.name;
+      if (!id && t && t.id) id = String(t.id);
+      return { name: String(nm || ''), id: String(id || '') };
+    };
+    var vlPlayer = function () { return document.getElementById('movie_player') || document.querySelector('.html5-video-player'); };
+    var vlList = function () {
+      var out = { __vlAudioList: true, ok: false, audio: [], cur: -1 };
+      var p = vlPlayer();
+      if (!p || typeof p.getAvailableAudioTracks !== 'function') return out;
+      out.ok = true;
+      var ts = [];
+      try { ts = p.getAvailableAudioTracks() || []; } catch (e3) {}
+      var ci = null;
+      try { if (typeof p.getAudioTrack === 'function') { var c = p.getAudioTrack(); if (c) ci = vlInfo(c); } } catch (e4) {}
+      for (var i = 0; i < ts.length; i++) {
+        var inf = vlInfo(ts[i]);
+        out.audio.push({ idx: i, name: inf.name || ('Audio ' + (i + 1)), id: inf.id });
+        if (ci && ((ci.id && ci.id === inf.id) || (!ci.id && ci.name && ci.name === inf.name))) out.cur = i;
+      }
+      return out;
+    };
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (!d || typeof d !== 'object' || !d.__vlAudio || e.source !== window.parent || window.parent === window) return;
+      var reply = function () { try { window.parent.postMessage(vlList(), '*'); } catch (e5) {} };
+      if (d.__vlAudio === 'set') {
+        try {
+          var p = vlPlayer();
+          var ts = (p && p.getAvailableAudioTracks) ? (p.getAvailableAudioTracks() || []) : [];
+          var t = ts[d.idx];
+          if (t && typeof p.setAudioTrack === 'function') p.setAudioTrack(t);
+        } catch (e6) {}
+        setTimeout(reply, 700);
+      } else {
+        reply();
+      }
+    });
+  } catch (e7) {}
 })();
 """
 private val H264_ORIGINS = setOf("https://www.youtube.com", "https://www.youtube-nocookie.com")
@@ -185,6 +242,7 @@ private const val YT_PAGE_HTML = """
   // Player ready hone se pehle aayi commands queue mein rehti hain, phir kramwar chalti hain
   function run(c) {
     if (c.t === 'load') {
+      frameAudio = null; autoTried = false;    // nayi video: purani audio list nahi (pasand ki language yaad rehti hai)
       if (c.auto) player.loadVideoById({ videoId: c.id, startSeconds: c.pos });
       else        player.cueVideoById({ videoId: c.id, startSeconds: c.pos });
     } else if (c.t === 'apply') {
@@ -204,6 +262,28 @@ private const val YT_PAGE_HTML = """
 
   // ---- Subtitles + audio language (sirf is phone ki apni screen; room mein kuch sync nahi hota) ----
   var prefCap = '', audioList = [];
+  // YouTube frame ke andar wali script (H264_ONLY_JS) se audio tracks: frameAudio = aakhri jawab, prefAudio = chuni hui language ka naam
+  var frameAudio = null, prefAudio = '', lastTracks = null, useFrameAudio = false, autoTried = false;
+  function askFrame(kind, idx) {
+    try { var f = player && player.getIframe(); if (f && f.contentWindow) f.contentWindow.postMessage({ __vlAudio: kind, idx: idx }, '*'); } catch (e) {}
+  }
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || typeof d !== 'object' || !d.__vlAudioList) return;
+    frameAudio = d.ok ? d : null;
+    // pichli video mein chuni hui language (jaise Hindi) is video mein bhi ho to khud lagao
+    if (frameAudio && prefAudio && !autoTried && frameAudio.audio.length > 1) {
+      for (var i = 0; i < frameAudio.audio.length; i++) {
+        if (frameAudio.audio[i].name === prefAudio && i !== frameAudio.cur) { autoTried = true; askFrame('set', i); return; }
+      }
+    }
+    if (frameAudio && frameAudio.audio.length > 1) {
+      useFrameAudio = true;
+      var o = lastTracks ? JSON.parse(JSON.stringify(lastTracks)) : { ev: 'tracks', caps: [], cap: '' };
+      o.audio = frameAudio.audio; o.audioCur = frameAudio.cur; o.audioApi = true;
+      send(o);
+    }
+  });
   function ytTracks() {
     if (!ready || !player) return;
     var out = { ev: 'tracks', caps: [], cap: '', audio: [], audioCur: -1 };
@@ -247,6 +327,15 @@ private const val YT_PAGE_HTML = """
         out.audioApi = true;
       }
     } catch (e) {}
+    // IFrame API se 2+ languages nahi mileen to YouTube frame ke andar se (asal player) — jawab message listener mein aata hai
+    if (out.audio.length < 2) {
+      useFrameAudio = false;
+      if (frameAudio && frameAudio.audio.length > 1) {
+        out.audio = frameAudio.audio; out.audioCur = frameAudio.cur; out.audioApi = true; useFrameAudio = true;
+      }
+      askFrame('list');
+    }
+    lastTracks = { ev: 'tracks', caps: out.caps, cap: out.cap };
     send(out);
   }
   // Audio track ka naam: pehle jo naam mile, warna id (jaise "hi.4") se language ka naam banao
@@ -273,6 +362,11 @@ private const val YT_PAGE_HTML = """
     } catch (e) {}
   }
   function ytSetAudio(i) {
+    if (useFrameAudio && frameAudio) {
+      var a = frameAudio.audio[i];
+      if (a) { prefAudio = a.name; askFrame('set', i); }
+      return;
+    }
     try {
       var t = audioList[i];
       if (t === undefined || !player) return;

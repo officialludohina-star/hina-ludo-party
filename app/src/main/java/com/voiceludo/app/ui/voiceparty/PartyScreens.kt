@@ -56,6 +56,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -115,6 +116,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.asPaddingValues
@@ -946,6 +948,11 @@ fun PartyLobbyScreen(navController: NavController) {
     ) {
         // halka roshni ka ghera
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x2229D49A), Color(0x0029D49A)), radius = 900f)))
+        // Asli feel: bahut halke uthte roshni ke zarre (bokeh) + kinaron par halka andhera — design wahi, bas gehrai
+        StageFx(
+            remember { StageFxStyle(Color(0xFF9CFFD9), Color(0xFFE6FFF6), rays = false, pedestal = false, vignette = true, particles = 14, cx = 0.5f, cy = 0.2f, strength = 0.38f) },
+            Modifier.fillMaxSize()
+        )
         // Header band (status bar tak) + neeche patli chamakti line
         Box(
             Modifier.fillMaxWidth().height(topInset + 58.dp)
@@ -972,7 +979,8 @@ fun PartyLobbyScreen(navController: NavController) {
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { topTab = t },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(t, color = if (sel) Color.White else Color(0xFF4FD18A), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Text(t, color = if (sel) Color.White else Color(0xFF4FD18A), fontSize = 20.sp, fontWeight = FontWeight.Black,
+                            style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x66000000), Offset(0f, 2f), 4f)))
                         if (sel) Box(
                             Modifier.align(Alignment.BottomCenter).offset(y = 3.dp).size(8.dp).rotate(45f)
                                 .background(Color(0xFFD9FFF0))
@@ -1029,7 +1037,7 @@ fun PartyLobbyScreen(navController: NavController) {
             // ---- Recently / Joined / Following / Friends: pill, chuna hua tab hare gradient mein ----
             Box(
                 Modifier.fillMaxWidth().padding(horizontal = 21.dp).height(38.dp)
-                    .clip(RoundedCornerShape(19.dp)).background(Color(0xFF29694E))
+                    .clip(RoundedCornerShape(19.dp)).background(Brush.verticalGradient(listOf(Color(0xFF1F553F), Color(0xFF2D7356))))
                     .border(1.5.dp, Color(0x6643C798), RoundedCornerShape(19.dp))
             ) {
                 Row(Modifier.fillMaxSize()) {
@@ -1038,8 +1046,12 @@ fun PartyLobbyScreen(navController: NavController) {
                         Box(
                             Modifier.weight(1f).fillMaxHeight()
                                 .then(
-                                    if (sel) Modifier.clip(RoundedCornerShape(19.dp))
+                                    if (sel) Modifier.shadow(3.dp, RoundedCornerShape(19.dp)).clip(RoundedCornerShape(19.dp))
                                         .background(Brush.verticalGradient(listOf(Color(0xFF58EDC7), Color(0xFF27BB89))))
+                                        .drawWithContent {
+                                            drawContent()
+                                            drawRect(Brush.verticalGradient(listOf(Color(0x55FFFFFF), Color(0x00FFFFFF)), endY = size.height * 0.5f))
+                                        }
                                     else Modifier
                                 )
                                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { subTab = t; topTab = "My" },
@@ -1173,15 +1185,26 @@ private fun EmptyRooms(text: String, buttonText: String?, textKey: String, butto
 
 @Composable
 private fun RoomTile(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
-    // Card (original jaisa): safed kinara, upar room ki DP + members chip (bars icon), neeche mint mein naam aur bio
-    val outer = RoundedCornerShape(14.dp)
+    // Card (original jaisa hi): upar room ki DP + members chip, neeche naam aur bio. Asli feel ke liye:
+    // gehra saaya, chamakdar safed kinari, photo ke neeche halka andhera (scrim), log hon to chalti "LIVE" awaz ki pattiyan,
+    // sheeshe jaisi members chip, dabane par halka andar dabna. Rang / jagah wahi.
+    val outer = RoundedCornerShape(16.dp)
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.96f else 1f, label = "tile")
+    val live = r.members > 0
     Column(
-        Modifier.fillMaxWidth().shadow(3.dp, outer).clip(outer).background(Color(0xFFF0FFFA)).padding(2.dp)
-            .clickable { SoundManager.playClick(); onClick() }
+        Modifier.fillMaxWidth().graphicsLayer { scaleX = sc; scaleY = sc }
+            .shadow(7.dp, outer, ambientColor = Color(0x66000000), spotColor = Color(0x88000000))
+            .clip(outer)
+            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE6FFF7))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFFB9EBDA))), outer)
+            .padding(2.dp)
+            .clickable(interactionSource = press, indication = null) { SoundManager.playClick(); onClick() }
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(1f)
-                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).background(Color(0xFF0B1F1A))
+                .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).background(Color(0xFF0B1F1A))
         ) {
             if (r.avatar.isBlank()) {
                 BlankAvatar(60.dp)
@@ -1191,13 +1214,20 @@ private fun RoomTile(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
                     contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
                 )
             }
+            // photo par upar halki roshni, neeche halka andhera (asli tasveer jaisi gehrai, chip saaf parhi jaye)
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(listOf(Color(0x33000000), Color(0x00000000), Color(0x00000000), Color(0x59000000)))
+                )
+            )
             Row(
                 Modifier.align(Alignment.TopEnd).padding(6.dp)
-                    .clip(RoundedCornerShape(10.dp)).background(Color(0x66000000))
+                    .clip(RoundedCornerShape(10.dp)).background(Color(0x80000000))
+                    .border(0.8.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
                     .padding(horizontal = 7.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BarsIcon(13.dp, Color(0xFF20D4C8))
+                if (live) LiveBars(13.dp, Color(0xFF20D4C8)) else BarsIcon(13.dp, Color(0xFF20D4C8))
                 Spacer(Modifier.width(4.dp))
                 Text(r.membersLabel(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
@@ -1213,11 +1243,11 @@ private fun RoomTile(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
         }
         Column(
             Modifier.fillMaxWidth()
-                .background(Color(0xFFDDFFF4), RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
-                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .background(Brush.verticalGradient(listOf(Color(0xFFEFFFF9), Color(0xFFD6FBEF))), RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
+                .padding(horizontal = 9.dp, vertical = 8.dp)
         ) {
             Text(
-                r.name, color = Color(0xFF13503B), fontSize = 16.sp, fontWeight = FontWeight.Black,
+                r.name, color = Color(0xFF0F4734), fontSize = 16.sp, fontWeight = FontWeight.Black,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             val sub = r.announcement.ifBlank { if (r.ownerGameId != 0L) "ID:${r.ownerGameId}" else "" }
@@ -1225,6 +1255,27 @@ private fun RoomTile(r: ServerMessage.PartyRoomItem, onClick: () -> Unit) {
             else if (sub.isNotBlank()) Text(
                 sub, color = Color(0xFF4F9E86), fontSize = 13.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+// Room mein log hon to members chip mein chalti awaz ki 4 pattiyan (live room ka nishan)
+@Composable
+private fun LiveBars(size: Dp, color: Color) {
+    val t = rememberInfiniteTransition(label = "live")
+    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "p")
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val bw = w / 7f
+        for (i in 0..3) {
+            val ph = (p + i * 0.27f) % 1f
+            val k = 0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin(ph * kotlin.math.PI.toFloat()))
+            val bh = h * k
+            drawRoundRect(
+                color, topLeft = Offset(i * bw * 1.8f, h - bh), size = Size(bw, bh),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(bw / 2f, bw / 2f)
             )
         }
     }
@@ -1367,7 +1418,8 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
     val navImg = com.voiceludo.app.ui.common.cfgImage("socNavBarBg")
     Box(
         Modifier.fillMaxWidth().then(
-            if (navImg.isBlank()) Modifier.background(cfgColor("nav_bar", Color.Black.copy(alpha = 0.35f))) else Modifier
+            // Default ab koi kaali patti nahi (Home jaisa) — screen ka apna rang neeche tak. Admin "nav_bar" rang de to wohi.
+            if (navImg.isBlank()) Modifier.background(cfgColor("nav_bar", Color.Transparent)) else Modifier
         )
     ) {
     CfgBgArt("socNavBarBg")
@@ -2022,7 +2074,10 @@ fun PartyRoomScreen(navController: NavController) {
                             index = i, name = seat?.name ?: "", avatar = seat?.avatar ?: "",
                             taken = seat?.taken == true, mine = isMe, speaking = isSpeaking,
                             muted = isMe && !userMicOn, locked = locked, // doosron ka mute icon nahi dikhta (sirf apna)
-                            music = (seat?.music == true) || (isMe && VoiceEngine.musicOn),
+                            // Music-notes sirf jab gaana sach mein chal raha ho: band / pause karte hi ruk jate hain
+                            music = if (isMe) ((seat?.music == true) || VoiceEngine.musicOn) &&
+                                !(com.voiceludo.app.audio.RoomMusicPlayer.current != null && !com.voiceludo.app.audio.RoomMusicPlayer.playing)
+                            else seat?.music == true,
                             royal = seat?.royal ?: 0, vip = seat?.vip ?: "", official = seat?.officialUser ?: false,
                             gameId = seat?.gameId ?: 0L,
                             frame = com.voiceludo.app.net.FrameStore.frameOf(seat?.gameId ?: 0L),
@@ -3168,6 +3223,12 @@ private const val MAGIC_SEAT_CARD_MAX_DEFAULT = 92
 private fun magicSeatSetting(key: String, def: Int, min: Int, max: Int): Dp =
     (AppConfigStore.config.settings[key]?.filter { it.isDigit() }?.toIntOrNull() ?: def).coerceIn(min, max).dp
 
+// Mic seat ka naam saaf: chhupe akshar (zero-width, direction badalne wale bidi controls, BOM) hatao, khali jagah ek,
+// shuru / aakhir ki khali jagah hatao. Naam mein emoji / sajawat wahi rehti hai.
+private val SEAT_NAME_INVISIBLE = Regex("[\\u0000-\\u001F\\u007F\\u00AD\\u200B\\u200E\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]")
+private fun seatDisplayName(name: String): String =
+    name.replace(SEAT_NAME_INVISIBLE, "").replace(Regex("\\s+"), " ").trim()
+
 @Composable
 private fun MicSeat(
     index: Int, name: String, avatar: String, taken: Boolean, mine: Boolean,
@@ -3184,14 +3245,13 @@ private fun MicSeat(
     // (+6% taake kinara frame ke neeche chhupe, beech mein khali jagah na dikhe). Warna 52dp DP frame ke bahar nikalti thi.
     // Seat ka box phir bhi MIC_SEAT_SIZE hi rehta hai — naam / doosri seats nahi hilte. Card na ho to DP pehle jaisi 52dp.
     // Ab: DP har card par ek jitni (magic_dp_size, default 46dp), card us ke gird bada (magic_card_max tak).
-    val (magicCardSize, photoSize) = if (magicCard.isNotBlank())
-        MagicCatalog.seatSizes(
-            magicCard,
-            magicSeatSetting("magic_dp_size", MAGIC_SEAT_DP_DEFAULT, 30, MIC_SEAT_SIZE.value.toInt()),
-            magicSeatSetting("magic_card_max", MAGIC_SEAT_CARD_MAX_DEFAULT, 60, 130),
-            MAGIC_CARD_DP_FIT, MIC_SEAT_SIZE, MAGIC_CARD_MAX
-        )
-    else MAGIC_CARD_MAX to MIC_SEAT_SIZE
+    // NAYA: Magic Card ka poora size = mic seat jitna (MIC_SEAT_SIZE, 52dp) — na mic se bada (bahar), na chhota (andar).
+    // Pehle card 92dp tak ban jata tha aur baaki mics se bada dikhta tha. DP card ke andar wale gol hisse mein (thodi badi,
+    // MAGIC_CARD_DP_FIT, taake kinara card ke neeche chhupe). Admin Settings "magic_card_size" (40..80 dp) se badal sakte ho.
+    val (magicCardSize, photoSize) = if (magicCard.isNotBlank()) {
+        val card = magicSeatSetting("magic_card_size", MIC_SEAT_SIZE.value.toInt(), 40, 80)
+        card to minOf(MIC_SEAT_SIZE, card * MagicCatalog.inner(magicCard) * MAGIC_CARD_DP_FIT)
+    } else MAGIC_CARD_MAX to MIC_SEAT_SIZE
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(MIC_SEAT_W)) {
         // Fixed MIC_SEAT_SIZE ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
         Box(modifier = Modifier.size(MIC_SEAT_SIZE), contentAlignment = Alignment.Center) {
@@ -3263,7 +3323,8 @@ private fun MicSeat(
             // Mic seat par Official logo NAHI dikhta (sirf crown/VIP, crown thoda right side par pehle jaisa).
             // Emoji GIF ke PEECHE rakha hai (emoji overlay se pehle draw hota hai), isliye emoji chalne par crown uske neeche rehta hai.
             // Mic par Royal crown: royalSize 22 -> 24dp (crown ab 26 ki jagah 28dp; VIP tag wahi 20dp)
-            if (taken) DpBadgeRow(royal, vip, 20.dp, royalSize = 24.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
+            // Mic seat par sirf Royal crown (pehle jaisi jagah, offset 8dp). VIP tag mic par NAHI dikhta (beech mein aa jata tha).
+            if (taken) DpBadgeRow(royal, "", 20.dp, royalSize = 24.dp, roomMode = true, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
             // Mic emoji: seat ki DP ke bilkul upar GIF (2 baar), phir apne aap hat jati hai
             if (taken && emoji != null && System.nanoTime() - emoji.nonce < 20_000_000_000L) key(emoji.nonce) { // 20s se purana = stale, nahi chalta
                 SeatEmojiOverlay(emoji) { if (PartyStore.emoji[index]?.nonce == emoji.nonce) PartyStore.emoji.remove(index) }
@@ -3282,12 +3343,21 @@ private fun MicSeat(
             // Music chal raha ho to profile se music-notes upar uthte hue (clip ke bahar, taake poore nazar aayein)
             if (music && taken) MusicNotes(Modifier.align(Alignment.TopCenter))
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(5.dp))
+        // Naam: hamesha beech mein aur poora nazar aaye. Pehle (1) naam ke shuru / aakhir mein khali jagah ya chhupe
+        // (zero-width / direction badalne wale) akshar naam ko ek taraf dhakel dete the, (2) lamba naam 54dp mein kat kar
+        // ek taraf chala jata tha, (3) crown naam ke upar aa jata tha. Ab: naam saaf (seatDisplayName), thodi zyada chaurai
+        // (seat ki jagah nahi hilti — requiredWidth), beech mein, lamba ho to aakhir mein "...".
         Text(
-            if (taken) name else if (locked) "Locked" else "${index + 1}",
+            if (taken) seatDisplayName(name) else if (locked) "Locked" else "${index + 1}",
             color = if (mine) Color(0xFFFFD84A) else Color.White,
             fontSize = if (taken) 11.sp else if (locked) 12.sp else 15.sp, fontWeight = FontWeight.Black,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            style = androidx.compose.ui.text.TextStyle(
+                textDirection = androidx.compose.ui.text.style.TextDirection.Ltr,
+                shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), Offset(0f, 1f), 3f)
+            ),
+            modifier = Modifier.requiredWidth(MIC_SEAT_W + 14.dp)
         )
     }
 }
@@ -3361,17 +3431,12 @@ private fun NightSky() {
 }
 
 
-// Music chalane wale ki profile par: DP ke upar-right kone mein chamakta (dhadakta) music badge + profile se rang-birange
-// music notes upar uthte hue. Music band hote hi (server ka seat.music = false) sab kuch hat jata hai.
+// Music chalane wale ki profile (DP) se rang-birange music-notes upar uthte hain (mic ke upar koi badge / icon nahi).
+// Music band ya pause hote hi (server ka seat.music = false) notes ruk jate hain.
 @Composable
 private fun MusicNotes(modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "notes")
     val colors = listOf(Color(0xFFFF7AD9), Color(0xFF7AE7FF), Color(0xFFFFE27A), Color(0xFFB69CFF))
-    val pulse by t.animateFloat(
-        initialValue = 1f, targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "badgePulse"
-    )
     Box(modifier.size(MIC_SEAT_SIZE)) {
         for (i in 0 until 4) {
             val prog by t.animateFloat(
@@ -3394,15 +3459,7 @@ private fun MusicNotes(modifier: Modifier = Modifier) {
                 }
             ) { drawMusicNote(colors[i]) }
         }
-        // Chamakta music badge (gola, gradient, safed kinara) — door se hi pata chal jata hai ke is ne music chalaya hai
-        Box(
-            Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-3).dp).size(22.dp)
-                .graphicsLayer { scaleX = pulse; scaleY = pulse }
-                .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0xFFFF4FA3), Color(0xFF8A4DFF))))
-                .border(1.5.dp, Color.White, CircleShape),
-            contentAlignment = Alignment.Center
-        ) { Canvas(Modifier.size(13.dp)) { drawMusicNotePair(Color.White) } }
+        // (Mic ke upar wala gol music badge hata diya — sirf DP se uthte music-notes)
     }
 }
 

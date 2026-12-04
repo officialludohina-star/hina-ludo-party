@@ -40,6 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -642,6 +643,15 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
             val sc = maxWidth.value / 720f
             RemoteArt(VipImg + "stage_bg.webp", Modifier.fillMaxSize(), ContentScale.FillBounds)
             CfgBgArt("shpVipStage")
+            // Stage par asli roshni: badge ke peeche ghoomti kirnein + dhadakti roshni + chabutre ki chamak + uthte zarre
+            // (Knight = hari-firozi roshni, Baron = sunehri). Admin ki stage image ke upar halka sa.
+            StageFx(
+                remember(baron) {
+                    if (baron) StageFxStyle(Color(0xFFFFD54A), Color(0xFFFFF1B0), rays = true, pedestal = true, particles = 24, cx = 0.5f, cy = 0.60f, strength = 0.85f)
+                    else StageFxStyle(Color(0xFF8CFFE0), Color(0xFFE6FFF7), rays = true, pedestal = true, particles = 20, cx = 0.5f, cy = 0.60f, strength = 0.75f)
+                },
+                Modifier.fillMaxSize()
+            )
             // ---- Knight / Baron tabs + "?" ----
             Box(Modifier.fillMaxWidth().height(34.dp)) {
                 Row(Modifier.padding(start = 59.dp).width(242.dp).fillMaxHeight().clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))) {
@@ -683,7 +693,11 @@ private fun ShopVipTab(s: ShopState, cur: String, vipTab: Int, onTab: (Int) -> U
             val bTop = if (baron) 406f else 412f
             val bw = if (baron) 219f else 166f
             val bh = if (baron) 190f else 187f
-            Box(Modifier.offset(x = (bLeft * sc).dp, y = ((bTop - 290f) * sc).dp)) {
+            // Badge dheere tairta hai (upar-neeche) aur halka sa saans leta hai
+            val vipFloat = androidx.compose.animation.core.rememberInfiniteTransition(label = "vipBadge")
+            val bDy by vipFloat.animateFloat(-5f, 5f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1700), androidx.compose.animation.core.RepeatMode.Reverse), label = "bdy")
+            val bSc by vipFloat.animateFloat(0.98f, 1.03f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1700), androidx.compose.animation.core.RepeatMode.Reverse), label = "bsc")
+            Box(Modifier.offset(x = (bLeft * sc).dp, y = ((bTop - 290f) * sc).dp).graphicsLayer { translationY = bDy * density; scaleX = bSc; scaleY = bSc }) {
                 CfgIcon(if (baron) "shpVipBadgeBaron" else "shpVipBadgeKnight", (bw * sc).dp, (bh * sc).dp) { ShopTierBadge(baron) }
             }
             if (baron) {

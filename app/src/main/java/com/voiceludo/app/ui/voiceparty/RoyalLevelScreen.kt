@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -225,15 +226,22 @@ private fun RoyalBanner(info: RoyalLevelInfo, royal: RoyalState, canPrev: Boolea
         Modifier.fillMaxWidth().height(if (info.level == royal.level && royal.untilMs > 0L) 250.dp else 230.dp)
             .background(Brush.verticalGradient(royalBannerColors(info.level)))
     ) {
+        // Asli stage jaisi roshni: crown ke peeche ghoomti kirnein, dhadakti roshni, neeche chabutra, uthte sunehre zarre
+        StageFx(royalStageStyle(info.level, pedestal = true, cy = 0.34f).let {
+            if (reached) it else StageFxStyle(it.glow, it.particle, rays = true, pedestal = true, vignette = true, particles = 10, cy = 0.34f, strength = 0.45f)
+        }, Modifier.matchParentSize())
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(18.dp))
             // Jo Royal khula hai uska crown chalta hua (tap karo to Congratulations dobara); baaki par crown image
             if (reached && info.level in 1..5) {
-                RoyalCrownLive(info.level, 118.dp, Modifier.clickable { RoyalCongratsStore.play(info.level) })
+                val fl = androidx.compose.animation.core.rememberInfiniteTransition(label = "crownFloat")
+                val dy by fl.animateFloat(-4f, 4f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1600), androidx.compose.animation.core.RepeatMode.Reverse), label = "dy")
+                RoyalCrownLive(info.level, 118.dp, Modifier.graphicsLayer { translationY = dy * density }.clickable { RoyalCongratsStore.play(info.level) })
             } else {
                 RemoteArt(royalCrownUrl(info.level), Modifier.size(118.dp), ContentScale.Fit)
             }
-            Text("ROYAL ${info.level}", color = Color(0xFFE9C96A), fontSize = 20.sp, fontWeight = FontWeight.Black)
+            // Crown halka sa tairta hai (upar-neeche), naam sunehri dhaat jaisa + gehri kinari (saaf nazar aaye)
+            RoyalTitleText("ROYAL ${info.level}")
             Spacer(Modifier.weight(1f))
             Box(Modifier.fillMaxWidth().background(Color(0x66000000)).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -268,18 +276,43 @@ private fun RoyalBanner(info: RoyalLevelInfo, royal: RoyalState, canPrev: Boolea
                 }
             }
         }
+        // Game ke apne teer (VIP screen wale) — pehle «» akshar the
         if (canPrev) {
-            Text(
-                "\u00AB", color = Color(0xCCFFFFFF), fontSize = 34.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp, bottom = 40.dp).clickable { onPrev() }
+            RemoteArt(
+                "file:///android_asset/img/vip/arrow_l.webp",
+                Modifier.align(Alignment.CenterStart).padding(start = 8.dp, bottom = 40.dp).size(30.dp, 40.dp).clickable { onPrev() },
+                ContentScale.Fit
             )
         }
         if (canNext) {
-            Text(
-                "\u00BB", color = Color(0xCCFFFFFF), fontSize = 34.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp, bottom = 40.dp).clickable { onNext() }
+            RemoteArt(
+                "file:///android_asset/img/vip/arrow_r.webp",
+                Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, bottom = 40.dp).size(30.dp, 40.dp).clickable { onNext() },
+                ContentScale.Fit
             )
         }
+    }
+}
+
+@Composable
+private fun RoyalTitleText(text: String) {
+    val strokePx = with(androidx.compose.ui.platform.LocalDensity.current) { 3.dp.toPx() }
+    Box(contentAlignment = Alignment.Center) {
+        Text(
+            text, color = Color(0xFF3A1A00),
+            style = androidx.compose.ui.text.TextStyle(
+                fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp,
+                drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, join = androidx.compose.ui.graphics.StrokeJoin.Round),
+                shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 3f), 5f)
+            )
+        )
+        Text(
+            text,
+            style = androidx.compose.ui.text.TextStyle(
+                fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp,
+                brush = Brush.verticalGradient(listOf(Color(0xFFFFFBE0), Color(0xFFFFDA6A), Color(0xFFE59A0C)))
+            )
+        )
     }
 }
 

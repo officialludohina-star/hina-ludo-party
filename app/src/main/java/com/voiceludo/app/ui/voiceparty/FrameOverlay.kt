@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.Dp
 fun FrameOverlay(frameId: String, photoSize: Dp, modifier: Modifier = Modifier) {
     if (frameId.isBlank() || frameId == FrameCatalog.CLASSIC) return
     val f = FrameCatalog.get(frameId)
-    val total = photoSize / f.inner
+    val total = photoSize / f.fit // DP se thoda hi bada (FrameDef.fit)
     FrameImage(f, total, modifier.requiredSize(total))
 }
 
@@ -20,7 +20,7 @@ fun FrameOverlay(frameId: String, photoSize: Dp, modifier: Modifier = Modifier) 
 // gol jagah ke barabar (ya usse chhota) rakho. Frame aur DP dono mein yahi size use karo taake frame DP par theek baithe.
 fun frameFitPhoto(frameId: String, photoSize: Dp, maxTotal: Dp): Dp {
     if (frameId.isBlank() || frameId == FrameCatalog.CLASSIC) return photoSize
-    val fitted = maxTotal * FrameCatalog.get(frameId).inner
+    val fitted = maxTotal * FrameCatalog.get(frameId).fit
     return if (fitted < photoSize) fitted else photoSize
 }
 

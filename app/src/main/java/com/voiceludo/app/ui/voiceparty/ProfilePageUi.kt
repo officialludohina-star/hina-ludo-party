@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -93,24 +94,11 @@ fun ProfilePageBody(
     }
     // Royal level ke hisaab se poora design (RoyalProfileUi.kt): Royal 0 saada ... Royal 5 sab se shandaar
     val royal = RoyalStore.state.level.coerceIn(0, 5)
-    // Shirt button: Profile Card / Avatar Frame / Ludo Skin
-    var dressMenu by remember { mutableStateOf(false) }
-    if (dressMenu) PfDressMenu(
-        onDismiss = { dressMenu = false },
-        onPick = { k ->
-            dressMenu = false
-            when (k) {
-                "card" -> navController.safeNavigate("vp_profile_cards") { launchSingleTop = true }
-                "frame" -> onEditPhoto() // wahi purani screen: profile frame + photo
-                else -> navController.safeNavigate("vp_ludo_skin") { launchSingleTop = true }
-            }
-        }
-    )
     LaunchedEffect(Unit) { BackendClient.soonGet() } // laga hua Profile Card (banner ke liye)
     Column(Modifier.fillMaxSize().background(Color(0xFFDDF0EA)).verticalScroll(rememberScrollState())) {
         PfRoyalTop(
             navController, profile, gameId, frameId, avatarModel, avatarIsDefault, idCopied, onCopyId,
-            onEditPhoto, onEditName, onEditBio, isOfficial, royal, onDress = { dressMenu = true },
+            onEditPhoto, onEditName, onEditBio, isOfficial, royal,
             onEditFlag = onEditFlag, onEditGender = onEditGender
         )
         RoyalProfileCard(royal) { PfLevelLine() }
@@ -126,7 +114,7 @@ fun ProfilePageBody(
 private fun PfRoyalTop(
     navController: NavController, profile: UserProfile, gameId: Long, frameId: String, avatarModel: Any,
     avatarIsDefault: Boolean, idCopied: Boolean, onCopyId: () -> Unit, onEditPhoto: () -> Unit,
-    onEditName: () -> Unit, onEditBio: () -> Unit, official: Boolean, royal: Int, onDress: () -> Unit,
+    onEditName: () -> Unit, onEditBio: () -> Unit, official: Boolean, royal: Int,
     onEditFlag: () -> Unit = {}, onEditGender: () -> Unit = {}
 ) {
     Box(Modifier.fillMaxWidth()) {
@@ -204,13 +192,7 @@ private fun PfRoyalTop(
                 Box(Modifier.clickable { SoundManager.playClick(); onEditGender() }) { GenderIcon(profile.gender, 24.dp) }
             }
             Spacer(Modifier.height(4.dp))
-            Text(
-                profile.bio.ifEmpty { "Tap to write your bio" },
-                color = if (profile.bio.isEmpty()) Color(0xFF8FB5A9) else Color(0xFF3B6F61),
-                fontSize = 13.sp, fontStyle = FontStyle.Italic, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 40.dp).clickable { SoundManager.playClick(); onEditBio() }
-            )
+            PfBioText(profile.bio, editable = true, modifier = Modifier.padding(horizontal = 34.dp)) { SoundManager.playClick(); onEditBio() }
             Spacer(Modifier.height(6.dp))
         }
         // Daayein: pencil (wahi purani photo + frame wali screen). Shirt wala button hata diya (Store se Profile Card / Frame / Skin).
@@ -254,51 +236,6 @@ private fun PfRoundIcon(shirt: Boolean, onClick: () -> Unit) {
     }
 }
 
-// Shirt button ka menu: Profile Card (upar banner par lagta hai — ek waqt mein ek), Avatar Frame, Ludo Skin
-@Composable
-private fun PfDressMenu(onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.shadow(10.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFFF2FFFA), Color(0xFFDDF4EC))))
-                .border(2.dp, Color(0xFF3FBF95), RoundedCornerShape(20.dp)).padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("Dress up", color = PfTitle, fontSize = 19.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.height(12.dp))
-            val pc = profileCardFileOf(com.voiceludo.app.net.SoonStore.card)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PfDressTile("Profile Card", if (pc != null) "In use" else "Shows on top", Modifier.weight(1f), { onPick("card") }) {
-                    if (pc != null) AssetSvgAnim("profilecard/$pc.svg", Modifier.matchParentSize(), cover = true)
-                    else Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0xFF0B4A33), Color(0xFF1FB574)))))
-                }
-                PfDressTile("Avatar Frame", "Photo and frame", Modifier.weight(1f), { onPick("frame") }) {
-                    Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color(0xFFFFF3C4), Color(0xFFE0A920)))), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF0D2818)).border(3.dp, Color(0xFFFFF6D0), CircleShape))
-                    }
-                }
-                PfDressTile("Ludo Skin", "Dice, token, bubble", Modifier.weight(1f), { onPick("skin") }) {
-                    AsyncImage("file:///android_asset/skins/10000.png", "Ludo Skin", Modifier.matchParentSize().padding(10.dp), contentScale = ContentScale.Fit)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PfDressTile(title: String, sub: String, modifier: Modifier, onClick: () -> Unit, art: @Composable BoxScope.() -> Unit) {
-    Column(modifier.clickable { SoundManager.playClick(); onClick() }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(1f).shadow(3.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
-                .border(1.5.dp, Color(0xFF3FBF95), RoundedCornerShape(12.dp)),
-            content = art
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(title, color = PfText, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Text(sub, color = Color(0xFF6E9C8F), fontSize = 10.5.sp, maxLines = 1)
-    }
-}
-
 // ---------------- Level ----------------
 
 @Composable
@@ -308,15 +245,9 @@ private fun PfLevelLine() {
     val next = ProfileStatsStore.xpNext
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Level", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(110.dp))
-        PfLevelShield(level)
-        Box(
-            Modifier.weight(1f).height(18.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFFCFE3DC)),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            val frac = if (next > 0L) (xp.toFloat() / next.toFloat()).coerceIn(0f, 1f) else 0f
-            if (frac > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Brush.horizontalGradient(listOf(Color(0xFF4DB3FF), Color(0xFF2F7FE6)))))
-            Text("$xp/$next", color = Color(0xFF4B8070), fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
-        }
+        LevelBadge(level.coerceAtLeast(1L), 36.dp) // game ki apni level tasveer (1-9, 10-19 ... 90+)
+        Spacer(Modifier.width(6.dp))
+        PfXpBar(if (next > 0L) (xp.toFloat() / next.toFloat()).coerceIn(0f, 1f) else 0f, "$xp/$next", Modifier.weight(1f))
     }
 }
 
@@ -351,10 +282,90 @@ private fun PfGameCard(royal: Int) {
 // Peeli moti ginti (reference jaisi: andar peela, bahar gehra kinara)
 @Composable
 private fun PfGoldNum(text: String) {
-    Text(
-        text, color = Color(0xFFF4E04D), fontSize = 20.sp, fontWeight = FontWeight.Black,
-        style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF8A6D00), Offset(1.5f, 1.5f), 1f))
+    // Pehle halka peela tha (kareem card par chamak mein gum ho jata tha). Ab: gehri bhoori kinari + upar roshan -> neeche gehra sunehra.
+    val strokePx = with(androidx.compose.ui.platform.LocalDensity.current) { 2.6.dp.toPx() }
+    Box(contentAlignment = Alignment.Center) {
+        Text(
+            text, color = Color(0xFF5A3300), maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(
+                fontSize = 20.sp, fontWeight = FontWeight.Black,
+                drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, join = androidx.compose.ui.graphics.StrokeJoin.Round),
+                shadow = androidx.compose.ui.graphics.Shadow(Color(0x66000000), Offset(0f, 2f), 3f)
+            )
+        )
+        Text(
+            text, maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(
+                fontSize = 20.sp, fontWeight = FontWeight.Black,
+                brush = Brush.verticalGradient(listOf(Color(0xFFFFF8D2), Color(0xFFFFD84A), Color(0xFFE59A0C)))
+            )
+        )
+    }
+}
+
+// XP ki patti: gehri naali + neela bharaav, upar sheesha, chalti chamak, ginti saaf (safed + kinari)
+@Composable
+private fun PfXpBar(frac: Float, label: String, modifier: Modifier) {
+    val anim = androidx.compose.animation.core.rememberInfiniteTransition(label = "xpbar")
+    val sh by anim.animateFloat(
+        -0.3f, 1.3f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2200, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "sh"
     )
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier.height(20.dp).shadow(2.dp, shape).clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFFB7D3C9), Color(0xFFD9EBE4))))
+            .border(1.dp, Color(0xFF9CC9BD), shape),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (frac > 0f) Box(
+            Modifier.fillMaxHeight().fillMaxWidth(frac).clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF8FD3FF), Color(0xFF3F9BFF), Color(0xFF2267D8))))
+                .drawWithContent {
+                    drawContent()
+                    drawRect(Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x00FFFFFF)), endY = size.height * 0.5f))
+                    val x = size.width * sh
+                    drawRect(Brush.linearGradient(listOf(Color.Transparent, Color(0x88FFFFFF), Color.Transparent),
+                        start = Offset(x - 40f, 0f), end = Offset(x + 40f, size.height)))
+                }
+        )
+        Text(
+            label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center),
+            style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC1B3F35), Offset(0f, 1f), 3f))
+        )
+    }
+}
+
+// Bio: saaf parhne wali — halki safed patti par gehra hara likha. Khali (apni profile) = "Tap to write your bio" + pencil.
+@Composable
+private fun PfBioText(bio: String, editable: Boolean, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val empty = bio.isBlank()
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier.clip(shape).background(Color(0xB3FFFFFF)).border(1.dp, Color(0xFFB5D8D1), shape)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            if (empty) "Tap to write your bio" else bio,
+            color = if (empty) Color(0xFF4E8273) else Color(0xFF2E5E51),
+            fontSize = 14.sp, fontWeight = if (empty) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (editable) {
+            Spacer(Modifier.width(6.dp))
+            Canvas(Modifier.size(13.dp)) {
+                val w = size.width; val h = size.height
+                drawPath(Path().apply {
+                    moveTo(w * 0.70f, h * 0.06f); lineTo(w * 0.94f, h * 0.30f); lineTo(w * 0.34f, h * 0.90f)
+                    lineTo(w * 0.06f, h * 0.94f); lineTo(w * 0.10f, h * 0.66f); close()
+                }, Color(0xFF3FA383))
+            }
+        }
+    }
 }
 
 // ---------------- Achievements (Royal + gifts) aur Social (room + Enter) ----------------
@@ -418,6 +429,7 @@ private fun PfRoyalBottomCards(royal: Int, gameId: Long, navController: NavContr
                     }
                 }
                 repeat((4 - gifts.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                PfArrow()
             }
         }
     }
@@ -1043,11 +1055,7 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                         val bio = p?.bio.orEmpty()
                         if (bio.isNotBlank()) {
                             Spacer(Modifier.height(6.dp))
-                            Text(
-                                bio, color = Color(0xFF6E9C8F), fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 34.dp)
-                            )
+                            PfBioText(bio, editable = false, modifier = Modifier.padding(horizontal = 30.dp))
                         }
                         Spacer(Modifier.height(6.dp))
                     }
@@ -1105,6 +1113,7 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                                 }
                             }
                             repeat((4 - gifts.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                            PfArrow()
                         }
                     }
                 }

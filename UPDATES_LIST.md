@@ -323,3 +323,111 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
 - "HOT" par emoji ki jagah game ka apna chalta hua hot.svga. Tabs par kinari. Royal card par sunehri kinari + guzarti chamak.
 - VIP (Subscriptions) aur admin ke sab icons / tasveerein nahi chheri.
 - Fix: StoreUi.kt mein animateFloat import.
+
+## NAYA (4 Dec 2026 — subah 8 baje): Profile saaf + asli roshni + dabba khulne ki asli animation
+- Apni profile: shirt wala button aur us ka menu (Profile Card / Frame / Ludo Skin) code se bhi poori tarah hata diya. Pencil wahi.
+- Royal 4/5 ka naam: ab ek chamakdar "nameplate" par (R5 gehri laal patti + sunehri kinari, R4 gehri neeli + chandi kinari).
+  Akshar dhaat jaise (upar roshan -> neeche gehra sunehra), moti gehri kinari, chhota saaya, chamak guzarti hai. Halke hare par bhi saaf.
+- "Royal 5", Total, Win Rate ki peeli ginti: gehri bhoori kinari + sunehra gradient (pehle chamak mein gum thi).
+- Bio: halki safed patti par gehra hara, bara aur saaf; apni profile par pencil ka nishan ("Tap to write your bio").
+- Level: game ki apni level tasveer (LevelBadge) thori bari + chamakdar XP patti (sheesha + chalti chamak, ginti safed).
+- Gifts ki line par teer (>) — tap = saare gifts ki list (Gift Wall), apni aur doosre ki profile dono.
+- Upar ka gehra banner: har Royal par asli roshni (StageFx.kt) — narm kirnein, uthte jugnu / bokeh, guzarti chamak, kinaron par gehrai.
+- Royal Level screen: crown ke peeche ghoomti kirnein, dhadakti roshni, chabutre ki chamak, uthte zarre; crown halka tairta hai;
+  "ROYAL N" sunehri dhaat + kinari; «» ki jagah game ke apne teer (img/vip/arrow_l / arrow_r).
+- VIP (Knight / Baron) stage: badge ke peeche wahi asli roshni (Knight hari, Baron sunehri), badge dheere tairta hai. Admin ki images nahi chheri.
+- Level Reward > My Level card: level tasveer ke peeche sunehri kirnein + zarre, tasveer tairti hai, sunehri kinari.
+- Daily Tasks ka dabba (ChestOpenFx.kt): dabba BAND aata hai -> 3 baar hilta hai (darzon se roshni) -> dhakkan qabze par ghoom kar
+  jhatke se khulta hai -> andar se roshni ka sutoon -> coins / heere fawware ki tarah ud kar girte hain -> phir inaam ki ginti.
+  Game ki apni chest tasveer hi istemal (upar ka hissa dhakkan, neeche dabba).
+- Aap ke icons / PNG / SVGA kahin delete nahi kiye.
+
+## NAYA (4 Dec 2026 — subah 8:30): Mic seat ka naam, YouTube audio language, frames ka size
+- Mic seat ka naam (PartyScreens.kt > MicSeat): naam hamesha beech mein aur saaf. Naam ke shuru / aakhir ki khali jagah aur chhupe
+  akshar (zero-width, direction badalne wale bidi controls) hata diye jo naam ko ek taraf dhakel kar chhupa dete the; naam ki jagah
+  thodi chaudi (seat nahi hilti), lamba naam aakhir mein "..."; crown / VIP ab naam ke upar nahi chadhta (offset 8 -> 4dp); halka saaya.
+- YouTube audio language (Hindi dubbed waghera): IFrame API audio tracks deti hi nahi thi, is liye AUDIO list khali aati thi.
+  Ab YouTube ke frame ke andar chalne wali script (YouTubePlayerWebView.kt > H264_ONLY_JS) asal player se audio languages
+  padhti / badalti hai aur postMessage se app ko batati hai. AUDIO dabao -> jo languages YouTube us video ke liye deta hai (jaise
+  Hindi, English original). Chuni hui language agli video mein bhi (agar ho) khud lag jati hai. Sirf apni screen par.
+- Frames (FrameCatalog.kt > FrameDef.fit): frame ab DP se sirf thoda bada (zyada se zyada ~1.39x). Pehle bari sajawat wale frame
+  DP se do guna ho kar bahar nikalte the. Frame ka andar wala kinara DP ke kinare ko thora dhakta hai (gap nahi). Basic Info (DP badlo),
+  profile, user card, game sab jagah.
+
+## NAYA (4 Dec 2026 — subah 8:45): Mic par VIP nahi + dabba khulne ki poori asli screen
+- Mic seat: VIP tag ab mic par NAHI dikhta (beech mein aa jata tha). Royal crown pehle jaisa (wahi jagah, offset 8dp).
+- Dabba khulne ki POORI screen (ChestRewardScene.kt) — Gold Chest, Daily Tasks ke dabbe, Day 7 chest:
+  andhera kamra + upar se spotlight -> dabba gir kar zameen par takrata hai (dhool) -> 3 baar hilta hai, darzon se roshni ->
+  KHULTA hai: poori screen safed chamak, zameen hilti hai (screen shake), roshni ki lehar (shockwave), andar se roshni ka sutoon,
+  coins / heere ka fawwara -> peeche poora stage roshan (ghoomti sunehri kirnein, dhadakti roshni, uthte zarre) -> upar se coins /
+  heeron ki baarish -> neeche se inaam ka card uchhal kar (har inaam ka dabba, 0 se ginti, card par chamak) -> "Tap anywhere to collect".
+  Ye popup ab 7 sec rehta hai (pehle 2.4 sec mein band ho jata tha), tap se pehle bhi band.
+- Gold Chest ab aam "You got" ki jagah isi screen par khulta hai (game ki apni chest tasveer).
+- Daily Tasks ki list ke dabbe "zinda": tayyar (Claim) = peeche dhadakti sunehri roshni + har thodi der hilta + jhilmilate taare,
+  dabbe par tap se bhi khulta hai; khul chuka = madham + ✔; baaki halka saans leta hai.
+- Events par Gold Chest tayyar ho to "Collect" button dhadakta hai.
+
+## NAYA (4 Dec 2026 — subah 9 baje): Level Reward asli feel + game ki level shields
+- Level Reward sheet mein naya "LEVEL BADGES" card (LevelRewardUi.kt > LevelTierStrip): game ki apni level tasveerein
+  (icon_level_1_9 ... icon_level_91_95) ki seedhi — 1-9, 10-19, 20-29, 30-39, 40-49, 50-59, 60-69, 70-89, 90+.
+  Jo mil chuki roshan, apni wali bari + dhadakti sunehri roshni + "YOU", aage wali madham + game ka taala. Khulte hi apni shield par scroll.
+- Level ki qatar: Collect wali qatar ki sunehri kinari dhadakti hai. (Qatar mein pehle se game ki level shield.)
+- Level Collect par naya "LEVEL UP!" screen (LevelRewardPopup): stage roshan, game ki level shield 3D ghoom kar aati hai aur tairti hai,
+  safed chamak, roshni ki lehar, ghoomti sunehri kirnein, coins / heeron ki baarish, neeche inaam ka card (0 se ginti). 7 sec / tap.
+
+## NAYA (4 Dec 2026 — subah 9:15): Room Settings naya (asli) design
+- RoomPanelScreens.kt > RoomSettingsOverlay: peeche halki roshni + uthte chamakte zarre (StageFx), header par sheesha + sunehri lakeer.
+- Hisse alag sar-naamon ke saath: ROOM INFO | PERMISSIONS | MANAGEMENT | MEMBERS.
+- Room card: peeche room ki apni photo (halki), DP par sunehri kinari + saaya, saaf teer.
+- Har row ke shuru mein game ka apna icon (gol roshan tile par): Mic Permission = mic, Messaging = message, Keyword = @,
+  Admin = set-role, Fee = heera, Auto remove = jhaadu, Remove = remove, Blocked = ban, Records = rank.
+- Cards: halka gradient, saaya, patli kinari, upar sheeshe ki chamak. Row dabane par halki andar dabti hai.
+- Value (jaise "Everyone") hari goli (pill) mein; "▶" ki jagah saaf teer. Auto Remove ka naya switch (phisalta gola).
+- Admin / Remove / Blocked / Records / Keyword pages ke card bhi naye. Admin panel ke icons / naam / rang (rmSet*, st_*) pehle jaise chalte hain.
+
+## NAYA (4 Dec 2026 — subah 9:30): Profile Card neeche tak + Magic Card mic jitna
+- Room user card (RoomUserCard.kt): Profile Card ka banner ab DP + frame ke NEECHE tak aata hai (pehle panel ke kinare par —
+  DP ke beech mein — khatam ho jata tha). Card ka neeche ka kinara = frame ke neeche (UcDpBox / 2 + 8dp), aakhri hissa halka
+  ho kar panel mein mil jata hai. DP aur frame card ke upar.
+- Mic seat Magic Card (PartyScreens.kt > MicSeat): card ka poora size = mic seat jitna (52dp) — na mic se bada, na chhota.
+  Pehle card 92dp tak ban jata tha (baaki mics se bada). DP card ke andar wale gol hisse mein. Admin Settings "magic_card_size" (40..80).
+
+## NAYA (4 Dec 2026 — subah 9:45): Chat tab (rooms ki list) — asli feel, design wahi
+- PartyScreens.kt > PartyLobbyScreen: peeche bahut halke uthte roshni ke zarre + kinaron par halka andhera (gehrai).
+  Explore / Hot / My par halka saaya; Recently / Joined ... ki pill andar se gehri, chuni hui tab par sheesha.
+- Room card (RoomTile): gehra saaya, chamakdar safed kinari, photo par upar halki roshni / neeche halka andhera, members chip sheeshe jaisi;
+  room mein log hon to chip mein chalti "LIVE" awaz ki pattiyan; dabane par card halka andar dabta hai. Rang, jagah, OFFICIAL ribbon, "My room" card,
+  garland, admin ki images — sab pehle jaise.
+
+## NAYA (4 Dec 2026 — subah 10 baje): Store asli design, Settings naya, loading bina dabbe ke
+- Store (Ludo Skin: Dice / Token / Bubble / Theme + Entry Effects / Profile Card / Royal Vehicle) — cartoon jaisa chamakdar neela
+  hata kar asli "display case" andaaz: gehra emerald background + halke uthte zarre, tabs aur filter sheeshe jaise (chuni hui tab hari
+  chamak + sunehri kinari, filter sunehri goli), section ka naam saaf safed + dono taraf sunehri lakeer (teer wali patti hata di),
+  shelf ab patla sheeshe ka takhta, card gehra sheesha + upar se spotlight + skin ke neeche chamakti zameen, naam neeche saaf,
+  khuli / lagi hui cheez par sunehri kinari, dabane par card halka andar. (LudoSkinScreen.kt, StoreUi.kt)
+- Settings (Home > settings): naya panel — upar "Settings" + game ka close; AUDIO card (Sound / Music, game ke icons, asli switch);
+  ACCOUNT card (ID, login method, device); neeche laal 3D "Log out" (dabane par andar dabta hai) + "Log out?" pakka karne ka sawal.
+- Loading: "Joining room..." / "Logging in..." waghera mein ab koi kaala dabba nahi — halka parda + Reels jaisa ghoomta rangeen chhalla
+  + chhoti likhai. Room mein aate waqt ka "Loading" popup bhi bina dabbe ke (admin ka rmLoadBox ab nahi lagta; spinner / likhai admin se).
+
+## NAYA (4 Dec 2026 — subah 10:15): Events / Chat / Social par neeche kaali patti nahi
+- LobbyBottomNav (PartyScreens.kt): 4 bataan (Events / Battle / Chat / Social) ke peeche ki kaali patti (35% kala) hata di —
+  Home jaisa, screen ka apna hara rang neeche tak. Admin Colors > "nav_bar" ya "socNavBarBg" image lagi ho to wohi lagti hai.
+
+## NAYA (4 Dec 2026 — subah 10:30): League screen asli + crop wale icons saaf + Basic Info (DP / frame) naya
+- Crop kiye hue icons ka dabba (background) saaf (res/drawable-nodpi, wahi naam): lg_help, lg_close, lg_star, lg_gem — ab peeche
+  transparent. Top 3 ke medal (lg_medal1..3 / lg_m1..3, jin ke peeche dabba tha) ki jagah game ke saaf medal gs_medal_1..3 + upar number.
+  Divisions mein heera = game ka heera (GameGemIcon).
+- League screen (LeagueScreen.kt): gehra hara background + halki roshni; har qatar sheeshe jaisa card (saaya), top 1/2/3 par
+  sona / chandi / kaansa ki halki chamak + kinari; baaki rank gol badge mein; naam safed, coins sunehre; meri qatar sunehri + sheesha + saaya.
+  Divisions popup ke plates gehra sheesha (Legend jamni + sunehri kinari).
+- Basic Info (DP badlo / frame chuno) — BasicInfoDialog.kt: gehra emerald sheesha panel + sunehri kinari, game ka close icon,
+  DP ke peeche roshni ka gola, "Upload" ab sunehra 3D button (crop wali tasveer bi_btn_upload ki jagah), Use / Buy sunehre 3D button,
+  Active hara; tabs sheeshe ke segmented (chuni hui hari chamak); photos par saaya + chuni hui par sunehri kinari + tick;
+  frame categories sunehri goli; frame tiles gehra sheesha + spotlight, chuna hua sunehri kinari.
+
+## NAYA (4 Dec 2026 — subah 10:45): Music chalane wale ki mic par icon nahi, sirf DP se music-notes
+- Mic seat (PartyScreens.kt > MusicNotes): mic ke upar wala gol music badge / icon hata diya. Jis ne music chalaya us ki DP se
+  sirf rang-birange music-notes uthte rehte hain.
+- Music band (stop) karte hi notes band. NAYA: music PAUSE karne par bhi band (RoomMusicPlayer.togglePause ab server ko
+  party_music false / true bhejta hai — sab ko foran), dobara chalao to phir shuru. Apni seat par bhi pause par foran band.

@@ -53,11 +53,13 @@ import com.voiceludo.app.ui.common.safePop
 // Preview: neeli ribbon par naam, peeche ghoomti roshni ki kirnein.
 // ============================================================================
 
-private val StBg = Brush.verticalGradient(listOf(Color(0xFF2FA57A), Color(0xFF23926B), Color(0xFF1E8661)))
+private val StBg = Brush.verticalGradient(listOf(Color(0xFF145A45), Color(0xFF0D3F31), Color(0xFF082A21)))
 
 @Composable
 internal fun StoreInnerScreen(title: String, hint: String, navController: NavController, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(StBg).statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(StBg)) {
+    StoreAmbient()
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
             Box(
@@ -92,6 +94,7 @@ internal fun StoreInnerScreen(title: String, hint: String, navController: NavCon
             content = content
         )
     }
+    }
 }
 
 // Choti peeli patti: "Coming soon" / "Available" waghera (section ke upar)
@@ -107,7 +110,8 @@ internal fun StoreSubHeader(text: String) {
     }
 }
 
-// Poori chaurai ka chamakdar card, shelf par rakha. art = beech ka dabba (banner / card / gaadi), action = neeche daayein button.
+// Poori chaurai ka card (Entry Effects / Profile Card / Vehicle): asli display case — gehra sheesha, upar naam (saaf safed),
+// beech mein spotlight wala dabba (art), neeche "Tap to preview" + button. Laga hua = sunehri kinari. Sheeshe ke takhte par rakha.
 @Composable
 internal fun StoreShowcaseCard(
     title: String, inUse: Boolean, locked: Boolean, onClick: () -> Unit,
@@ -115,58 +119,58 @@ internal fun StoreShowcaseCard(
     art: @Composable BoxScope.() -> Unit,
     action: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         SkinShelf(Modifier.align(Alignment.BottomCenter))
-        Box(
-            Modifier.padding(start = 14.dp, end = 14.dp, bottom = 24.dp).fillMaxWidth()
-                .shadow(7.dp, shape, ambientColor = Color(0xFF00321F), spotColor = Color(0xFF00321F)).clip(shape)
-                .background(Brush.verticalGradient(if (inUse) listOf(Color(0xFFFFF0A8), Color(0xFFE8A915)) else listOf(Color(0xFFE6FBFF), Color(0xFF6FC6EC))))
-                .padding(3.dp).clickable { onClick() }
+        Column(
+            Modifier.padding(start = 14.dp, end = 14.dp, bottom = 20.dp).fillMaxWidth()
+                .shadow(9.dp, shape, ambientColor = Color(0x99000000), spotColor = Color(0xAA000000)).clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF1E5546), Color(0xFF113428), Color(0xFF0B241C))))
+                .border(
+                    if (inUse) 1.5.dp else 1.dp,
+                    if (inUse) Brush.verticalGradient(listOf(Color(0xFFFFF3B0), Color(0xFFE0A100))) else Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x14FFFFFF))),
+                    shape
+                )
+                .clickable { onClick() }
         ) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))) {
-                // Naam ki patti (upar chamak)
-                Box(
-                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF9EDDF5), Color(0xFF5EB6E0))))
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(Color(0x40FFFFFF), size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.45f))
-                        }
-                        .padding(vertical = 6.dp, horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xAA1F5C80), androidx.compose.ui.geometry.Offset(0f, 2f), 2f))
-                    )
-                    if (inUse) Text(
-                        "In use", color = Color(0xFF5A3A00), fontSize = 10.sp, fontWeight = FontWeight.Black,
-                        modifier = Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(6.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFFFFE58A), Color(0xFFF5B400)))).padding(horizontal = 6.dp, vertical = 1.dp)
-                    )
-                }
-                // Roshan dabba
-                Box(
-                    Modifier.fillMaxWidth()
-                        .background(Brush.radialGradient(listOf(Color(0xFFF2FDFF), Color(0xFF9BE2FA), Color(0xFF4AB3E6))))
-                        .padding(10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    art()
-                    if (locked) androidx.compose.foundation.Image(
-                        androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.seat_lock_yellow), "Locked",
-                        Modifier.align(Alignment.TopEnd).size(24.dp)
-                    )
-                }
-                // Neeche: "Tap to preview" + button
-                Row(
-                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF3FA9D8), Color(0xFF2B88BC))))
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(sub, color = Color(0xE6FFFFFF), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
-                    action()
-                }
+            // Naam (saaf safed) + "In use"
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title, color = if (inUse) Color(0xFFFFE27A) else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 2f), 4f))
+                )
+                if (inUse) Text(
+                    "In use", color = Color(0xFF4A2E00), fontSize = 10.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFFFFE58A), Color(0xFFE0A100)))).padding(horizontal = 6.dp, vertical = 1.dp)
+                )
+                if (locked) androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.seat_lock_yellow), "Locked",
+                    Modifier.padding(start = 6.dp).size(20.dp)
+                )
+            }
+            // Spotlight wala dabba
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF0A1F19), Color(0xFF133A2F))))
+                    .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(12.dp))
+                    .drawWithContent {
+                        drawRect(Brush.radialGradient(listOf(Color(0x38FFFFFF), Color(0x00FFFFFF)),
+                            center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.3f), radius = size.width * 0.6f))
+                        drawContent()
+                        drawRect(Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color.Transparent), endY = size.height * 0.3f))
+                    }
+                    .padding(10.dp),
+                contentAlignment = Alignment.Center
+            ) { art() }
+            // Neeche: "Tap to preview" + button
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(sub, color = Color(0xB3E6FFF5), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
+                action()
             }
         }
     }

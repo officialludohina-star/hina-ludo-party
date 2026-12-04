@@ -317,26 +317,20 @@ internal fun royalNameStyle(level: Int, base: Color): Pair<Color, Shadow?> = whe
     else -> base to null
 }
 
-// Upar ke banner par Royal 4/5 ki roshni aur uthte zarre (Royal 5 zyada, sunehre)
+// Upar ke banner (gehra hissa) par asli roshni: har Royal par — upar se aati narm kirnein, uthte jugnu / bokeh,
+// guzarti chamak aur kinaron par halka andhera (gehrai). Royal 0-3 halka, Royal 4 neela-hara, Royal 5 sunehra aur sab se zyada.
 @Composable
 internal fun BoxScope.RoyalBannerFx(level: Int) {
-    if (level < 4) return
-    val anim = rememberInfiniteTransition(label = "rbf")
-    val t by anim.animateFloat(0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Restart), label = "t")
-    val tint = if (level >= 5) Color(0xFFFFD54A) else Color(0xFFBFD4FF)
-    val seeds = remember(level) { List(if (level >= 5) 18 else 9) { i -> ((i * 37) % 100) / 100f to ((i * 53 + 17) % 100) / 100f } }
-    Canvas(Modifier.matchParentSize()) {
-        val x = -size.width * 0.5f + size.width * 2f * t
-        drawRect(Brush.linearGradient(listOf(Color(0x00FFFFFF), tint.copy(alpha = 0.16f), Color(0x00FFFFFF)),
-            start = Offset(x - 140f, 0f), end = Offset(x + 140f, size.height)))
-        seeds.forEachIndexed { i, (fx, fy) ->
-            val ph = (t * 1.5f + i * 0.13f) % 1f
-            val a = abs(sin(ph * PI.toFloat()))
-            val c = Offset(size.width * fx, size.height * (fy * 0.85f + 0.08f) - 22.dp.toPx() * ph)
-            drawCircle(tint.copy(alpha = 0.3f * a), (3f + 3f * a).dp.toPx(), c)
-            drawCircle(Color.White.copy(alpha = 0.9f * a), (0.9f + 0.9f * a).dp.toPx(), c)
-        }
+    val lv = level.coerceIn(0, 5)
+    val base = royalStageStyle(lv, pedestal = false)
+    val style = remember(lv) {
+        StageFxStyle(
+            glow = base.glow, particle = base.particle, rays = lv >= 3, pedestal = false, vignette = true,
+            particles = if (lv >= 5) 26 else if (lv >= 4) 20 else 12,
+            cx = 0.5f, cy = -0.15f, strength = if (lv >= 4) 0.9f else 0.55f
+        )
     }
+    StageFx(style, Modifier.matchParentSize())
 }
 
 // Banner ka background (jab Profile Card na laga ho): gehre hare par halka diamond pattern + neeche roshni
@@ -376,57 +370,76 @@ internal fun RoyalNameText(name: String, level: Int, base: Color, fontSize: andr
         )
         return
     }
+    // Royal 4 / 5: naam ek chamakdar "nameplate" (gehri patti + sunehri kinari) par — peela naam halke hare par
+    // nazar nahi aata tha, ab gehri patti par saaf. Akshar: upar roshan -> neeche gehra sunehra (dhaat jaisa),
+    // gehri moti kinari, neeche chhota saaya; patti aur naam par baar baar chamak guzarti hai.
     val gold = level >= 5
-    val fill = if (gold) Color(0xFFFFC21A) else Color(0xFFC9DBFF)
-    val edge = if (gold) Color(0xFF6A3500) else Color(0xFF1C2E73)
-    val glow = if (gold) Color(0xFFFF9800) else Color(0xFF5E7BFF)
+    val plate = if (gold) listOf(Color(0xFF4A0710), Color(0xFF8E1622), Color(0xFF4A0710)) else listOf(Color(0xFF0B1A52), Color(0xFF26479A), Color(0xFF0B1A52))
+    val rim = if (gold) GoldMetal else listOf(Color(0xFF6E86C9), Color(0xFFE4ECFF), Color(0xFF8FA6E0), Color(0xFF4E66B0))
+    val fill = if (gold) listOf(Color(0xFFFFFBE0), Color(0xFFFFE07A), Color(0xFFF2A818)) else listOf(Color.White, Color(0xFFE2EBFF), Color(0xFFA9C2FF))
+    val edge = if (gold) Color(0xFF2E0800) else Color(0xFF060E33)
+    val glow = if (gold) Color(0xFFFFB300) else Color(0xFF6F8BFF)
+    val strokePx = with(androidx.compose.ui.platform.LocalDensity.current) { 3.dp.toPx() }
     val anim = rememberInfiniteTransition(label = "rname")
-    val t by anim.animateFloat(-0.3f, 1.3f, infiniteRepeatable(tween(2300, easing = LinearEasing), RepeatMode.Restart), label = "shine")
+    val t by anim.animateFloat(-0.3f, 1.3f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "shine")
     val tw by anim.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse), label = "twinkle")
+    val plateShape = RoundedCornerShape(50)
     Box(modifier, contentAlignment = Alignment.Center) {
-        // Peeche: gehri kinari + halki roshni (naam har background par saaf)
-        Text(
-            name, color = edge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            style = TextStyle(
-                fontSize = fontSize, fontWeight = FontWeight.Black,
-                drawStyle = Stroke(width = 7f, join = androidx.compose.ui.graphics.StrokeJoin.Round),
-                shadow = Shadow(glow.copy(alpha = 0.6f), Offset.Zero, 12f)
-            )
-        )
-        // Upar: thos rang + guzarti chamak (sirf akshar par)
-        Text(
-            name, color = fill, fontSize = fontSize, fontWeight = FontWeight.Black, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier
-                .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+        Box(
+            Modifier
+                .shadow(6.dp, plateShape, ambientColor = glow, spotColor = glow)
+                .clip(plateShape)
+                .background(Brush.horizontalGradient(plate))
+                .border(1.6.dp, Brush.linearGradient(rim), plateShape)
                 .drawWithContent {
+                    // patti ke upar ka sheesha (gloss) + guzarti chamak
+                    drawRect(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF)), endY = size.height * 0.5f))
                     drawContent()
                     val x = size.width * t
-                    val band = size.height * 1.3f
                     drawRect(
                         Brush.linearGradient(
-                            listOf(Color.Transparent, Color.White.copy(alpha = 0.9f), Color.Transparent),
-                            start = Offset(x - band, 0f), end = Offset(x + band, size.height)
-                        ),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
+                            listOf(Color.Transparent, Color.White.copy(alpha = 0.18f), Color.Transparent),
+                            start = Offset(x - size.height, 0f), end = Offset(x + size.height, size.height)
+                        )
                     )
                 }
-        )
-        // R5: do chhote jhilmilate taare
-        if (gold) {
-            Canvas(Modifier.matchParentSize()) {
-                fun star(cx: Float, cy: Float, r: Float, a: Float) {
-                    if (a <= 0.05f) return
-                    val p = Path().apply {
-                        moveTo(cx, cy - r); lineTo(cx + r * 0.22f, cy - r * 0.22f); lineTo(cx + r, cy); lineTo(cx + r * 0.22f, cy + r * 0.22f)
-                        lineTo(cx, cy + r); lineTo(cx - r * 0.22f, cy + r * 0.22f); lineTo(cx - r, cy); lineTo(cx - r * 0.22f, cy - r * 0.22f); close()
+                .padding(horizontal = 16.dp, vertical = 3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            // Peeche: gehri moti kinari + chhota saaya
+            Text(
+                name, color = edge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                style = TextStyle(
+                    fontSize = fontSize, fontWeight = FontWeight.Black,
+                    drawStyle = Stroke(width = strokePx, join = androidx.compose.ui.graphics.StrokeJoin.Round),
+                    shadow = Shadow(Color(0xAA000000), Offset(0f, 3f), 4f)
+                )
+            )
+            // Upar: dhaat jaisa rang (gradient) + guzarti safed chamak (sirf akshar par)
+            Text(
+                name, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                style = TextStyle(fontSize = fontSize, fontWeight = FontWeight.Black, brush = Brush.verticalGradient(fill)),
+                modifier = Modifier
+                    .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        val x = size.width * t
+                        val band = size.height * 1.1f
+                        drawRect(
+                            Brush.linearGradient(
+                                listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent),
+                                start = Offset(x - band, 0f), end = Offset(x + band, size.height)
+                            ),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
+                        )
                     }
-                    drawPath(p, Color.White.copy(alpha = a))
-                }
-                val r = size.height * 0.22f
-                star(size.width * 0.06f, size.height * 0.18f, r, tw)
-                star(size.width * 0.94f, size.height * 0.80f, r * 0.8f, 1f - tw)
-            }
+            )
+        }
+        // Patti ke kinaron par do chhote jhilmilate taare
+        Canvas(Modifier.matchParentSize()) {
+            val r = size.height * 0.26f
+            drawSparkle(Offset(size.width * 0.04f, size.height * 0.16f), r * tw, Color.White.copy(alpha = tw))
+            drawSparkle(Offset(size.width * 0.96f, size.height * 0.84f), r * 0.8f * (1f - tw), Color.White.copy(alpha = 1f - tw))
         }
     }
 }
