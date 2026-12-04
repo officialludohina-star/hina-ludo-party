@@ -54,6 +54,20 @@ internal fun royalStageStyle(level: Int, pedestal: Boolean = true, cy: Float = 0
     else -> StageFxStyle(Color(0xFFFFD54A), Color(0xFFFFF1B0), pedestal = pedestal, cy = cy, strength = 1f, particles = 30)
 }
 
+// Canvas jo draw ke andar aaye error ko wahin pakad leta hai. Compose ka draw agar beech mein toot jaye to uska RenderNode
+// "recording" mein atak jata hai aur har frame par naya error aata hai (poori app crash). Yahan pakadne se frame poora hota hai —
+// sirf wo ek chamak/effect skip hota hai, app nahi girti.
+@Composable
+internal fun SafeCanvas(modifier: Modifier, onDraw: DrawScope.() -> Unit) {
+    Canvas(modifier) {
+        try {
+            onDraw()
+        } catch (e: Exception) {
+            com.voiceludo.app.CrashCatcher.note(e, "draw")
+        }
+    }
+}
+
 @Composable
 internal fun StageFx(style: StageFxStyle, modifier: Modifier = Modifier) {
     val anim = rememberInfiniteTransition(label = "stagefx")
@@ -66,7 +80,7 @@ internal fun StageFx(style: StageFxStyle, modifier: Modifier = Modifier) {
             floatArrayOf(((i * 61 + 13) % 100) / 100f, (2 + (i * 7) % 4).toFloat(), ((i * 37) % 100) / 100f, ((i * 23 + 5) % 10) / 10f, ((i * 17) % 100) / 100f)
         }
     }
-    Canvas(modifier) {
+    SafeCanvas(modifier) {
         val s = style.strength
         val c = Offset(size.width * style.cx, size.height * style.cy)
         if (style.rays) drawStageRays(c, t * 360f, style.glow, s)

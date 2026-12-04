@@ -3248,10 +3248,10 @@ private fun MicSeat(
     // NAYA: Magic Card ka poora size = mic seat jitna (MIC_SEAT_SIZE, 52dp) — na mic se bada (bahar), na chhota (andar).
     // Pehle card 92dp tak ban jata tha aur baaki mics se bada dikhta tha. DP card ke andar wale gol hisse mein (thodi badi,
     // MAGIC_CARD_DP_FIT, taake kinara card ke neeche chhupe). Admin Settings "magic_card_size" (40..80 dp) se badal sakte ho.
-    val (magicCardSize, photoSize) = if (magicCard.isNotBlank()) {
-        val card = magicSeatSetting("magic_card_size", MIC_SEAT_SIZE.value.toInt(), 40, 80)
-        card to minOf(MIC_SEAT_SIZE, card * MagicCatalog.inner(magicCard) * MAGIC_CARD_DP_FIT)
-    } else MAGIC_CARD_MAX to MIC_SEAT_SIZE
+    // FINAL: DP hamesha poori mic jitni (MIC_SEAT_SIZE) — card laga ho tab bhi chhoti nahi hoti. Card bhi bilkul utna hi
+    // (MIC_SEAT_SIZE) aur DP ke UPAR (saamne) lagta hai: na DP se bahar nikalta hai, na DP ko apne andar chhota karta hai.
+    val magicCardSize = MIC_SEAT_SIZE
+    val photoSize = MIC_SEAT_SIZE
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.cfgElement("rmSeat").width(MIC_SEAT_W)) {
         // Fixed MIC_SEAT_SIZE ka box — andar ka SVGA bada ho kar bhi seat ki jagah/height nahi badalta (mic upar-neeche nahi hota)
         Box(modifier = Modifier.size(MIC_SEAT_SIZE), contentAlignment = Alignment.Center) {

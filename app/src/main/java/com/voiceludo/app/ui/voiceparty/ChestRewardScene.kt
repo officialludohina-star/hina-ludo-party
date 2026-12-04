@@ -131,7 +131,7 @@ internal fun ChestRewardPopup(heading: String, sub: String, c: Long, d: Long, ar
         )
         // ---- 1) spotlight (khulne se pehle) ----
         if (stage.value < 1f) {
-            Canvas(Modifier.fillMaxSize().alpha(1f - stage.value)) {
+            SafeCanvas(Modifier.fillMaxSize().alpha(1f - stage.value)) {
                 val cx = size.width / 2f
                 val gy = size.height * 0.40f
                 val cone = Path().apply {
@@ -154,7 +154,7 @@ internal fun ChestRewardPopup(heading: String, sub: String, c: Long, d: Long, ar
             Box(Modifier.size(330.dp, 300.dp), contentAlignment = Alignment.Center) {
                 // ghoomti sunehri kirnein (khulne ke baad)
                 if (stage.value > 0f) {
-                    Canvas(Modifier.size(330.dp).alpha(stage.value).graphicsLayer { rotationZ = spin }) {
+                    SafeCanvas(Modifier.size(330.dp).alpha(stage.value).graphicsLayer { rotationZ = spin }) {
                         val cx = size.width / 2f; val cy = size.height / 2f; val r = size.minDimension / 2f
                         for (i in 0 until 16) {
                             val a0 = (i * 2.0 * PI / 16).toFloat(); val a1 = a0 + (PI / 16 * 0.8).toFloat()
@@ -171,7 +171,7 @@ internal fun ChestRewardPopup(heading: String, sub: String, c: Long, d: Long, ar
                 )
                 // dhool (zameen par takkar)
                 if (dust.value > 0f && dust.value < 1f) {
-                    Canvas(Modifier.size(300.dp, 80.dp).graphicsLayer { translationY = 70.dp.toPx() }) {
+                    SafeCanvas(Modifier.size(300.dp, 80.dp).graphicsLayer { translationY = 70.dp.toPx() }) {
                         val p = dust.value
                         for (i in 0 until 9) {
                             val side = if (i % 2 == 0) -1f else 1f
@@ -187,7 +187,7 @@ internal fun ChestRewardPopup(heading: String, sub: String, c: Long, d: Long, ar
                 }
                 // roshni ki lehar (shockwave)
                 if (shock.value > 0f && shock.value < 1f) {
-                    Canvas(Modifier.size(330.dp, 300.dp)) {
+                    SafeCanvas(Modifier.size(330.dp, 300.dp)) {
                         val p = shock.value
                         val r = size.maxDimension * (0.15f + p * 0.9f)
                         drawCircle(Color(0xFFFFF3B0).copy(alpha = 0.8f * (1f - p)), r, center, style = Stroke((10f * (1f - p) + 2f).dp.toPx()))
@@ -240,7 +240,7 @@ internal fun ChestRewardPopup(heading: String, sub: String, c: Long, d: Long, ar
 
         // ---- 5) coins / heeron ki baarish ----
         if (rain.value > 0f && rain.value < 1f) {
-            Canvas(Modifier.fillMaxSize()) { drawRewardRain(rain.value, gems, d > 0L) }
+            SafeCanvas(Modifier.fillMaxSize()) { drawRewardRain(rain.value, gems, d > 0L) }
         }
         // ---- 3) poori screen par safed chamak ----
         if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
@@ -354,7 +354,7 @@ internal fun LiveBoxArt(art: String, width: androidx.compose.ui.unit.Dp, height:
             androidx.compose.ui.layout.ContentScale.Fit
         )
         if (ready) {
-            Canvas(Modifier.size(width * 1.15f, height * 1.15f)) {
+            SafeCanvas(Modifier.size(width * 1.15f, height * 1.15f)) {
                 val pts = listOf(0.15f to 0.2f, 0.85f to 0.15f, 0.9f to 0.75f, 0.1f to 0.8f)
                 pts.forEachIndexed { i, (fx, fy) ->
                     val ph = (t + i * 0.27f) % 1f

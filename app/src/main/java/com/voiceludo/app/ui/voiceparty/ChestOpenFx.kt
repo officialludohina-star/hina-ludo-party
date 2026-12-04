@@ -61,7 +61,7 @@ internal fun ChestOpenFx(art: String, gems: Boolean, width: Dp = 170.dp, height:
         delay(startDelayMs) // gir kar aane ka waqt (popup / scene khud girata hai)
         for (k in 1..3) {
             val amp = 4f + k * 3f
-            launch { leak.animateTo(0.35f * k, tween(120)) }
+            launch { leak.animateTo((0.35f * k).coerceAtMost(1f), tween(120)) }
             repeat(2 + k) {
                 shake.animateTo(amp, tween(45)); shake.animateTo(-amp, tween(45))
             }
@@ -97,7 +97,7 @@ internal fun ChestOpenFx(art: String, gems: Boolean, width: Dp = 170.dp, height:
     ) {
         // roshni ka sutoon (dabbe ke peeche se upar)
         if (beam.value > 0f) {
-            Canvas(Modifier.fillMaxSize()) {
+            SafeCanvas(Modifier.fillMaxSize()) {
                 val cx = size.width / 2f
                 val baseY = size.height * CHEST_SPLIT
                 val topY = baseY - size.height * 2.2f * beam.value
@@ -106,8 +106,8 @@ internal fun ChestOpenFx(art: String, gems: Boolean, width: Dp = 170.dp, height:
                     moveTo(cx - bw / 2f, baseY); lineTo(cx + bw / 2f, baseY)
                     lineTo(cx + bw * 1.1f, topY); lineTo(cx - bw * 1.1f, topY); close()
                 }
-                drawPath(p, Brush.verticalGradient(listOf(Color(0x00FFF3B0), Color(0xCCFFE27A).copy(alpha = 0.8f * beam.value), Color(0xFFFFFFFF).copy(alpha = beam.value)), startY = topY, endY = baseY))
-                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.9f * beam.value), Color(0x00FFD54A)), center = Offset(cx, baseY), radius = size.width * 0.45f), size.width * 0.45f, Offset(cx, baseY))
+                drawPath(p, Brush.verticalGradient(listOf(Color(0x00FFF3B0), Color(0xCCFFE27A).copy(alpha = (0.8f * beam.value).coerceIn(0f, 1f)), Color(0xFFFFFFFF).copy(alpha = beam.value.coerceIn(0f, 1f))), startY = topY, endY = baseY))
+                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = (0.9f * beam.value).coerceIn(0f, 1f)), Color(0x00FFD54A)), center = Offset(cx, baseY), radius = size.width * 0.45f), size.width * 0.45f, Offset(cx, baseY))
             }
         }
         // dabba (neeche ka hissa)
@@ -128,10 +128,10 @@ internal fun ChestOpenFx(art: String, gems: Boolean, width: Dp = 170.dp, height:
         )
         // darzon se jhaankti roshni (band dabba hilte waqt)
         if (leak.value > 0f) {
-            Canvas(Modifier.fillMaxSize()) {
+            SafeCanvas(Modifier.fillMaxSize()) {
                 val y = size.height * CHEST_SPLIT
                 drawRect(
-                    Brush.verticalGradient(listOf(Color(0x00FFE27A), Color(0xFFFFE27A).copy(alpha = leak.value), Color(0x00FFE27A)), startY = y - 10f, endY = y + 10f),
+                    Brush.verticalGradient(listOf(Color(0x00FFE27A), Color(0xFFFFE27A).copy(alpha = leak.value.coerceIn(0f, 1f)), Color(0x00FFE27A)), startY = y - 10f, endY = y + 10f),
                     topLeft = Offset(size.width * 0.1f, y - 10f), size = Size(size.width * 0.8f, 20f)
                 )
             }
@@ -143,7 +143,7 @@ internal fun ChestOpenFx(art: String, gems: Boolean, width: Dp = 170.dp, height:
                 .graphicsLayer {
                     rotationX = lid.value
                     translationY = lidLift.value * density
-                    cameraDistance = 14f * density
+                    cameraDistance = 110f * density
                     transformOrigin = TransformOrigin(0.5f, CHEST_SPLIT)
                 }
                 .drawWithContent { clipRect(bottom = size.height * CHEST_SPLIT) { this@drawWithContent.drawContent() } },
@@ -152,7 +152,7 @@ internal fun ChestOpenFx(art: String, gems: Boolean, width: Dp = 170.dp, height:
         // coins / heere ka fawwara
         val b = burst.value
         if (b > 0f && b < 1f) {
-            Canvas(Modifier.fillMaxSize()) {
+            SafeCanvas(Modifier.fillMaxSize()) {
                 val ox = size.width / 2f
                 val oy = size.height * CHEST_SPLIT
                 val g = size.height * 3.2f
@@ -178,7 +178,7 @@ internal fun ChestOpenFx(art: String, gems: Boolean, width: Dp = 170.dp, height:
                         drawOval(Brush.linearGradient(listOf(Color(0xFFFFF4B0), Color(0xFFFFC62E), Color(0xFFE08A00)), start = Offset(c.x - r, c.y - r), end = Offset(c.x + r, c.y + r)), topLeft = Offset(c.x - w / 2f, c.y - r), size = Size(w, r * 2f), alpha = alpha)
                         drawOval(Color(0xFFB86E00), topLeft = Offset(c.x - w * 0.3f, c.y - r * 0.6f), size = Size(w * 0.6f, r * 1.2f), style = Stroke(r * 0.14f), alpha = alpha)
                     }
-                    if (i % 3 == 0) drawSparkle(Offset(x + r, y - r), r * 0.9f * alpha, Color.White.copy(alpha = alpha))
+                    if (i % 3 == 0) drawSparkle(Offset(x + r, y - r), r * 0.9f * alpha, Color.White.copy(alpha = alpha.coerceIn(0f, 1f)))
                 }
             }
         }

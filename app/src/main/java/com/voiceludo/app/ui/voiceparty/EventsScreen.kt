@@ -569,7 +569,7 @@ private fun evDayIcon(c: Long, d: Long, last: Boolean): String = EV_SHOP + when 
 
 @Composable
 private fun EvCheckRing(size: Dp) {
-    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+    SafeCanvas(Modifier.size(size)) {
         val w = this.size.width
         drawCircle(Color.White, radius = w / 2f)
         drawCircle(Color(0xFF35D46A), radius = w / 2f - w * 0.04f, style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.075f))
@@ -814,7 +814,7 @@ private fun EvTasksSheet(s: EvState, busy: Boolean, onClaim: (String) -> Unit, o
                         .border(1.5.dp, Color(0xFFC8EBDF), shape)
                 ) {
                     // baayen tircha rangeen hissa
-                    androidx.compose.foundation.Canvas(Modifier.width(100.dp).fillMaxHeight()) {
+                    SafeCanvas(Modifier.width(100.dp).fillMaxHeight()) {
                         val w = size.width
                         val h = size.height
                         val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); lineTo(w * 0.82f, 0f); lineTo(w, h); lineTo(0f, h); close() }
@@ -855,7 +855,7 @@ private fun EvTasksSheet(s: EvState, busy: Boolean, onClaim: (String) -> Unit, o
             }
         }
         // spiral ke challe (panne ke baayen kinare par)
-        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+        SafeCanvas(Modifier.matchParentSize()) {
             val step = 73.dp.toPx()
             var y = 26.dp.toPx()
             val rw = 30.dp.toPx()
@@ -1237,7 +1237,7 @@ internal fun EvRewardPopup(emoji: String, heading: String, sub: String, c: Long,
             // ---- Upar: kirnein + zarre + dabba ----
             Box(Modifier.size(300.dp, 240.dp), contentAlignment = Alignment.Center) {
                 if (showRays.value) {
-                    androidx.compose.foundation.Canvas(Modifier.size(300.dp).graphicsLayer(rotationZ = spin)) {
+                    SafeCanvas(Modifier.size(300.dp).graphicsLayer(rotationZ = spin)) {
                         val cx = size.width / 2f; val cy = size.height / 2f; val r = size.minDimension / 2f
                         for (i in 0 until 14) {
                             val a0 = Math.toRadians(i * 360.0 / 14).toFloat(); val a1 = Math.toRadians(i * 360.0 / 14 + 11).toFloat()
@@ -1264,7 +1264,7 @@ internal fun EvRewardPopup(emoji: String, heading: String, sub: String, c: Long,
                 }
                 // Udte zarre
                 if (burst.value > 0f && burst.value < 1f) {
-                    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                    SafeCanvas(Modifier.matchParentSize()) {
                         val cx = size.width / 2f; val cy = size.height / 2f
                         val p = burst.value
                         for (i in 0 until 18) {

@@ -59,6 +59,7 @@ object CrashCatcher {
 
     private val caughtTimes = ArrayList<Long>()
     @Volatile private var inGuard = false
+    @Volatile private var lastRestartAt = 0L
 
     fun install(ctx: Context) {
         if (installed) return
@@ -116,10 +117,17 @@ object CrashCatcher {
     // true = sambhal liya (app chalti rahe), false = asli crash hone do
     private fun onMainCaught(app: Context, e: Throwable): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
+        // Compose ke draw mein koi error aaye to uska RenderNode "recording" haalat mein atak jata hai aur har frame par
+        // "Recording currently in progress" aata rehta hai (ek hi galti ke 100 nakli errors). Pehla (asli) error pehle hi
+        // pakda ja chuka hota hai — ye baad wale sirf shor hain: na ginti mein lo, na dobara report/restart karo
+        // (warna 4 baar ginti poori ho kar app asli crash ho jati thi).
+        val stuckDraw = e is IllegalStateException && e.message.orEmpty().contains("Recording currently in progress")
+        if (stuckDraw && now - lastRestartAt < 5_000L) return true
         caughtTimes.removeAll { now - it > GUARD_WINDOW_MS }
         caughtTimes.add(now)
         val text = runCatching { format(app, "main (caught)", e).take(MAX_CHARS) }.getOrNull() ?: return false
-        runCatching { File(app.filesDir, BG_FILE).writeText(text) }
+        // Asli error ko baad ke "stuck draw" error se overwrite na karo
+        if (!stuckDraw) runCatching { File(app.filesDir, BG_FILE).writeText(text) }
         if (caughtTimes.size >= GUARD_MAX || inGuard) return false
         send(app, text, "caught")
         // System ki taraf se aaya service wala error (jaise ForegroundServiceDidNotStartInTime) — screen theek hai,
@@ -127,6 +135,7 @@ object CrashCatcher {
         if (e.javaClass.name.startsWith("android.app.RemoteServiceException")) return true
         inGuard = true
         try {
+            lastRestartAt = now
             runCatching { Toast.makeText(app, "Something went wrong — reopening", Toast.LENGTH_SHORT).show() }
             restartActivity(app)
         } finally {
