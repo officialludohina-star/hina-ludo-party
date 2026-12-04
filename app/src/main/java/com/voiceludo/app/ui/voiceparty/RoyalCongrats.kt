@@ -26,7 +26,7 @@ import com.voiceludo.app.net.ServerMessage
 // Royal "Congratulations" animation — jab kisi user ka Royal 1 / 2 / 3 / 4 / 5 khule, poori screen ke upar uska apna congrats
 // SVGA ek dafa chalta hai, chahe user kisi bhi screen par ho (ya app background se wapas aaye / dobara khole).
 //   * Admin panel (Shop -> Royal Level -> Royal SVGA animations) mein Library file chuni ho to wohi (server se).
-//   * Na chuni ho (ya download na ho) to app ki apni assets/svga/royalN_congrats.svga — foran chalti hai, internet par depend nahi.
+//   * Na chuni ho (ya download na ho) to app ki apni assets/svga_royal/royalN_congrats.svga — foran chalti hai, internet par depend nahi.
 // Har user ka aakhri dekha hua level (SharedPreferences) yaad rakha jata hai: level uske upar jaye to congrats.
 // Login par / app wapas aane par server se level mangwaya jata hai, to jo level app band hone ke dauran khula woh bhi dikhta hai.
 // ============================================================================
@@ -119,7 +119,7 @@ fun RoyalCongratsOverlay() {
                             override fun onRepeat() {}
                             override fun onStep(frame: Int, percentage: Double) {}
                         }
-                        val bundled = "svga/royal${level}_congrats.svga"
+                        val bundled = "svga_royal/royal${level}_congrats.svga"
                         fun playBundled() {
                             runCatching {
                                 SVGAParser(ctx).decodeFromAssets(

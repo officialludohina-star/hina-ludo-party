@@ -25,7 +25,9 @@ import com.voiceludo.app.net.HTTP_BASE
 
 // ============================================================================
 // Royal crown (Royal 1..5) aur VIP tag (Knight / Baron) — chalti hui SVGA animation.
-// Files: app/src/main/assets/svga/  r1..r5.svga, vip_knight_tag.svga, vip_baron_tag.svga
+// Files: app/src/main/assets/svga_royal/  r1..r5.svga, vip_knight_tag.svga, vip_baron_tag.svga, royalN_congrats.svga
+// (Royal / VIP ki SVGA game ki baaki SVGA (assets/svga/) se alag folder mein.) App khulte hi SvgaMem.warmStartup pehle se
+// decode kar ke memory mein rakh deta hai — crown / tag foran dikhta hai, pehli dafa bhi intezar nahi.
 // Server (party.go / party_card.go) har user ke saath "royal" (1..5) aur "vip" ("knight"|"baron") bhejta hai.
 // ============================================================================
 
@@ -53,23 +55,11 @@ fun SvgaAssetBadge(asset: String, size: Dp, modifier: Modifier = Modifier) {
                     isClickable = false
                     isFocusable = false
                     val self = this
-                    val cached = svgaAssetCache[asset]
-                    if (cached != null) {
-                        self.setVideoItem(cached)
-                        self.startAnimation()
-                    } else runCatching {
-                        SVGAParser(ctx).decodeFromAssets(
-                            asset,
-                            object : SVGAParser.ParseCompletion {
-                                override fun onComplete(videoItem: SVGAVideoEntity) {
-                                    svgaAssetCache[asset] = videoItem
-                                    self.setVideoItem(videoItem)
-                                    self.startAnimation()
-                                }
-
-                                override fun onError() {}
-                            }
-                        )
+                    SvgaMem.load(ctx, asset) { videoItem ->
+                        if (holder[0] === self) {
+                            self.setVideoItem(videoItem)
+                            self.startAnimation()
+                        }
                     }
                 }
             }
@@ -124,6 +114,13 @@ fun SvgaUrlBadge(url: String, size: Dp, modifier: Modifier = Modifier, fallbackA
                         self.setVideoItem(cached)
                         self.startAnimation()
                     } else {
+                        // Download hone tak app ka apna (fallback) foran chalao — khali jagah nahi
+                        var gotUrl = false
+                        if (fallbackAsset != null) {
+                            SvgaMem.load(ctx, fallbackAsset) { videoItem ->
+                                if (!gotUrl && holder[0] === self) { self.setVideoItem(videoItem); self.startAnimation() }
+                            }
+                        }
                         val onFail = {
                             if (fallbackAsset != null) runCatching {
                                 SVGAParser(ctx).decodeFromAssets(
@@ -145,12 +142,13 @@ fun SvgaUrlBadge(url: String, size: Dp, modifier: Modifier = Modifier, fallbackA
                                 java.net.URL(url),
                                 object : SVGAParser.ParseCompletion {
                                     override fun onComplete(videoItem: SVGAVideoEntity) {
+                                        gotUrl = true
                                         svgaAssetCache[url] = videoItem
                                         self.setVideoItem(videoItem)
                                         self.startAnimation()
                                     }
 
-                                    override fun onError() { onFail() }
+                                    override fun onError() { if (fallbackAsset == null) onFail() }
                                 }
                             )
                         }.onFailure { onFail() }
@@ -339,20 +337,25 @@ fun SvgaFx(kind: String, level: Int, modifier: Modifier = Modifier, once: Boolea
 // Jo Royal khula hai uska chalta hua crown — server se (fallback: app ke andar r1..r5)
 @Composable
 fun RoyalCrownLive(level: Int, size: Dp, modifier: Modifier = Modifier) {
-    if (level in 1..5) SvgaUrlBadge(royalCrownUrlFor(level), size, modifier, "svga/r$level.svga")
+    if (level !in 1..5) return
+    // Admin panel ne apna crown chuna ho tabhi server se (pehle app ka crown foran, download hote hi wala badal jata hai);
+    // warna seedha app ke andar ka crown (assets/svga_royal) — koi intezar nahi.
+    val custom = RoyalStore.state.levels.firstOrNull { it.level == level }?.crown.orEmpty()
+    if (custom.isNotBlank()) SvgaUrlBadge(royalCrownUrlFor(level), size, modifier, "svga_royal/r$level.svga")
+    else SvgaAssetBadge("svga_royal/r$level.svga", size, modifier)
 }
 
 // Royal level 1..5 ka crown (0 ya is se bahar => kuch nahi)
 @Composable
 fun RoyalCrown(level: Int, size: Dp, modifier: Modifier = Modifier) {
-    if (level in 1..5) SvgaAssetBadge("svga/r$level.svga", size, modifier)
+    if (level in 1..5) SvgaAssetBadge("svga_royal/r$level.svga", size, modifier)
 }
 
 // VIP tag: "knight" | "baron" (khali => kuch nahi)
 @Composable
 fun VipTag(tier: String, size: Dp, modifier: Modifier = Modifier) {
     val t = tier.lowercase()
-    if (t == "knight" || t == "baron") SvgaAssetBadge("svga/vip_${t}_tag.svga", size, modifier)
+    if (t == "knight" || t == "baron") SvgaAssetBadge("svga_royal/vip_${t}_tag.svga", size, modifier)
 }
 
 // DP ke NEECHE chhota badge.
@@ -383,4 +386,9 @@ fun DpBadgeRow(royal: Int, vip: String, vipSize: Dp, modifier: Modifier = Modifi
         if (hasRoyal) RoyalCrown(royal, rs, if (royalLift > 0.dp) Modifier.offset(y = -royalLift) else Modifier)
         if (official) OfficialLogo(height = oh)
     }
+}
+
+// Purana naam — ab SvgaMem.warmStartup (SvgaAssetFill.kt) Home + Royal dono pehle se tayyar karta hai.
+object RoyalSvgaPreload {
+    fun warm(context: android.content.Context) = SvgaMem.warmStartup(context)
 }

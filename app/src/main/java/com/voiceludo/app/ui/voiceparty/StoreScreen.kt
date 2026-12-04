@@ -145,6 +145,7 @@ fun StoreScreen(navController: NavController) {
                         if (item.label == "Entry Effects") navController.safeNavigate("vp_entry_fx") { launchSingleTop = true }
                         else if (item.label == "Profile Card") navController.safeNavigate("vp_profile_cards") { launchSingleTop = true }
                         else if (item.label == "Royal Vehicle") navController.safeNavigate("vp_royal_vehicles") { launchSingleTop = true }
+                        else if (item.label == "Ludo Skin") navController.safeNavigate("vp_ludo_skin") { launchSingleTop = true }
                         else Toast.makeText(context, item.label + ": coming soon", Toast.LENGTH_SHORT).show()
                     }
             )

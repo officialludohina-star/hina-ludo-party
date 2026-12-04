@@ -182,7 +182,8 @@ fun ProfileEditScreen(navController: NavController) {
             return
         }
         // Gallery ki photo: beech se square crop (GIF / video / preset ko nahi chhedte)
-        if (presetNo == 0 && (mime == "image/jpeg" || mime == "image/jpg" || mime == "image/png" || mime == "image/webp")) {
+        if (presetNo == 0 && (mime == "image/jpeg" || mime == "image/jpg" || mime == "image/png" || mime == "image/webp" ||
+                mime == "image/heic" || mime == "image/heif")) { // HEIC (kai phones ki camera photo) bhi JPEG ban kar jaye
             cropSquareImage(bytes, mime)?.let { (b, m) -> bytes = b; mime = m }
         }
         if (!isVideo) {

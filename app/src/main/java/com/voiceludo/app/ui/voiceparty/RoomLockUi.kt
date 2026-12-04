@@ -377,11 +377,8 @@ private fun LockFrame(title: String, onClose: () -> Unit, content: @Composable C
                 title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black,
                 modifier = Modifier.align(Alignment.Center)
             )
-            Text(
-                "\u2715", color = LkBorder, fontSize = 26.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 18.dp)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() }
-            )
+            com.voiceludo.app.ui.voiceparty.GameCloseIcon(32.dp, Modifier.align(Alignment.CenterEnd).padding(end = 18.dp)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() })
         }
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 26.dp),

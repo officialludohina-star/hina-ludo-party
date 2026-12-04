@@ -377,7 +377,7 @@ fun PkResultDialog(pk: PartyPkState, onClose: () -> Unit) {
                                 .border(BorderStroke(3.dp, Color(0xFFFFD84A)), CircleShape),
                             contentAlignment = Alignment.Center
                         ) { AvatarImage(top.avatar, 86.dp) }
-                        Text("\uD83D\uDC51", fontSize = 28.sp, modifier = Modifier.align(Alignment.TopCenter))
+                        com.voiceludo.app.ui.common.AsyncImage(model = "file:///android_asset/royal/crown_5.png", contentDescription = null, modifier = Modifier.align(Alignment.TopCenter).size(36.dp)) // game ka crown
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -425,11 +425,8 @@ fun PkResultDialog(pk: PartyPkState, onClose: () -> Unit) {
                 ) { Text("Close", color = Color(0xFF5A3A00), fontSize = 15.sp, fontWeight = FontWeight.Black) }
             }
             // Upar-kone ka close (X)
-            Text(
-                "\u2715", color = Color(0xFFD8D4FF), fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                    .clickable { SoundManager.playClick(); onClose() }.padding(8.dp)
-            )
+            com.voiceludo.app.ui.voiceparty.GameCloseIcon(22.dp, Modifier.align(Alignment.TopEnd).padding(6.dp)
+                    .clickable { SoundManager.playClick(); onClose() }.padding(8.dp))
         }
     }
 }
@@ -648,10 +645,7 @@ fun PkBattleSheet(canControl: Boolean, onDismiss: () -> Unit) {
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Text("Battle in Room", color = Color(0xFFBFF3FF), fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
-                Text(
-                    "\u2715", color = Color(0xFF3D7BFF), fontSize = 26.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.align(Alignment.CenterEnd).clickable { SoundManager.playClick(); onDismiss() }.padding(4.dp)
-                )
+                com.voiceludo.app.ui.voiceparty.GameCloseIcon(32.dp, Modifier.align(Alignment.CenterEnd).clickable { SoundManager.playClick(); onDismiss() }.padding(4.dp))
             }
             Spacer(Modifier.height(10.dp))
             Image(painterResource(R.drawable.yalla_pk_icon), "PK Battle", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
@@ -784,10 +778,7 @@ fun GsSheet(canControl: Boolean, onDismiss: () -> Unit) {
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Text("Gift Scoring", color = Color(0xFFBFF3FF), fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
-                Text(
-                    "\u2715", color = Color(0xFF3D7BFF), fontSize = 26.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.align(Alignment.CenterEnd).clickable { SoundManager.playClick(); onDismiss() }.padding(4.dp)
-                )
+                com.voiceludo.app.ui.voiceparty.GameCloseIcon(32.dp, Modifier.align(Alignment.CenterEnd).clickable { SoundManager.playClick(); onDismiss() }.padding(4.dp))
             }
             Spacer(Modifier.height(10.dp))
             Image(painterResource(R.drawable.yalla_game_gift_scoring), "Gift Scoring", Modifier.size(72.dp), contentScale = ContentScale.Fit)

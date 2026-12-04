@@ -114,6 +114,9 @@ object VoiceEngine {
         hasPermission = ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
         if (!running) {
+            callMode = try {
+                app.getSharedPreferences("voice_prefs", Context.MODE_PRIVATE).getBoolean("call_mode", false)
+            } catch (_: Exception) { false }
             running = true
             roomMuted = false
             muted = !micOn || dmPause
@@ -166,8 +169,18 @@ object VoiceEngine {
 
     fun toggleMic(): Boolean = setMic(!micOn)
 
-    // Room / game ki awaz chal rahi hai (MODE_IN_COMMUNICATION) ya nahi — DM voice isi se apna rasta chunti hai.
+    // Room / game ki awaz chal rahi hai ya nahi.
     val isRunning: Boolean get() = running
+
+    // Awaz ka mode:
+    //  false (default) = LOUD / MEDIA: bolne walon ki awaz phone ke media speaker se, media volume par (poori unchi).
+    //                    Volume button media ka. Echo-canceller + noise-suppressor phir bhi mic par lagte hain.
+    //  true            = purana CALL mode (MODE_IN_COMMUNICATION): awaz call stream par — kai phones par bahut dheemi.
+    //  SharedPreferences "voice_prefs" -> "call_mode" (kisi phone par echo ho to true kar sakte hain). Room shuru hote waqt padha jata hai.
+    @Volatile var callMode = false
+        private set
+    // Room chal raha hai AUR call mode — DM voice / game ki awazein isi se apna rasta chunti hain.
+    val inCallMode: Boolean get() = running && callMode
 
     // DM voice message record karte waqt room ka mic thori der ke liye band (user ka mic-on setting nahi badalta).
     // Wajah: room ka AudioRecord (VOICE_COMMUNICATION) mic pakde rakhta hai -> Android 10+ par DM ki recording
@@ -213,6 +226,7 @@ object VoiceEngine {
 
     private fun applyRoute() {
         val am = audioManager ?: return
+        if (!callMode) { applyMediaRoute(am); return }
         try {
             val head = pickHeadset(am)
             currentOut = head
@@ -265,13 +279,47 @@ object VoiceEngine {
         }
     }
 
+    // LOUD / MEDIA mode: phone ka normal mode, awaz media stream par. Headphone / bluetooth (A2DP) laga ho to Android
+    // khud wahan bhejta hai; warna phone ka bara (media) speaker — call wala earpiece / dheema call volume nahi.
+    private fun applyMediaRoute(am: AudioManager) {
+        try {
+            val head = pickHeadset(am)
+            currentOut = head
+            if (Build.VERSION.SDK_INT >= 31) {
+                try { am.clearCommunicationDevice() } catch (_: Exception) {}
+            }
+            try { am.stopBluetoothSco() } catch (_: Exception) {}
+            try { am.isBluetoothScoOn = false } catch (_: Exception) {}
+            synchronized(players) {
+                for (pl in players) pl?.setPreferred(head)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "applyMediaRoute failed: ${e.message}")
+        }
+    }
+
     private fun routeAudio(app: Context) {
         try {
             val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             audioManager = am
             savedMode = am.mode
             savedSpeaker = am.isSpeakerphoneOn
-            // MODE_IN_COMMUNICATION se phone ka echo-canceller sahi kaam karta hai.
+            if (!callMode) {
+                // LOUD / MEDIA mode: mode NORMAL hi rehta hai (pichli app ne call mode chhoda ho to wapis normal).
+                if (am.mode == AudioManager.MODE_IN_COMMUNICATION) am.mode = AudioManager.MODE_NORMAL
+                am.isSpeakerphoneOn = false
+                changedAudioMode = true
+                applyMediaRoute(am)
+                val cb = object : AudioDeviceCallback() {
+                    override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) { applyRoute() }
+                    override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) { applyRoute() }
+                }
+                deviceCallback = cb
+                am.registerAudioDeviceCallback(cb, main)
+                SoundManager.setCallActive(false) // game ki awazein bhi normal (unchi) rahein
+                return
+            }
+            // CALL mode: MODE_IN_COMMUNICATION se phone ka echo-canceller sahi kaam karta hai (lekin awaz call volume par).
             am.mode = AudioManager.MODE_IN_COMMUNICATION
             changedAudioMode = true
             applyRoute()
@@ -550,13 +598,14 @@ object VoiceEngine {
             val minBuf = AudioTrack.getMinBufferSize(
                 SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
+            // LOUD mode: MEDIA stream (phone ka speaker, poora media volume). CALL mode: purana call stream.
+            val attrs = AudioAttributes.Builder()
+                .setUsage(if (callMode) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            // Doosron ki awaz "music share" (screen audio capture) mein wapis na jaye (echo)
+            if (Build.VERSION.SDK_INT >= 29) attrs.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)
             track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
+                .setAudioAttributes(attrs.build())
                 .setAudioFormat(
                     AudioFormat.Builder()
                         .setSampleRate(SAMPLE_RATE)
@@ -567,7 +616,7 @@ object VoiceEngine {
                 .setBufferSizeInBytes(maxOf(minBuf, FRAME_SAMPLES * 2 * 8)) // 160 ms: sasti phones par device-level underrun kam
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
-            setPreferred(currentOut?.takeIf { !isBluetooth(it.type) || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO })
+            setPreferred(if (!callMode) currentOut else currentOut?.takeIf { !isBluetooth(it.type) || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO })
             thread = Thread({ loop() }, "voice-play")
             thread.start()
         }

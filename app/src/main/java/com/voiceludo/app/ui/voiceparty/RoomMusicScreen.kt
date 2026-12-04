@@ -239,13 +239,10 @@ private fun LocalMusicPage(editMode: Boolean, onToggleEdit: () -> Unit, onUpload
                         }
                         Spacer(Modifier.width(8.dp))
                         if (editMode) {
-                            Text(
-                                "\u2715", color = Color(0xFFD64545), fontSize = 20.sp, fontWeight = FontWeight.Black,
-                                modifier = Modifier.clickable {
+                            com.voiceludo.app.ui.voiceparty.GameCloseIcon(25.dp, Modifier.clickable {
                                     if (isCur) RoomMusicPlayer.stop()
                                     MusicLibrary.remove(context, s)
-                                }.padding(8.dp)
-                            )
+                                }.padding(8.dp))
                         } else {
                             Box(
                                 Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFCDF3E3)),
@@ -435,12 +432,12 @@ private fun MusicPlayerPanel() {
             Spacer(Modifier.width(40.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("\uD83D\uDD08", fontSize = 16.sp, modifier = Modifier.alpha(0.8f))
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.rmb_speaker_on), null, Modifier.size(14.dp).alpha(0.6f))
             Slider(
                 value = RoomMusicPlayer.volume, onValueChange = { RoomMusicPlayer.volume = it },
                 colors = sliderColors, modifier = Modifier.weight(1f).height(24.dp).padding(horizontal = 6.dp)
             )
-            Text("\uD83D\uDD0A", fontSize = 16.sp, modifier = Modifier.alpha(0.8f))
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.rmb_speaker_on), null, Modifier.size(20.dp).alpha(0.9f))
         }
     }
 }
@@ -510,7 +507,7 @@ fun RoomMusicMini(modifier: Modifier = Modifier, onClose: () -> Unit, onOpenList
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
             )
             Box(Modifier.size(30.dp).clip(CircleShape).clickable { onClose() }, contentAlignment = Alignment.Center) {
-                Text("\u2715", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                com.voiceludo.app.ui.voiceparty.GameCloseIcon(20.dp)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {

@@ -185,22 +185,8 @@ private fun GemIcon(size: Dp) {
     if (url.isNotBlank()) {
         AsyncImage(model = url, contentDescription = null, modifier = Modifier.size(size))
     } else {
-        // Panel mein image na ho to khud bana hua diamond
-        Canvas(Modifier.size(size)) {
-            val w = this.size.width
-            val h = this.size.height
-            val top = Path().apply {
-                moveTo(w * 0.22f, h * 0.08f); lineTo(w * 0.78f, h * 0.08f)
-                lineTo(w, h * 0.38f); lineTo(0f, h * 0.38f); close()
-            }
-            val bottom = Path().apply {
-                moveTo(0f, h * 0.38f); lineTo(w, h * 0.38f); lineTo(w * 0.5f, h); close()
-            }
-            drawPath(top, Brush.verticalGradient(listOf(Color(0xFF9BF3FF), Color(0xFF2EC4FF))))
-            drawPath(bottom, Brush.verticalGradient(listOf(Color(0xFF2EC4FF), Color(0xFF1565D8))))
-            drawLine(Color(0x88FFFFFF), Offset(w * 0.35f, h * 0.38f), Offset(w * 0.5f, h * 0.08f), strokeWidth = w * 0.04f)
-            drawLine(Color(0x88FFFFFF), Offset(w * 0.65f, h * 0.38f), Offset(w * 0.5f, h * 0.08f), strokeWidth = w * 0.04f)
-        }
+        // Panel mein image na ho to game ka apna heera (pf_diamond — wahi jo profile / home par hai)
+        GameGemIcon(size)
     }
 }
 
@@ -355,7 +341,7 @@ fun StickerSheet(
                 Box(
                     Modifier.size(32.dp).clip(CircleShape).background(Color(0x33FFFFFF)).clickable { onDismiss() },
                     contentAlignment = Alignment.Center
-                ) { Text("\u2715", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
+                ) { com.voiceludo.app.ui.voiceparty.GameCloseIcon(18.dp) }
             }
             // 3 tab: Small / Popular / Big (gift ki list teen hisson mein)
             Row(
@@ -417,7 +403,7 @@ fun StickerSheet(
                                         .background(Color(0xFF2A3A63))
                                         .border(2.dp, if (on) Color(0xFF2F9BFF) else Color.Transparent, CircleShape),
                                     contentAlignment = Alignment.Center
-                                ) { Text("\uD83D\uDC65", fontSize = 20.sp) }
+                                ) { SvgaAssetBadge("svga/room_member_group_icon.svga", 34.dp) } // game ka "sab log" icon
                                 Text(
                                     "Everyone", color = if (on) Color.White else Color(0xFFBBC6E0), fontSize = 10.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center

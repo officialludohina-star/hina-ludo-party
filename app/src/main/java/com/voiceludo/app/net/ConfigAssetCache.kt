@@ -113,7 +113,7 @@ object ConfigAssetCache {
     // Pehle woh jo Home / bottom nav / Events par lagti hain, phir baaki.
     private val LOCAL_FIRST = listOf(
         "login_bg_blue.png", "gmail_login_btn.png", "facebook_login_btn.png", "google_login_btn.png",
-        "lobby_bg.png", "mode_select_bg.webp", "ludo_mode_bg.webp", "bg-add-coin.png", "coin-v.png", "plus-coin.webp", "plus.png", "diamond.png",
+        "lobby_bg.png", "mode_select_bg.webp", "ludo_mode_bg.webp", "bg-add-coin.png", "coin-v.png", "plus-coin.webp", "plus.png", "diamond_game.png",
         "shop-cart.png", "setting-icon.webp", "user-icon.png", "2-4-players.png", "team.png",
         "Events.png", "Battle.png", "Chat.png", "Social.png", "selected-light-green-glow-transparent.png",
         "ev_card_chest.webp", "ev_card_vip.webp", "ev_card_tasks.webp", "ev_card_daily.webp", "ev_card_level.webp",

@@ -27,6 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.voiceludo.app.net.RoyalBenefit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -67,6 +72,14 @@ object RoyalStore {
         val s = state
         if (s.level < 1) return false
         val lv = s.levels.firstOrNull { it.level == s.level } ?: return false
+        return lv.benefits.any { it.id == id }
+    }
+
+    // Kisi bhi Royal level (doosre user ka bhi) ko yeh fayda milta hai? (room chat mein Shining Nickname wagaira)
+    fun levelHas(level: Int, id: String): Boolean {
+        if (level < 1) return false
+        val lv = state.levels.firstOrNull { it.level == level.coerceAtMost(5) }
+            ?: return when (id) { "shining" -> level >= 4; else -> false } // list abhi nahi aayi: server ka default
         return lv.benefits.any { it.id == id }
     }
 
@@ -159,10 +172,7 @@ fun RoyalLevelScreen(navController: NavController) {
                 "Royal Level", color = RoyalTitle, fontSize = 26.sp, fontWeight = FontWeight.Black,
                 modifier = Modifier.align(Alignment.Center)
             )
-            Text(
-                "\u2715", color = RoyalTitle, fontSize = 28.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).clickable { navController.safePop() }
-            )
+            com.voiceludo.app.ui.voiceparty.GameCloseIcon(35.dp, Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).clickable { navController.safePop() })
         }
 
         if (royal.levels.isEmpty()) {
@@ -201,7 +211,8 @@ private fun RoyalPages(royal: RoyalState) {
                 onPrev = { scope.launch { pager.animateScrollToPage(page - 1) } },
                 onNext = { scope.launch { pager.animateScrollToPage(page + 1) } }
             )
-            RoyalBenefitGrid(info)
+            if (info.level == royal.level && royal.keepUntilMs > 0L) RoyalKeepCard(royal)
+            RoyalBenefitGrid(info, royal.level)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -211,7 +222,8 @@ private fun RoyalPages(royal: RoyalState) {
 private fun RoyalBanner(info: RoyalLevelInfo, royal: RoyalState, canPrev: Boolean, canNext: Boolean, onPrev: () -> Unit, onNext: () -> Unit) {
     val reached = royal.level >= info.level
     Box(
-        Modifier.fillMaxWidth().height(230.dp).background(Brush.verticalGradient(royalBannerColors(info.level)))
+        Modifier.fillMaxWidth().height(if (info.level == royal.level && royal.untilMs > 0L) 250.dp else 230.dp)
+            .background(Brush.verticalGradient(royalBannerColors(info.level)))
     ) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(18.dp))
@@ -239,6 +251,20 @@ private fun RoyalBanner(info: RoyalLevelInfo, royal: RoyalState, canPrev: Boolea
                         },
                         color = Color(0xFFD4EE72), fontSize = 13.sp, fontWeight = FontWeight.Black
                     )
+                    // Waqt wala Royal (admin / Official ne 12h / 24h ... ke liye lagaya): kitna waqt bacha. Waqt poora = server khud hata deta hai.
+                    if (info.level == royal.level && royal.untilMs > 0L) {
+                        var now by remember { mutableStateOf(System.currentTimeMillis()) }
+                        LaunchedEffect(royal.untilMs) {
+                            while (true) {
+                                now = System.currentTimeMillis()
+                                kotlinx.coroutines.delay(30_000L)
+                            }
+                        }
+                        Text(
+                            "\u23F3 Ends in " + royalLeftText(royal.untilMs - now),
+                            color = Color(0xFFFFD84A), fontSize = 13.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -257,14 +283,63 @@ private fun RoyalBanner(info: RoyalLevelInfo, royal: RoyalState, canPrev: Boolea
     }
 }
 
+// Maintenance: "Keep Royal 1 — buy 2,250 points (~25,700 diamonds) by 3 Mar 2027" + patti (kitne ho gaye)
 @Composable
-private fun RoyalBenefitGrid(info: RoyalLevelInfo) {
+private fun RoyalKeepCard(royal: RoyalState) {
+    val left = royal.keepUntilMs - System.currentTimeMillis()
+    val days = (left / 86_400_000L).coerceAtLeast(0L)
+    val date = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.ENGLISH).format(java.util.Date(royal.keepUntilMs))
+    val done = royal.keepNeed > 0L && royal.keepHave >= royal.keepNeed
+    val warn = !done && days <= 30
+    val nf = java.text.NumberFormat.getIntegerInstance(java.util.Locale.US)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (warn) Color(0x66B3261E) else Color(0x44000000)).padding(12.dp)
+    ) {
+        Text(
+            if (done) "\u2705 Royal ${royal.level} kept for the next ${royal.keepDays} days" else "\u23F3 Keep Royal ${royal.level}: $days days left (until $date)",
+            color = if (done) Color(0xFF9BFFC8) else if (warn) Color(0xFFFFD0C8) else Color(0xFFFFD84A),
+            fontSize = 14.sp, fontWeight = FontWeight.Black
+        )
+        if (royal.keepNeed > 0L) {
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(9.dp)).background(Color(0x55000000))) {
+                val f = (royal.keepHave.toFloat() / royal.keepNeed.toFloat()).coerceIn(0f, 1f)
+                if (f > 0f) Box(Modifier.fillMaxWidth(f).height(18.dp).clip(RoundedCornerShape(9.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFFFE27A), Color(0xFFE0A100)))))
+                Text("${nf.format(royal.keepHave.coerceAtMost(royal.keepNeed))} / ${nf.format(royal.keepNeed)} points",
+                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
+            }
+            Spacer(Modifier.height(6.dp))
+            val moreD = (royal.keepNeedD - royal.keepHaveD).coerceAtLeast(0L)
+            Text(
+                if (done) "Done! A new ${royal.keepDays}-day round starts on $date."
+                else "Buy about ${nf.format(moreD)} more diamonds (or coins) before $date to keep your Royal. " +
+                    "If not, the crown is removed.",
+                color = Color(0xFFE8FBEF), fontSize = 12.5.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoyalBenefitGrid(info: RoyalLevelInfo, myLevel: Int) {
+    var open by remember { mutableStateOf<RoyalBenefit?>(null) }
+    open?.let { b -> RoyalBenefitDialog(b, myLevel) { open = null } }
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         info.benefits.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 for (b in row) {
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        RemoteArt(royalIconUrl(b.id), Modifier.size(62.dp), ContentScale.Fit)
+                    Column(Modifier.weight(1f).clickable { open = b }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(62.dp)) {
+                            RemoteArt(royalIconUrl(b.id), Modifier.size(62.dp).alpha(if (b.ready) 1f else 0.45f), ContentScale.Fit)
+                            // Jo fayda abhi game mein nahi bana: "Soon" (dikhta hai magar kisi ko nahi milta)
+                            if (!b.ready) Text(
+                                "Soon", color = Color(0xFF3A2800), fontSize = 10.sp, fontWeight = FontWeight.Black,
+                                modifier = Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFFFD84A)).padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
                         Spacer(Modifier.height(6.dp))
                         Text(
                             b.name, color = Color(0xFFE8FBEF), fontSize = 14.sp, fontWeight = FontWeight.Black,
@@ -275,6 +350,53 @@ private fun RoyalBenefitGrid(info: RoyalLevelInfo) {
                 // Aakhri adhuri row mein khali jagah (taake icons barabar chaurai mein rahen)
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
+        }
+    }
+}
+
+// "23h 10m" / "2d 5h" / "8m" — waqt wale Royal ka bacha hua waqt
+internal fun royalLeftText(leftMs: Long): String {
+    val totalMin = (leftMs.coerceAtLeast(0L) / 60_000L)
+    val h = totalMin / 60
+    val m = totalMin % 60
+    return when {
+        h >= 48 -> "${h / 24}d ${h % 24}h"
+        h > 0 -> "${h}h ${m}m"
+        totalMin > 0 -> "${m}m"
+        else -> "less than a minute"
+    }
+}
+
+// Fayde par tap: icon, naam, kya milta hai, kis Royal se, aur mere liye chalu hai ya nahi
+@Composable
+private fun RoyalBenefitDialog(b: RoyalBenefit, myLevel: Int, onDismiss: () -> Unit) {
+    val active = RoyalStore.has(b.id)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0xFF1F8A63), Color(0xFF0F5A40))))
+                .border(2.dp, Color(0xFFFFD84A), RoundedCornerShape(22.dp)).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            RemoteArt(royalIconUrl(b.id), Modifier.size(84.dp), ContentScale.Fit)
+            Spacer(Modifier.height(8.dp))
+            Text(b.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(b.desc.ifBlank { b.name }, color = Color(0xFFE8FBEF), fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 19.sp)
+            Spacer(Modifier.height(12.dp))
+            if (b.from > 0) Text("Unlocks at Royal ${b.from}", color = Color(0xFFFFD84A), fontSize = 13.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.height(6.dp))
+            if (!b.ready) Text(
+                "\u23F3 Coming soon — not in the game yet",
+                color = Color(0xFFFFD84A), fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+            ) else Text(
+                if (active) "\u2705 Active for you" else if (myLevel < 1) "\uD83D\uDD12 Locked — get a Royal level to use it" else "\uD83D\uDD12 Not in your Royal level",
+                color = if (active) Color(0xFF9BFFC8) else Color(0xFFFFC0B8), fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x55FFFFFF)).clickable { onDismiss() }
+                    .padding(horizontal = 26.dp, vertical = 8.dp)
+            ) { Text("OK", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
         }
     }
 }

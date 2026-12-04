@@ -123,3 +123,160 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
 - PK board (4 player) mein har seat ke neeche wala gift count pill chhota: icon 14 -> 10 dp, number 12 -> 9 sp,
   min chaurai 52 -> 36 dp, upar-neeche ki padding hata di. Ab neeche wali DP ke upar nahi chadhta.
 - Gift Scoring aur PK Result screen ka pill pehle jaisa (badla nahi). Size badalna ho to PkBattleUi.kt > PkPillBody (compact).
+
+## NAYA (3 Dec 2026 — raat 11 baje): Official Panel mein VIP / coins / deals, Royal waqt ke saath, Total users, DP fix
+
+### Official Panel (/official-panel#k=... — admin ka diya hua link)
+- Diamonds ke saath ab **Coins** bhi daalo / nikalo (jaldi wale buttons: 100 se 10,000 diamonds, 10K se 10M coins).
+- **Game ki deals**: jo packs game ki shop mein hain (6 coins packs, 6 diamonds packs, VIP Knight / Baron) wahi panel mein — ek tap + confirm = user ki ID mein.
+- **Royal 1-5, har Royal ke neeche waqt**: 12 ghante / 24 ghante / 48 ghante / 3 din / 7 din / 30 din / Hamesha. Laga hua Royal "bacha: 23 ghante 10 min" dikhata hai.
+- **VIP Knight / Baron** waqt ke saath (12h se 30 din), "Hatao" bhi.
+- Sab kaam admin ke Official log mein (Coins, VIP, Deal bheji bhi).
+
+### Royal ka waqt (royal_timed.go)
+- Waqt poora hote hi Royal khud hat jata hai (har 30 sec check). User ke apne kharide hue Royal points wapas aa jate hain (beech mein kharide hon to wo bhi).
+- Royal 3 se neeche aaya to GIF / video DP khud hat jati hai. User online ho to app aur room mein foran.
+- Admin > User Control (/admin/user) mein bhi Royal ke neeche waqt ke buttons, VIP ghanton mein (12 / 24 / 48 ghante) ya din.
+- API: POST /admin/api/user/royal {"game_id","level","hours"} (hours 0 = hamesha), POST /admin/api/user/vip {"game_id","tier","hours"}.
+- App: Royal screen par "⏳ Ends in 23h 10m" (royal_state mein "until").
+
+### Admin Dashboard: Total users
+- Dashboard ke upar: Total users (game mein kul accounts), Online abhi, Naye (24 ghante), Naye (12 ghante). Refresh button.
+- GET /admin/api/users/count (Mongo mein sirf ginti / Firestore count query — har account padha nahi jata, 30 sec cache).
+
+### DP "server busy" fix
+- Photo ab bhi MongoDB / Firestore mein NAHI jati — DB mein sirf chhota link (~50 characters). Koi limit nahi, jitni baar chaho DP badlo.
+- Masla imgbb ki rate limit thi. Ab: IMGBB_API_KEY mein kai keys (comma se), baari baari; sab fail = freeimage.host (FREEIMAGE_API_KEY ho to) phir catbox.moe (bina key). Room chat photo backup litterbox par 24 ghante.
+- App: upload fail (network / server) ho to app khud 2 dafa aur koshish karti hai; DP 512px (pehle 720) — chhoti file, jaldi upload.
+
+### DM voice (pichle zip ka backend fix yahan bhi)
+- Voice clip upload ki apni hadd 480 MB (pehle gift chunks wali 380 MB par ruk jata tha). Rukne par Railway log mein "dm_voice: upload blocked" + size.
+
+## NAYA (3 Dec 2026 — raat 11:15): DP Firebase Storage mein, purani DP delete
+- FIREBASE_STORAGE_BUCKET set ho to DP (profile photo, room photo, GIF DP) Firebase Storage mein jati hai. MongoDB / Firestore mein photo KABHI nahi — account mein sirf link (~200 characters).
+- DP badli ya hati (user khud, admin New Users se, Royal 3 se neeche aane par GIF DP) to PURANI photo Firebase se foran delete. Room photo badli / hati to purani room photo bhi delete. Room ki alag photo ya profile DP wahi ho to nahi mitti.
+- Har upload ka naya naam, is liye phone par purani DP cache mein nahi atakti.
+- Firebase fail ho to DP imgbb -> catbox par (DP kabhi nahi rukti; un ki purani photo delete nahi ho sakti).
+- Room chat ki 24 ghante wali photo Firebase mein nahi (imgbb / litterbox par khud mitti hai).
+- Code: firebase_storage.go (+ storage.go, media_fallback.go mediaForget -> fbForget).
+
+## NAYA (3 Dec 2026 — raat 11:45): Admin mein har kaam alag + room photo fix
+- Naya page /admin/manage: upar 7 alag button — 👥 Users, 🚫 Ban, 💎 Diamonds, 🪙 Coins, 👑 Royal, 🎖 VIP, 📷 Photo. Har button par sirf wahi kaam.
+  Game ID ek baar likho, tab badlo to wahi user rehta hai. Dashboard par bhi har kaam ka alag card (seedha usi hisse par khulta hai).
+- Ban tab mein banned accounts ki list + Unban.
+- 📷 Photo check: har photo server (Firebase, har imgbb key, catbox, litterbox) par test photo bhej kar batata hai kaun chal raha hai, kaun nahi, aur kyun.
+- Room photo fix (app): gallery ki asal photo 3MB se bari ya HEIC hoti thi to server mana kar deta tha. Ab room photo bhi DP jaisi 512px JPEG ban kar jati hai. Profile DP mein HEIC bhi.
+
+## NAYA (4 Dec 2026 — raat 2 baje): Room ki awaz unchi (media speaker), Play payment ki wajah
+- Room / game mein bolne walon ki awaz ab MEDIA speaker se, media volume par (pehle call stream par thi — kai phones par bahut dheemi).
+  Volume button ab media ka (pehle "Ring" badalta tha). Headphone / bluetooth lage hon to awaz wahin. Echo-canceller + noise-suppressor mic par ab bhi.
+  Kisi phone par echo aaye to purana call mode: voice_prefs "call_mode" = true (VoiceEngine.callMode).
+- DM voice clip room ke dauran bhi media par (unchi).
+- Shop: price par tap se Play ka payment na khule to ab saaf wajah: Play se connect nahi / pack Play Console mein nahi (product ID ke saath) /
+  abhi load ho raha. Play se connection / product list fail ho to app khud 5 dafa dobara koshish karti hai.
+- Local qeemat (Rs / AED ...) Google Play khud deta hai — Play Console mein products ban jayein to shop par wahi dikhti hai (code pehle se).
+  Play Console product IDs: vl_c1 ... vl_c6 (coins), vl_d1 ... vl_d6 (diamonds), vl_vip_knight, vl_vip_baron.
+
+## NAYA (4 Dec 2026 — raat 2:30): Room chat photo bhi Firebase mein
+- FIREBASE_STORAGE_BUCKET set ho to room chat ki photo bhi Firebase Storage mein ("chat/<mitne-ka-waqt>-..."). Har 30 min purani (24 ghante wali) khud delete — DB mein koi record nahi.
+- Firebase fail ho to pehle jaisa imgbb -> litterbox.
+- App: room chat photo zyada se zyada 1280px (chhoti file, jaldi upload).
+
+## NAYA (4 Dec 2026 — raat 2:45): Gaadi (Royal Vehicle) entry sirf ek baar, neeche wali patti nahi
+- Room mein gaadi ab EK baar guzarti hai — SVG ka 6 sec chakkar dohraya nahi jata (pehle 6 sec baad gaadi thori si dobara aa kar jati thi).
+  AssetSvgAnim(once = true): lambi animations repeatCount="1" fill="freeze".
+- Gaadi ke neeche wali sunehri "<naam> entered the room" patti hata di. Gaadi lagi ho to default entry patti bhi nahi —
+  sirf user ki lagayi hui cheez (Entry Effects se khud koi banner chuna ho to wo gaadi ke saath chalta hai).
+- Royal Vehicle preview bhi room jaisa (ek baar, Replay se dobara).
+
+## NAYA (4 Dec 2026 — raat 3:30): Ludo Skin (Dice / Token / Bubble / Theme) + Gold Chest ke tukde
+- Store > Ludo Skin ab khulta hai: 4 hisse isi tarteeb se — Dice, Token, Bubble, Theme.
+- Har skin ke chhote hare tukde (fragments) Events ke Gold Chest se nikalte hain (har chest mein 2, admin Settings: ev_chest_frags).
+  20 tukde poore (skin_frag_need) = Unlock, skin hamesha ke liye user ka.
+- Dice: game mein lagana "Coming soon" (har dice par SOON). Dice par tap = preview: dice screen par pada, us par tap = 6 aane wali animation (svga).
+- Theme: abhi LOCKED (tukde bhi nahi nikalte). Settings skin_board_open = 1 se khulega.
+- Kis kism ke tukde nikalein: skin_drop_kinds (default dice,token,bubble).
+- Chest kholne par "Fragments found!" popup (tukda, x2, 7/20, View).
+- Server: skins.go (collection skinFrags), WS skins_get / skins_unlock; events.go chest claim mein frag_id / frag_n.
+- App: LudoSkinScreen.kt, net/SkinStore.kt, assets/skins/ (70 files: <id>.png, <id>_frag.png, <id>_fx.svga).
+
+## NAYA (4 Dec 2026 — subah 4 baje): Royal ke fayde (samjhane wali line) + 3 mahine ki maintenance
+- Royal screen: har fayde (icon) par tap = kya milta hai, kis Royal se, aur "Active for you" / "Locked". (server royal.go royalBenefitDesc)
+- MAINTENANCE (royal_keep.go): Royal aakhri deal (shop / Play se coins, diamonds, VIP) se 90 din chalta hai; har nayi deal = phir 90 din.
+  90 din koi deal nahi = crown hat jata hai (points 0, GIF DP bhi), User Control log mein "royal_expired".
+  Royal screen par "Royal valid until ... (N days left)" + deal lene ki hidayat (30 din se kam = laal).
+  Admin / Official ka "Hamesha" Royal = maintenance nahi. Waqt wala (12h / 24h) apne waqt par. Purane Royal ka 90 din ab se shuru.
+  Settings: royal_keep_days (default 90, 0 = band).
+- Fayde jo ab sach mein Royal se band / khulte hain:
+  Photo Enlarge (pehle se), GIF Profile Photo R3 (pehle se), Dynamic Room Photo R4 (pehle se), Longer Bio (pehle se), Room Entry Effects (pehle se),
+  NAYE: Enter the Full Room (bhare room mein bhi andar, 60 tak), Room Access Protection R5 (admin kick / ban nahi kar sakte, sirf owner),
+  Voice Messaging R4 (DM voice sirf R4/R5 — Settings royal_gate_voicemsg = 0 se sab ke liye), Shining Nickname R4 (room chat mein naam sunehri chamak).
+- Kisi fayde ka darwaza kholna ho (sab ke liye): Settings royal_gate_<id> = 0 (jaise royal_gate_roomprotect = 0).
+
+## NAYA (4 Dec 2026 — subah 4:30): Apni Profile Royal ke hisaab se + 2 fayde hataye
+- Royal ke fayde se HATAYE: Exclusive Gallery, Royal App Icon (list, naam, line aur icons — royal/ic_gallery.png, ic_appicon.png delete).
+- Apni Profile (DP tap) naye design mein: upar hara banner + beech mein DP (frame samet), naam, ID copy, crown | flag | gender, bio;
+  baayein Store (shirt) button, daayein Edit (photo / naam / country / gender / bio).
+  Cards: Level | Game (Total, Win Rate, League Current / Highest) | Achievements (Royal Level, Gifts) | Social (Chat room + Enter Room).
+- Royal ke hisaab se design (RoyalProfileUi.kt, sab Canvas se bana): R0 saada, R1 rose-gold, R2 silver-blue + patte, R3 purple-gold + crest,
+  R4 emerald-gold + bara crest + chalti chamak + banner par roshni / taare + naam neeli chamak, R5 laal-gold + sab kuch + jhilmilate taare + naam sunehri chamak.
+- Jo cheezein game mein nahi (Favorite Dice, Nameplates, Badges) — profile par nahi.
+
+## NAYA (4 Dec 2026 — subah 4:45): Maintenance ab har Royal ke liye points (diamonds) kharidne se
+- Har Royal ko 90 din chalane ke liye utne din mein kam se kam itne Royal points KHARIDNE: R1 2,250 (~25,700 diamonds), R2 6,300 (~72,000),
+  R3 45,000, R4 90,000, R5 150,000 (default = level ki hadd ka 30%; Settings royal_keep_pts_1 .. royal_keep_pts_5). Chhoti ek deal se kuch nahi.
+- 90 din poore: points poore = agle 90 din (ginti 0 se); nahi = crown hat jata hai. Upar ka Royal milte hi naya chakkar.
+- App Royal screen: "Keep Royal 2: 41 days left" + patti (1,200 / 6,300 points) + "aur ~58,000 diamonds kharido".
+
+## NAYA (4 Dec 2026 — subah 5 baje): Profile design zyada asli (dhaat jaisa) + shirt menu + Profile Card banner
+- Card borders ab do-tehi dhaat (gehra -> roshan -> gehra), andar roshni ki lakeer, card ke neeche saaya; gem tarashe hue (facets + sitara chamak + sunehri bezel);
+  R2+ kono par sunehri bel (filigree), R3+ teen-tehi crest; patti (ribbon) par chamak + R3+ sunehri kinari.
+- Upar ka banner: user ka laga hua Profile Card (chalta hua) — warna hara pattern. Ek waqt mein ek hi card (server pehle se).
+- Close: game ka apna pf_close icon. Shirt button = menu: Profile Card / Avatar Frame / Ludo Skin. Pencil = wahi purani photo + frame wali screen.
+- Jhanda aur gender par tap = badlo; naam / bio par tap = badlo.
+
+## NAYA (4 Dec 2026 — subah 5:15): Doosre user ki profile bhi wahi Royal design
+- Kisi ki profile kholo (room / list mein DP tap): upar us ka Profile Card banner (chalta hua), DP + frame (tap = badi photo, Photo Enlarge),
+  naam us ke Royal ke hisaab se chamakta (R4 neela, R5 sunehra), ID copy, Royal / VIP / Official badge, level, jhanda, gender, bio;
+  baayein "..." (Delete dost / Report), upar daayein game ka close icon.
+- Cards us ke Royal level ke design mein (sab ko wahi animation): Game (Total, Win Rate, League), Achievements (Royal Level, Gifts),
+  Social (us ka Chat room + Enter Room). Neeche Message / Add Friend.
+- Server user_profile ab "card" (laga hua Profile Card) aur "room" (us ka apna room) bhi bhejta hai.
+- Favorite Dice / Badges / Nameplates / Supported Room nahi (game mein nahi).
+
+## NAYA (4 Dec 2026 — subah 5:20): Profile par game wala chalta hua (SVGA) Royal crown
+- Apni aur doosre ki profile par Royal crown ab wahi SVGA (svga/r1..r5 / admin panel ka crown) jo room / chat mein chalta hai (RoyalCrownLive), PNG nahi.
+
+## NAYA (4 Dec 2026): Royal SVGA alag folder + foran dikhna
+- Royal / VIP ki SVGA ab app/src/main/assets/svga_royal/ (r1..r5, royalN_congrats, royal_entry_r3..5, vip_knight_tag, vip_baron_tag).
+  Game ki baaki SVGA app/src/main/assets/svga/ mein hi.
+- RoyalCrownLive: admin ne apna crown na chuna ho to seedha app ka crown (download nahi). App khulte hi crown 1..5 + VIP tags pehle se decode (RoyalSvgaPreload).
+## NAYA (4 Dec 2026 — subah 5 baje): Royal fayde — "Soon" nishan + Home SVGA foran
+- Royal screen par har level ke fayde wahi jo us level ke hain (server royalHas — ek level ko doosre ka fayda nahi milta).
+- Jo fayde abhi game mein bane hi nahi (Display on Top, Priority Ranking, Customer Service, Recharge Ticket, Pin Friends, Mic Wave,
+  Gift Slide, Send Photos, Gift Broadcast, Announcement Image, More Name Changes, Birthday Gift, Reward Tower) par "Soon" — halka icon,
+  tap par "Coming soon". Server royal_state mein har fayde ke saath "ready". Settings royal_ready_<id> = 1 / 0 se khol / band.
+- Photo Enlarge ki line theek: "Tap anyone's profile photo to see it bigger" (Royal wala doosron ki DP bari dekh sakta hai).
+- App: Home ke 6 SVGA (5 mode card + chand-taare) app khulte hi pehle se tayyar (SvgaMem) — Home khulte hi foran chalte hain.
+
+## NAYA (4 Dec 2026 — subah 5 baje): Neeche ke bataan (Events / Battle / Chat / Social)
+- Icon bare: 46dp -> 58dp (dabba 78x57 -> 90x68). Home aur Chat / Social dono par.
+- Tap ka asar (navTapFx): dabate hi andar dabta hai, chhorte hi uchhal kar wapas, peeche sunehri roshni ka chhalla. Click awaaz foran, screen 120ms baad.
+- Home par bataan ke peeche ki kaali patti hata di; naam par halka saya (har background par parha jaye).
+
+## NAYA (4 Dec 2026 — subah 5:15): Nakli icon hata kar game ke apne icon
+- Naya GameIcons.kt: GameCloseIcon (pf_close), GameGemIcon (pf_diamond), GameCoinIcon (coin-v), IconText (likhai ka 💎 -> game ka heera).
+- 29 jagah "✕" akshar ki jagah game ka close icon (Gifts sheet, Royal Level, Room Themes, Room Users, Share, Lock, Music, PK, Trophy,
+  Events, Login, Shop, Report, Team / Mode screens waghera).
+- Gifts sheet: banaya hua (Canvas) heera hata kar game ka heera; "Everyone" ka 👥 -> game ka group SVGA.
+- 💎 emoji -> game ka heera: Room club fee / Join Club / upgrade dialog, Room Themes, Soon shop, Trophy list.
+- 👑 -> game ka Royal crown (Shop tab, PK winner); 🏆 -> room trophy; 🎁 -> game ka gift; music volume 🔈🔊 -> game ka speaker.
+- Default heera (admin ne gemPill na lagaya ho): assets/img/diamond_game.png (pehle img/diamond.png jo project mein thi hi nahi).
+
+## NAYA (4 Dec 2026 — subah 5:30): Ludo Skin screen naya design (shelf wala)
+- Upar: heere (game ka heera + ginti + "+" = Diamond shop), "?" (skin kaise milti hai), game ka close.
+- Bari tab patti: Dice / Token / Bubble / Theme — har tab par game ki classic tasveer; chuna hua roshan hara.
+- Chhanti: All / Owned / Collecting (jin ke tukde jama ho rahe). Beech mein teer wali patti par section ka naam.
+- Har qatar 4 card (Theme 3) hari shelf par: upar naam ki neeli patti, roshan neela dabba, neeche tukdon ki patti; khuli hui par "Owned".
+- Tap = popup: neeli ribbon par naam, kirnon wala roshan dabba, bari skin, kone mein ▶ — dabao to 6 aane wali animation (dice);
+  dono taraf game ke teer (agla / pichhla), neeche haal (tukde 7 / 20) aur peela button (Unlock / Locked / In use).

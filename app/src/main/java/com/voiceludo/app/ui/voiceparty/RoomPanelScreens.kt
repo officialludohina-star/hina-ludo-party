@@ -352,7 +352,7 @@ private fun RsButton(label: String, filled: Boolean, modifier: Modifier = Modifi
             .padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (filled) Color(0xFF3A2600) else PnGold, fontSize = 14.sp, fontWeight = FontWeight.Black)
+        IconText(label, color = if (filled) Color(0xFF3A2600) else PnGold, fontSize = 14.sp, fontWeight = FontWeight.Black)
     }
 }
 
@@ -483,7 +483,7 @@ private fun RsProfileTab(info: ServerMessage.PartyInfo, onEditPhoto: () -> Unit)
                 }
                 RsDivider(Modifier.padding(vertical = 8.dp))
                 Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFF2F7FC9)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                    Text(
+                    IconText(
                         if (info.fee > 0) "\uD83D\uDC8E ${info.fee} to join" else "Free to join",
                         color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black
                     )
@@ -1042,7 +1042,7 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                                     fontSize = com.voiceludo.app.ui.common.cfgFont("rmSetRowFee", 15).sp,
                                     fontWeight = FontWeight.Black, modifier = Modifier.weight(1f)
                                 )
-                                Text("\uD83D\uDC8E ${info.fee}", color = Color(0xFF1CA7E8), fontSize = 15.sp, fontWeight = FontWeight.Black)
+                                IconText("\uD83D\uDC8E ${info.fee}", color = Color(0xFF1CA7E8), fontSize = 15.sp, fontWeight = FontWeight.Black)
                                 Spacer(Modifier.width(8.dp))
                                 Text("\u25B6", color = StAccent, fontSize = 13.sp)
                             }

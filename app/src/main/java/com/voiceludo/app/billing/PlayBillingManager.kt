@@ -62,6 +62,13 @@ object PlayBillingManager {
     // Server ko bheji gayi purchase tokens, product ke hisaab se (ok aane par consume karne ke liye)
     private val pendingTokens = mutableMapOf<String, String>()
 
+    // Payment sheet na khule to wajah batane ke liye: Play se connection / product list ka aakhri jawab
+    @Volatile private var setupCode = -99          // -99 = abhi jawab nahi aaya
+    @Volatile private var queryCode = -99
+    @Volatile private var missingIds: Set<String> = emptySet() // Play Console mein na mile / active nahi
+    private var connectTries = 0
+    private var queryTries = 0
+
     private val purchaseListener = PurchasesUpdatedListener { result, purchases ->
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> purchases?.forEach { verify(it) }
@@ -101,11 +108,15 @@ object PlayBillingManager {
     private fun connect(c: BillingClient) {
         c.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
+                setupCode = result.responseCode
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    connectTries = 0
                     queryProducts(c)
                     restorePurchases(c)
                 } else {
-                    post { notice = "Could not connect to Google Play" }
+                    android.util.Log.w("PlayBilling", "setup failed: ${result.responseCode} ${result.debugMessage}")
+                    // Thori der baad dobara (Play Store update / network) — 5 dafa tak
+                    if (connectTries++ < 5) main.postDelayed({ if (c.connectionState == BillingClient.ConnectionState.DISCONNECTED) connect(c) }, 4000L * connectTries)
                 }
             }
             override fun onBillingServiceDisconnected() {
@@ -125,8 +136,17 @@ object PlayBillingManager {
         }
         val params = QueryProductDetailsParams.newBuilder().setProductList(items).build()
         c.queryProductDetailsAsync(params) { result, list ->
-            if (result.responseCode != BillingClient.BillingResponseCode.OK) return@queryProductDetailsAsync
+            queryCode = result.responseCode
+            if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                android.util.Log.w("PlayBilling", "product query failed: ${result.responseCode} ${result.debugMessage}")
+                if (queryTries++ < 5) main.postDelayed({ if (c.isReady) queryProducts(c) }, 4000L * queryTries)
+                return@queryProductDetailsAsync
+            }
+            queryTries = 0
             val map = list.associateBy { it.productId }
+            val miss = ids.filter { it !in map.keys && it !in details.keys }.toSet()
+            missingIds = miss
+            if (miss.isNotEmpty()) android.util.Log.w("PlayBilling", "Play Console mein nahi mile / active nahi: $miss")
             post {
                 details = details + map
                 prices = prices + map.mapNotNull { (id, pd) -> pd.oneTimePurchaseOfferDetails?.formattedPrice?.let { id to it } }
@@ -153,9 +173,19 @@ object PlayBillingManager {
         val c = client ?: return
         val pd = details[productId]
         if (pd == null) {
-            // Play Console mein ye product ID abhi bana / active nahi (ya Play se connect nahi hua) — dobara mangwa lo
-            notice = "This pack is not available on Google Play right now. Please try again in a moment."
-            c.takeIf { it.isReady }?.let { queryProducts(it) }
+            // Payment sheet kyun nahi khula — saaf wajah (Play se connect nahi / product Play Console mein nahi / abhi load ho raha)
+            val ok = BillingClient.BillingResponseCode.OK
+            notice = when {
+                !c.isReady && setupCode == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE ->
+                    "Google Play payments are not available on this phone/account. Update the Play Store and sign in to Google Play."
+                !c.isReady -> "Connecting to Google Play... please try again in a moment."
+                queryCode != ok && queryCode != -99 -> "Google Play error (code $queryCode). Please try again."
+                productId in missingIds ->
+                    "This pack is not on Google Play yet ($productId). Install the app from the Play Store and try again."
+                else -> "Loading Google Play prices... please try again in a moment."
+            }
+            if (c.isReady) queryProducts(c)
+            else if (c.connectionState == BillingClient.ConnectionState.DISCONNECTED) connect(c)
             return
         }
         if (busy) return

@@ -259,7 +259,7 @@ internal object DmVoicePlayer {
         mp = p
         // Room / game ki awaz chal rahi ho (call mode) to clip bhi usi rasta + volume se bajao — warna kai phones par
         // MEDIA awaz call mode mein dab jati hai / bilkul nahi aati.
-        val inCall = VoiceEngine.isRunning
+        val inCall = VoiceEngine.inCallMode // room LOUD (media) mode mein ho to clip bhi media par (unchi)
         val usage = if (inCall) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
         val stream = if (inCall) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC
         try {

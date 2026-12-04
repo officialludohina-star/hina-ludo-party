@@ -92,7 +92,7 @@ internal fun SoonItemButton(
         (if (onClick != null) base.clickable { onClick() } else base).padding(horizontal = 14.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
+        IconText(
             label, color = if (owned && inUse) Color(0xFF5A3A00) else Color.White,
             fontSize = 13.sp, fontWeight = FontWeight.Black
         )
@@ -102,7 +102,7 @@ internal fun SoonItemButton(
         AlertDialog(
             onDismissRequest = { ask = false },
             title = { Text(title, fontWeight = FontWeight.Black) },
-            text = { Text("Buy for $priceText? It will be yours forever and will be put in use right away.") },
+            text = { IconText("Buy for $priceText? It will be yours forever and will be put in use right away.") },
             confirmButton = {
                 TextButton(onClick = { ask = false; BackendClient.soonBuy(id) }) { Text("Buy", fontWeight = FontWeight.Black) }
             },

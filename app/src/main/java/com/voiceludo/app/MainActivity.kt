@@ -134,10 +134,19 @@ class MainActivity : ComponentActivity() {
         val restoredAfterDeath = savedInstanceState != null && !AppProcess.started
         AppProcess.started = true
         super.onCreate(if (restoredAfterDeath) null else savedInstanceState)
+        // Volume button hamesha MEDIA ka (room ke bolne wale ab media speaker par — VoiceEngine LOUD mode).
+        // Pehle khaali screen par button "Ring" ka volume badalta tha. Call mode (voice_prefs call_mode) mein system khud chunta hai.
+        try {
+            if (!getSharedPreferences("voice_prefs", MODE_PRIVATE).getBoolean("call_mode", false)) {
+                volumeControlStream = android.media.AudioManager.STREAM_MUSIC
+            }
+        } catch (_: Exception) {}
         // Share link (https://.../r/<roomId> ya voiceparty://room/<roomId>) se app khuli ho to room yaad rakho
         com.voiceludo.app.net.RoomLink.parse(intent)?.let { com.voiceludo.app.net.RoomLink.pending = it }
         applyImmersiveFullScreen()
         com.voiceludo.app.audio.SoundManager.init(this)
+        // Home ke 6 SVGA (mode cards + chand-taare) aur Royal crown / VIP tag pehle se decode — Home khulte hi foran chalen
+        com.voiceludo.app.ui.voiceparty.SvgaMem.warmStartup(this)
         com.voiceludo.app.net.ClientCache.init(applicationContext)
         AppConfigStore.init(applicationContext)
         com.voiceludo.app.ui.voiceparty.RoyalStore.install()
@@ -378,6 +387,7 @@ class MainActivity : ComponentActivity() {
                             composable("vp_entry_fx") { com.voiceludo.app.ui.voiceparty.EntryEffectsScreen(navController) }
                             composable("vp_profile_cards") { com.voiceludo.app.ui.voiceparty.ProfileCardsScreen(navController) }
                             composable("vp_royal_vehicles") { com.voiceludo.app.ui.voiceparty.RoyalVehiclesScreen(navController) }
+                            composable("vp_ludo_skin") { com.voiceludo.app.ui.voiceparty.LudoSkinScreen(navController) }
                             composable("vp_royal") { RoyalLevelScreen(navController) }
                             // Dost ke saath private chat (Game Friends / Messages / profile ka "Message" button)
                             composable("vp_dm/{gameId}") { entry ->

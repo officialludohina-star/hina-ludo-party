@@ -355,7 +355,7 @@ internal fun HomeWalletPills(coins: Long, diamonds: Long, onCoinClick: () -> Uni
     Spacer(Modifier.width(6.dp))
     Box(modifier = Modifier.homeLayout("gemPill").clickable { SoundManager.playClick(); onGemClick() }) {
         Pill(
-            iconUrl = cfgImg("gemPill", "file:///android_asset/img/diamond.png"),
+            iconUrl = cfgImg("gemPill", "file:///android_asset/img/diamond_game.png"),
             value = BackendClient.diamondsText.ifBlank { formatAmount(diamonds) },
             valueColor = Color(0xFF00e5ff),
             addBg = Color.Transparent,
@@ -425,7 +425,7 @@ private fun TopBar(
 
         Box(modifier = Modifier.homeLayout("gemPill").clickable { SoundManager.playClick(); onGemClick() }) {
             Pill(
-                iconUrl = cfgImg("gemPill", "file:///android_asset/img/diamond.png"),
+                iconUrl = cfgImg("gemPill", "file:///android_asset/img/diamond_game.png"),
                 value = BackendClient.diamondsText.ifBlank { formatAmount(diamonds) },
                 valueColor = Color(0xFF00e5ff),
                 addBg = Color.Transparent,
@@ -639,9 +639,9 @@ private fun BottomNav(tap: (String, () -> Unit) -> Unit, onEvents: () -> Unit = 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.35f))
+            // Peeche ki kaali patti hata di — bataan seedha game ke background par
             .navigationBarsPadding()
-            .padding(top = 10.dp, bottom = 16.dp),
+            .padding(top = 6.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         NavItem(cfgImg("navEvents", "file:///android_asset/img/Events.png"), cfgLabel("navEvents", "Events"), active == "Events", Modifier.homeLayout("navEvents"), cfgFont("navEvents", 12), navKey = "navEvents") { active = "Events"; tap("navEvents") { onEvents() } }
@@ -653,10 +653,15 @@ private fun BottomNav(tap: (String, () -> Unit) -> Unit, onEvents: () -> Unit = 
 
 @Composable
 private fun NavItem(iconUrl: String, label: String, active: Boolean = false, layoutModifier: Modifier = Modifier, fontSp: androidx.compose.ui.unit.TextUnit = 12.sp, badge: Int = 0, navKey: String = "", onClick: () -> Unit = {}) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = layoutModifier.clickable { SoundManager.playClick(); onClick() }) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = layoutModifier.navTapFx { onClick() }) {
         NavIconBox(iconUrl, label, active, badge, navKey)
-        // Naam icon ke bilkul neeche (icon box ki khali patti mein) — screen ke kinare se kat-ta nahi
-        Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp, modifier = Modifier.offset(y = (-6).dp))
+        // Naam icon ke bilkul neeche — kaali patti nahi rahi, isliye halka saya taake har background par parha jaye
+        Text(
+            label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp, modifier = Modifier.offset(y = (-6).dp),
+            style = androidx.compose.ui.text.TextStyle(
+                shadow = androidx.compose.ui.graphics.Shadow(Color(0xDD000000), androidx.compose.ui.geometry.Offset(0f, 2f), 6f)
+            )
+        )
     }
 }
 

@@ -237,7 +237,7 @@ fun TeamLobbyScreen(navController: NavController) {
                 modifier = Modifier.size(width = 44.dp, height = 36.dp).clip(RoundedCornerShape(10.dp))
                     .background(Brush.verticalGradient(listOf(Color(0xFFff7a2a), Color(0xFFc93a0a)))),
                 contentAlignment = Alignment.Center
-            ) { Text("\u2715", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp) }
+            ) { com.voiceludo.app.ui.voiceparty.GameCloseIcon(22.dp) }
         }
     }
 
@@ -279,7 +279,7 @@ private fun FriendsInviteDialog(onDismiss: () -> Unit) {
                 Box(
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp).size(34.dp).clickable { SoundManager.playClick(); onDismiss() },
                     contentAlignment = Alignment.Center
-                ) { Text("\u2715", color = Color(0xFF1f7a5e), fontWeight = FontWeight.Black, fontSize = 24.sp) }
+                ) { com.voiceludo.app.ui.voiceparty.GameCloseIcon(30.dp) }
             }
             if (friends.isEmpty()) {
                 Text(

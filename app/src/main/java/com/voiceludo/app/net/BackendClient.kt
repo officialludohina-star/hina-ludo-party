@@ -164,14 +164,19 @@ data class ShopItem(
 )
 data class ShopOrderRow(val id: String, val label: String, val price: Double, val currency: String, val status: String, val note: String)
 // ---- Royal Level (server: royal.go) — points sirf diamonds kharidne se; fayde server se aate hain ----
-data class RoyalBenefit(val id: String, val name: String)
+data class RoyalBenefit(val id: String, val name: String, val desc: String = "", val from: Int = 0, val ready: Boolean = true) // desc = kya fayda; from = kis Royal se; ready = false: abhi "Soon"
 data class RoyalLevelInfo(val level: Int, val need: Long, val benefits: List<RoyalBenefit>, val congrats: String = "", val crown: String = "", val entry: String = "")
 data class RoyalState(
     val points: Long = 0L,
     val level: Int = 0,
     val next: Long = 7500L, // agla level kholne ke total points; 0 = sab se bara level ho chuka
     val levels: List<RoyalLevelInfo> = emptyList(),
-    val bioMax: Int = 70 // bio ke max characters (server royal.go: 70, "Longer Bio" wale level par 150)
+    val bioMax: Int = 70, // bio ke max characters (server royal.go: 70, "Longer Bio" wale level par 150)
+    val untilMs: Long = 0L, // waqt wala Royal (admin / Official ne 12h / 24h ... ke liye lagaya): kab khatam (ms). 0 = hamesha
+    val keepUntilMs: Long = 0L, // 3 mahine wali maintenance: is waqt tak keepNeed points na kharide to crown hat jayega (ms). 0 = koi had nahi
+    val keepDays: Int = 90,
+    val keepNeed: Long = 0L, val keepHave: Long = 0L,     // maintenance ke points: chahiye / is chakkar mein kharide
+    val keepNeedD: Long = 0L, val keepHaveD: Long = 0L    // wahi diamonds mein (samjhane ke liye)
 )
 
 internal fun parseRoyal(o: JSONObject?): RoyalState {
@@ -184,13 +189,15 @@ internal fun parseRoyal(o: JSONObject?): RoyalState {
             x.optJSONArray("benefits")?.let { b ->
                 for (j in 0 until b.length()) {
                     val y = b.optJSONObject(j) ?: continue
-                    bs.add(RoyalBenefit(y.optString("id"), y.optString("name")))
+                    bs.add(RoyalBenefit(y.optString("id"), y.optString("name"), y.optString("desc"), y.optInt("from"), y.optBoolean("ready", true)))
                 }
             }
             levels.add(RoyalLevelInfo(x.optInt("level"), x.optLong("need"), bs, x.optString("congrats").trim(), x.optString("crown").trim(), x.optString("entry").trim()))
         }
     }
-    return RoyalState(o.optLong("points"), o.optInt("level"), o.optLong("next"), levels, o.optInt("bio_max", 70))
+    return RoyalState(o.optLong("points"), o.optInt("level"), o.optLong("next"), levels, o.optInt("bio_max", 70), o.optLong("until", 0L),
+        o.optLong("keep_until", 0L), o.optInt("keep_days", 90),
+        o.optLong("keep_need", 0L), o.optLong("keep_have", 0L), o.optLong("keep_need_d", 0L), o.optLong("keep_have_d", 0L))
 }
 
 data class ShopState(
@@ -458,7 +465,9 @@ sealed class ServerMessage {
         val royal: Int, val vip: String, val flagName: String, val flagIcon: String, val gender: String,
         val bio: String, val level: Long, val wins: Long, val games: Long, val winRateX10: Long, val relation: String,
         val league: Int = 0, val bestLeague: Int = 0,
-        val officialUser: Boolean = false
+        val officialUser: Boolean = false,
+        val card: String = "",              // laga hua Profile Card (banner)
+        val room: PartyRoomItem? = null      // is user ka apna room (Chat room + Enter Room)
     ) : ServerMessage()
     // Room ki Trophy: kis ne kitne diamonds gifts par kharch kiye (mode "24h" ya "7d")
     data class TrophyRow(val gameId: Long, val name: String, val avatar: String, val amount: Long)
@@ -1204,6 +1213,15 @@ object BackendClient {
         send(JSONObject().put("type", "soon_get"))
     }
 
+    // Ludo Skin: tukde / khule skins (skins.go) aur 20 tukde par unlock
+    fun skinsGet() {
+        send(JSONObject().put("type", "skins_get"))
+    }
+
+    fun skinsUnlock(id: String) {
+        send(JSONObject().put("type", "skins_unlock").put("text", id))
+    }
+
     fun soonBuy(id: String) {
         ClientCache.onFrameChanged()
         SoonStore.busy = id
@@ -1571,25 +1589,34 @@ object BackendClient {
             .writeTimeout(60, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .build()
-        uploadClient.newCall(request).enqueue(object : okhttp3.Callback {
-            override fun onFailure(call: okhttp3.Call, e: IOException) {
-                mainHandler.post { onResult(null, e.message ?: "Upload failed") }
-            }
+        // Photo server thori der busy ho (network / 5xx) to app khud 2 dafa aur koshish karti hai (1.5s, 4s baad) —
+        // user ko "server busy" tab hi dikhta hai jab teeno fail hon. 4xx (GIF Royal 3 se, photo bari) par dobara nahi.
+        val waits = longArrayOf(1500L, 4000L)
+        fun attempt(n: Int) {
+            uploadClient.newCall(request).enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: IOException) {
+                    if (n < waits.size) { mainHandler.postDelayed({ attempt(n + 1) }, waits[n]); return }
+                    mainHandler.post { onResult(null, "Couldn't upload the photo. Check your internet and try again.") }
+                }
 
-            override fun onResponse(call: okhttp3.Call, response: Response) {
-                response.use { resp ->
-                    val text = resp.body?.string()
-                    if (!resp.isSuccessful || text == null) {
-                        mainHandler.post { onResult(null, text ?: "Upload failed (${resp.code})") }
-                        return
-                    }
-                    val resultUrl = try { JSONObject(text).optString("url").ifBlank { null } } catch (e: Exception) { null }
-                    mainHandler.post {
-                        if (resultUrl != null) onResult(resultUrl, null) else onResult(null, "invalid response")
+                override fun onResponse(call: okhttp3.Call, response: Response) {
+                    response.use { resp ->
+                        val text = resp.body?.string()
+                        if (!resp.isSuccessful || text == null) {
+                            if (resp.code >= 500 && n < waits.size) { mainHandler.postDelayed({ attempt(n + 1) }, waits[n]); return }
+                            val msg = text?.trim()?.takeIf { it.isNotEmpty() && it.length < 200 } ?: "Upload failed (${resp.code})"
+                            mainHandler.post { onResult(null, msg) }
+                            return
+                        }
+                        val resultUrl = try { JSONObject(text).optString("url").ifBlank { null } } catch (e: Exception) { null }
+                        mainHandler.post {
+                            if (resultUrl != null) onResult(resultUrl, null) else onResult(null, "invalid response")
+                        }
                     }
                 }
-            }
-        })
+            })
+        }
+        attempt(0)
     }
 
     // DM voice message upload — POST /voice?token=<auth_token>, body = .m4a (AAC) bytes, max ~60 sec.
@@ -1733,7 +1760,7 @@ object BackendClient {
             // cache bharo / badalne wali cheezein invalidate (notify se pehle). Cache mein koi bhi masla ho to bhi message kabhi nahi rukta.
             if (!replay) runCatching { ClientCache.onServerMessage(obj, text) }
             // Profile frames: server ka frame se juda har message FrameStore mein (UI wahin se dekhta hai)
-            mainHandler.post { runCatching { FrameStore.ingest(obj); EntryFxStore.ingest(obj); SoonStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj); MagicStore.ingest(obj); com.voiceludo.app.ui.voiceparty.RestrictStore.ingest(obj) } }
+            mainHandler.post { runCatching { FrameStore.ingest(obj); EntryFxStore.ingest(obj); SoonStore.ingest(obj); SkinStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj); MagicStore.ingest(obj); com.voiceludo.app.ui.voiceparty.RestrictStore.ingest(obj) } }
             when (obj.optString("type")) {
                 "auth" -> {
                     val prevPid = playerId
@@ -2081,7 +2108,12 @@ object BackendClient {
                     obj.optString("frame"), obj.optInt("royal"), obj.optString("vip"), obj.optString("flag_name"),
                     obj.optString("flag_icon"), obj.optString("gender", "male"), obj.optString("bio"),
                     obj.optLong("level", 1), obj.optLong("wins"), obj.optLong("games"), obj.optLong("win_rate_x10"),
-                    obj.optString("relation", "none"), obj.optInt("league"), obj.optInt("best_league"), obj.optBoolean("official_user", false)
+                    obj.optString("relation", "none"), obj.optInt("league"), obj.optInt("best_league"), obj.optBoolean("official_user", false),
+                    obj.optString("card"),
+                    obj.optJSONObject("room")?.let { m ->
+                        ServerMessage.PartyRoomItem(m.optString("room_id"), m.optString("name"), m.optInt("members"), m.optLong("owner_game_id"),
+                            m.optString("avatar"), false, "", m.optBoolean("locked", false), m.optBoolean("official", false))
+                    }
                 )
                 "shop_state" -> ServerMessage.ShopStateMsg(parseShopState(obj))
                 "royal_state" -> ServerMessage.RoyalStateMsg(parseRoyal(obj.optJSONObject("royal")))

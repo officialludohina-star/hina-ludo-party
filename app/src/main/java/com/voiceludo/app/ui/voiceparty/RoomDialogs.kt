@@ -77,7 +77,7 @@ internal fun RoomThemedDialog(title: String, onDismiss: () -> Unit, content: @Co
                     Box(
                         Modifier.align(Alignment.CenterEnd).size(54.dp).clickable { SoundManager.playClick(); onDismiss() },
                         contentAlignment = Alignment.Center
-                    ) { Text("\u2716", color = RdClose, fontSize = 24.sp, fontWeight = FontWeight.Black) }
+                    ) { com.voiceludo.app.ui.voiceparty.GameCloseIcon(30.dp) }
                 }
                 Column(
                     Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp).fillMaxWidth()
@@ -151,7 +151,7 @@ internal fun RoomInputDialog(
 @Composable
 internal fun RoomConfirmDialog(title: String, text: String, okLabel: String, onDismiss: () -> Unit, onOk: () -> Unit) {
     RoomThemedDialog(title, onDismiss) {
-        Text(text, color = RdFieldText, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
+        IconText(text, color = RdFieldText, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
             RoomDialogButton("Cancel", muted = true, modifier = Modifier.width(120.dp)) { onDismiss() }

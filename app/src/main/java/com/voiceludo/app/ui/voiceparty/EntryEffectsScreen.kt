@@ -238,16 +238,22 @@ internal fun soonFxOf(id: String): SoonFx? = if (id.startsWith("fx_")) SoonFxLis
 // unchai 0 -> kuch nazar nahi aata. Ab: layoutParams MATCH_PARENT + img ka size seedha dp (CSS px) mein diya jata hai,
 // is liye vh/% par bharosa hi nahi.
 @Composable
-internal fun AssetSvgAnim(path: String, modifier: Modifier, cover: Boolean = false) {
+internal fun AssetSvgAnim(path: String, modifier: Modifier, cover: Boolean = false, once: Boolean = false) {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val wCss = if (constraints.hasBoundedWidth) "${maxWidth.value}px" else "100%"
         val hCss = if (constraints.hasBoundedHeight) "${maxHeight.value}px" else "100%"
         val fit = if (cover) "cover" else "contain"
-        val html = "<!DOCTYPE html><html><head>" +
+        val head = "<!DOCTYPE html><html><head>" +
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\">" +
             "<style>html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden}" +
-            "img{display:block;width:$wCss;height:$hCss;object-fit:$fit}</style></head>" +
-            "<body><img src=\"$path\"></body></html>"
+            "img{display:block;width:$wCss;height:$hCss;object-fit:$fit}" +
+            "#s{width:$wCss;height:$hCss}#s svg{display:block;width:100%;height:100%}</style></head>"
+        val ctxForAsset = androidx.compose.ui.platform.LocalContext.current
+        // once = true (room mein gaadi): SVG ka lamba (1 sec+) chakkar sirf EK baar chale aur aakhri haalat par ruk jaye —
+        // pehle 6 sec ke baad dobara shuru ho jata tha (gaadi thori si dobara aa kar chali jati thi).
+        val onceSvg = remember(path, once) { if (once) svgPlayOnce(ctxForAsset, path, cover) else null }
+        val html = if (onceSvg != null) "$head<body><div id=\"s\">$onceSvg</div></body></html>"
+        else "$head<body><img src=\"$path\"></body></html>"
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -278,6 +284,26 @@ internal fun AssetSvgAnim(path: String, modifier: Modifier, cover: Boolean = fal
         )
     }
 }
+
+// SVG asset ko "ek baar" wala bana do: jin animations ka dur >= 1 sec aur repeatCount="indefinite" hai unhein
+// repeatCount="1" fill="freeze" (aakhri frame par ruk jao). Chhoti jhatke wali (0.16s vibration) waisi hi chalti rahein.
+internal fun svgPlayOnce(ctx: android.content.Context, path: String, cover: Boolean): String? = try {
+    var svg = ctx.assets.open(path).use { it.readBytes().toString(Charsets.UTF_8) }
+    svg = Regex("""dur="([0-9.]+)(ms|s)"(\s+)repeatCount="indefinite"""").replace(svg) { m ->
+        val v = m.groupValues[1].toDoubleOrNull() ?: 0.0
+        val sec = if (m.groupValues[2] == "ms") v / 1000.0 else v
+        if (sec >= 1.0) "dur=\"${m.groupValues[1]}${m.groupValues[2]}\"${m.groupValues[3]}repeatCount=\"1\" fill=\"freeze\"" else m.value
+    }
+    // XML header hatao aur <svg> ko dabbe ke hisaab se phailao (contain / cover)
+    svg = svg.replace(Regex("""<\?xml[^>]*\?>"""), "")
+    val par = if (cover) "xMidYMid slice" else "xMidYMid meet"
+    svg = Regex("""<svg\b[^>]*>""").find(svg)?.let { m ->
+        var tag = m.value.replace(Regex("""\s(width|height|preserveAspectRatio)="[^"]*""""), "")
+        tag = tag.removeSuffix(">") + " width=\"100%\" height=\"100%\" preserveAspectRatio=\"$par\">"
+        svg.replaceRange(m.range, tag)
+    } ?: svg
+    svg
+} catch (_: Exception) { null }
 
 // Tap par: poori screen par banner chalta hua, beech mein user ka naam (jaise room mein aate waqt dikhega)
 @Composable

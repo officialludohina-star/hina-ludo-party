@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -77,7 +78,7 @@ fun ProfilePageBody(
     onEditGender: () -> Unit,
     onEditBio: () -> Unit
 ) {
-    LaunchedEffect(Unit) { BackendClient.myProfileStats(); com.voiceludo.app.net.LeagueStore.refresh() }
+    LaunchedEffect(Unit) { BackendClient.myProfileStats(); com.voiceludo.app.net.LeagueStore.refresh(); BackendClient.shopGet() }
     // Apni profile par bhi OFFICIAL tag: server ke user_profile jawab se (official_user)
     var isOfficial by remember(gameId) { mutableStateOf(false) }
     DisposableEffect(gameId) {
@@ -89,19 +90,366 @@ fun ProfilePageBody(
         if (gameId > 0) BackendClient.userProfile(gameId, force = true) // Official / Crown / DP badle to 5 min ka intezar nahi
         onDispose { BackendClient.removeListener(l) }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PfHeader(navController)
-        Spacer(Modifier.height(8.dp))
-        PfInfoCard(
-            profile, gameId, frameId, avatarModel, avatarIsDefault, idCopied,
-            onCopyId, onEditPhoto, onEditName, onEditFlag, onEditGender, onEditBio,
-            official = isOfficial
+    // Royal level ke hisaab se poora design (RoyalProfileUi.kt): Royal 0 saada ... Royal 5 sab se shandaar
+    val royal = RoyalStore.state.level.coerceIn(0, 5)
+    // Shirt button: Profile Card / Avatar Frame / Ludo Skin
+    var dressMenu by remember { mutableStateOf(false) }
+    if (dressMenu) PfDressMenu(
+        onDismiss = { dressMenu = false },
+        onPick = { k ->
+            dressMenu = false
+            when (k) {
+                "card" -> navController.safeNavigate("vp_profile_cards") { launchSingleTop = true }
+                "frame" -> onEditPhoto() // wahi purani screen: profile frame + photo
+                else -> navController.safeNavigate("vp_ludo_skin") { launchSingleTop = true }
+            }
+        }
+    )
+    LaunchedEffect(Unit) { BackendClient.soonGet() } // laga hua Profile Card (banner ke liye)
+    Column(Modifier.fillMaxSize().background(Color(0xFFDDF0EA)).verticalScroll(rememberScrollState())) {
+        PfRoyalTop(
+            navController, profile, gameId, frameId, avatarModel, avatarIsDefault, idCopied, onCopyId,
+            onEditPhoto, onEditName, onEditBio, isOfficial, royal, onDress = { dressMenu = true },
+            onEditFlag = onEditFlag, onEditGender = onEditGender
         )
-        PfLeagueCard()
-        PfRoomCard(gameId, navController)
+        RoyalProfileCard(royal) { PfLevelLine() }
+        PfGameCard(royal)
+        PfRoyalBottomCards(royal, gameId, navController)
         Spacer(Modifier.height(28.dp))
     }
 }
+
+// ---------------- Upar: hara banner + DP + naam + ID + crown / flag / gender + bio ----------------
+
+@Composable
+private fun PfRoyalTop(
+    navController: NavController, profile: UserProfile, gameId: Long, frameId: String, avatarModel: Any,
+    avatarIsDefault: Boolean, idCopied: Boolean, onCopyId: () -> Unit, onEditPhoto: () -> Unit,
+    onEditName: () -> Unit, onEditBio: () -> Unit, official: Boolean, royal: Int, onDress: () -> Unit,
+    onEditFlag: () -> Unit = {}, onEditGender: () -> Unit = {}
+) {
+    Box(Modifier.fillMaxWidth()) {
+        // Banner: user ka laga hua Profile Card (chalta hua) — warna gehra hara pattern
+        val pcFile = profileCardFileOf(com.voiceludo.app.net.SoonStore.card)
+        Box(
+            Modifier.fillMaxWidth().height(190.dp).background(
+                Brush.verticalGradient(listOf(Color(0xFF0B4A33), Color(0xFF128556), Color(0xFF1FB574)))
+            )
+        ) {
+            if (pcFile != null) {
+                AssetSvgAnim("profilecard/$pcFile.svg", Modifier.matchParentSize(), cover = true)
+            } else {
+                Canvas(Modifier.matchParentSize()) { drawBannerPattern() }
+            }
+            RoyalBannerFx(royal)
+            // neeche halka saaya taake DP aur card mein mil jaye
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp)
+                .background(Brush.verticalGradient(listOf(Color(0x00000000), Color(0x33000000)))))
+            // X: band karo (game ka apna close icon)
+            Image(
+                painterResource(R.drawable.pf_close), "Close",
+                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 12.dp).size(34.dp)
+                    .clickable { SoundManager.playClick(); navController.safePop() }
+            )
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 138.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // DP (+ laga hua frame)
+            val hasFrame = frameId.isNotBlank() && frameId != FrameCatalog.CLASSIC
+            val slot = if (hasFrame) 108.dp else 96.dp
+            val dp = if (hasFrame) frameFitPhoto(frameId, slot, slot) else 88.dp
+            Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(dp).clip(CircleShape).background(Color(0xFF0D2818))
+                        .then(if (!hasFrame) Modifier.border(3.dp, Brush.linearGradient(royalSkinOf(royal).border), CircleShape) else Modifier)
+                        .clickable { SoundManager.playClick(); onEditPhoto() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    AsyncImage(
+                        model = avatarModel, contentDescription = "avatar",
+                        modifier = Modifier.size(if (avatarIsDefault) dp * 0.7f else dp).clip(CircleShape),
+                        contentScale = if (avatarIsDefault) ContentScale.Fit else ContentScale.Crop
+                    )
+                }
+                if (hasFrame) {
+                    FrameOverlay(frameId, dp)
+                    Box(Modifier.size(dp).clip(CircleShape).clickable { SoundManager.playClick(); onEditPhoto() })
+                }
+            }
+            if (official) { Spacer(Modifier.height(4.dp)); OfficialLogo(height = 22.dp) }
+            Spacer(Modifier.height(6.dp))
+            // Naam: Royal 4 neeli, Royal 5 sunehri chamak
+            val (nameColor, nameGlow) = royalNameStyle(royal, Color(0xFF2E6B5A))
+            Text(
+                profile.name, color = nameColor, fontSize = 21.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = androidx.compose.ui.text.TextStyle(shadow = nameGlow),
+                modifier = Modifier.padding(horizontal = 70.dp).clickable { SoundManager.playClick(); onEditName() }
+            )
+            if (gameId > 0) {
+                Row(Modifier.clickable { SoundManager.playClick(); onCopyId() }, verticalAlignment = Alignment.CenterVertically) {
+                    GameIdLabel(gameId, 16.sp, Color(0xFF3FBF95), FontWeight.Black, prefix = "ID: ")
+                    Spacer(Modifier.width(4.dp))
+                    if (idCopied) Text("\u2713", color = Color(0xFF2BB08C), fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    else Image(painterResource(R.drawable.pf_idcopy), "Copy ID", Modifier.size(16.dp))
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (royal in 1..5) {
+                    RoyalCrownLive(royal, 30.dp, Modifier.clickable { navController.safeNavigate("vp_royal") { launchSingleTop = true } }) // game wala chalta hua (SVGA) crown
+                    Box(Modifier.padding(horizontal = 6.dp).width(1.5.dp).height(16.dp).background(Color(0xFF9CC9BD)))
+                }
+                Box(Modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFF3B6F61)).clickable { SoundManager.playClick(); onEditFlag() }
+                    .padding(horizontal = 6.dp, vertical = 1.dp)) {
+                    Text(profile.flagIcon.ifBlank { "\uD83C\uDF10" }, fontSize = 15.sp)
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.clickable { SoundManager.playClick(); onEditGender() }) { GenderIcon(profile.gender, 24.dp) }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                profile.bio.ifEmpty { "Tap to write your bio" },
+                color = if (profile.bio.isEmpty()) Color(0xFF8FB5A9) else Color(0xFF3B6F61),
+                fontSize = 13.sp, fontStyle = FontStyle.Italic, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 40.dp).clickable { SoundManager.playClick(); onEditBio() }
+            )
+            Spacer(Modifier.height(6.dp))
+        }
+        // Baayein: shirt (Profile Card / Frame / Ludo Skin); Daayein: pencil (wahi purani photo + frame wali screen)
+        Row(Modifier.fillMaxWidth().padding(top = 222.dp, start = 16.dp, end = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            PfRoundIcon(shirt = true) { onDress() }
+            PfRoundIcon(shirt = false) { onEditPhoto() }
+        }
+    }
+}
+
+// Gol button: halka hara, andar shirt ya pencil ka nishan (Canvas se), safed kinari + saaya
+@Composable
+private fun PfRoundIcon(shirt: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).shadow(4.dp, CircleShape).clip(CircleShape)
+            .background(Brush.verticalGradient(listOf(Color(0xFFD4FBEE), Color(0xFF8EDCC0))))
+            .border(2.dp, Color.White, CircleShape).clickable { SoundManager.playClick(); onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(22.dp)) {
+            val w = size.width; val h = size.height
+            val ink = Color(0xFF1E8A66)
+            if (shirt) {
+                val p = Path().apply {
+                    moveTo(w * 0.36f, h * 0.10f); lineTo(w * 0.08f, h * 0.24f); lineTo(w * 0.0f, h * 0.48f); lineTo(w * 0.2f, h * 0.54f)
+                    lineTo(w * 0.22f, h * 0.94f); lineTo(w * 0.78f, h * 0.94f); lineTo(w * 0.8f, h * 0.54f); lineTo(w * 1f, h * 0.48f)
+                    lineTo(w * 0.92f, h * 0.24f); lineTo(w * 0.64f, h * 0.10f)
+                    quadraticBezierTo(w * 0.5f, h * 0.30f, w * 0.36f, h * 0.10f); close()
+                }
+                drawPath(p, ink)
+                drawPath(Path().apply { moveTo(w * 0.40f, h * 0.16f); quadraticBezierTo(w * 0.5f, h * 0.30f, w * 0.60f, h * 0.16f) },
+                    Color(0xFFBDF5E2), style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.06f))
+            } else {
+                val p = Path().apply {
+                    moveTo(w * 0.70f, h * 0.06f); lineTo(w * 0.94f, h * 0.30f); lineTo(w * 0.34f, h * 0.90f)
+                    lineTo(w * 0.06f, h * 0.94f); lineTo(w * 0.10f, h * 0.66f); close()
+                }
+                drawPath(p, ink)
+                drawLine(Color(0xFFBDF5E2), Offset(w * 0.62f, h * 0.16f), Offset(w * 0.84f, h * 0.38f), strokeWidth = w * 0.07f)
+            }
+        }
+    }
+}
+
+// Shirt button ka menu: Profile Card (upar banner par lagta hai — ek waqt mein ek), Avatar Frame, Ludo Skin
+@Composable
+private fun PfDressMenu(onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.shadow(10.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFFF2FFFA), Color(0xFFDDF4EC))))
+                .border(2.dp, Color(0xFF3FBF95), RoundedCornerShape(20.dp)).padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Dress up", color = PfTitle, fontSize = 19.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.height(12.dp))
+            val pc = profileCardFileOf(com.voiceludo.app.net.SoonStore.card)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PfDressTile("Profile Card", if (pc != null) "In use" else "Shows on top", Modifier.weight(1f), { onPick("card") }) {
+                    if (pc != null) AssetSvgAnim("profilecard/$pc.svg", Modifier.matchParentSize(), cover = true)
+                    else Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0xFF0B4A33), Color(0xFF1FB574)))))
+                }
+                PfDressTile("Avatar Frame", "Photo and frame", Modifier.weight(1f), { onPick("frame") }) {
+                    Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color(0xFFFFF3C4), Color(0xFFE0A920)))), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF0D2818)).border(3.dp, Color(0xFFFFF6D0), CircleShape))
+                    }
+                }
+                PfDressTile("Ludo Skin", "Dice, token, bubble", Modifier.weight(1f), { onPick("skin") }) {
+                    AsyncImage("file:///android_asset/skins/10000.png", "Ludo Skin", Modifier.matchParentSize().padding(10.dp), contentScale = ContentScale.Fit)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PfDressTile(title: String, sub: String, modifier: Modifier, onClick: () -> Unit, art: @Composable BoxScope.() -> Unit) {
+    Column(modifier.clickable { SoundManager.playClick(); onClick() }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).shadow(3.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
+                .border(1.5.dp, Color(0xFF3FBF95), RoundedCornerShape(12.dp)),
+            content = art
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(title, color = PfText, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(sub, color = Color(0xFF6E9C8F), fontSize = 10.5.sp, maxLines = 1)
+    }
+}
+
+// ---------------- Level ----------------
+
+@Composable
+private fun PfLevelLine() {
+    val level = ProfileStatsStore.level
+    val xp = ProfileStatsStore.xp
+    val next = ProfileStatsStore.xpNext
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Level", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(110.dp))
+        PfLevelShield(level)
+        Box(
+            Modifier.weight(1f).height(18.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFFCFE3DC)),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            val frac = if (next > 0L) (xp.toFloat() / next.toFloat()).coerceIn(0f, 1f) else 0f
+            if (frac > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Brush.horizontalGradient(listOf(Color(0xFF4DB3FF), Color(0xFF2F7FE6)))))
+            Text("$xp/$next", color = Color(0xFF4B8070), fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
+        }
+    }
+}
+
+// ---------------- Game: Total + Win Rate, League ----------------
+
+@Composable
+private fun PfGameCard(royal: Int) {
+    val rate = ProfileStatsStore.winRateX10
+    val games = ProfileStatsStore.games
+    RoyalProfileCard(royal, "Game") {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Total", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.width(12.dp))
+            PfGoldNum(games.toString())
+            Spacer(Modifier.weight(1f))
+            Text("Win Rate", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.width(10.dp))
+            PfGoldNum("${rate / 10}.${rate % 10}%")
+        }
+        PfDashH(Modifier.padding(horizontal = 14.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("League", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            LeagueCup(com.voiceludo.app.net.LeagueStore.league, Modifier.size(48.dp, 46.dp))
+            Text(" Current", color = PfTitle, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(18.dp))
+            LeagueCup(com.voiceludo.app.net.LeagueStore.best, Modifier.size(48.dp, 46.dp))
+            Text(" Highest", color = PfTitle, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+// Peeli moti ginti (reference jaisi: andar peela, bahar gehra kinara)
+@Composable
+private fun PfGoldNum(text: String) {
+    Text(
+        text, color = Color(0xFFF4E04D), fontSize = 20.sp, fontWeight = FontWeight.Black,
+        style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF8A6D00), Offset(1.5f, 1.5f), 1f))
+    )
+}
+
+// ---------------- Achievements (Royal + gifts) aur Social (room + Enter) ----------------
+
+@Composable
+private fun PfRoyalBottomCards(royal: Int, gameId: Long, navController: NavController) {
+    PartyStore.ensure()
+    var myRoom by remember { mutableStateOf<ServerMessage.PartyRoomItem?>(null) }
+    var gifts by remember(gameId) { mutableStateOf<List<ServerMessage.ReceivedGift>>(emptyList()) }
+    var entering by remember { mutableStateOf(false) }
+    DisposableEffect(gameId) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val l: (ServerMessage) -> Unit = { m ->
+            when (m) {
+                is ServerMessage.PartyRooms -> main.post { myRoom = m.myRoom }
+                is ServerMessage.PartyPasswordRequired, is ServerMessage.PartyPasswordWrong -> main.post { entering = false }
+                is ServerMessage.PartyUserGifts -> if (m.gameId == gameId) main.post { gifts = m.gifts }
+                is ServerMessage.PartyGift -> if (m.toGameId == gameId) main.post { BackendClient.partyUserGifts(gameId) }
+                else -> {}
+            }
+        }
+        BackendClient.addListener(l)
+        BackendClient.partyList()
+        if (gameId > 0L) BackendClient.partyUserGifts(gameId)
+        onDispose { BackendClient.removeListener(l) }
+    }
+    val stateId = PartyStore.state?.roomId
+    LaunchedEffect(stateId) {
+        if (entering && stateId != null) {
+            entering = false
+            navController.safeNavigate("vp_party_room") { launchSingleTop = true }
+        }
+    }
+
+    RoyalProfileCard(royal, "Achievements") {
+        PfRow(58.dp, { navController.safeNavigate("vp_royal") { launchSingleTop = true } }) {
+            Text("Royal Level", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            if (royal in 1..5) RoyalCrownLive(royal, 44.dp) // game wala chalta hua (SVGA) crown
+            else Image(painterResource(R.drawable.pf_crown), "Royal", Modifier.size(36.dp))
+            Spacer(Modifier.width(6.dp))
+            if (royal > 0) PfGoldNum("Royal $royal") else Text("Royal 0", color = PfTitle, fontSize = 15.sp, fontWeight = FontWeight.Black)
+        }
+        PfDashH(Modifier.padding(horizontal = 14.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Gifts", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(70.dp))
+            if (gifts.isEmpty()) {
+                Text("No gifts yet", color = Color(0xFF8FB5A9), fontSize = 13.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+            } else {
+                gifts.take(4).forEach { g ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        AsyncImage(model = stickerUrl(g.id), contentDescription = g.name, contentScale = ContentScale.Fit, modifier = Modifier.size(48.dp))
+                        Box(Modifier.padding(top = 2.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFCFE5DD)).padding(horizontal = 10.dp, vertical = 1.dp)) {
+                            Text("${g.count}", color = PfTitle, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+                repeat((4 - gifts.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+
+    RoyalProfileCard(royal, "Social") {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Chat room", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(96.dp))
+            val r = myRoom
+            if (r == null) {
+                Text("No room yet", color = Color(0xFF8FB5A9), fontSize = 14.sp, modifier = Modifier.weight(1f))
+            } else {
+                AsyncImage(
+                    model = r.avatar.ifBlank { avatarModelFallback() }, contentDescription = r.name, contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(46.dp).clip(RoundedCornerShape(8.dp))
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(r.name, color = PfText, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("\uD83D\uDC64 ${r.membersLabel()}", color = PfTitle, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Image(
+                    painterResource(R.drawable.pf_btn_enter), "Enter Room",
+                    Modifier.size(96.dp, 30.dp).clickable {
+                        SoundManager.playClick()
+                        if (PartyStore.state?.roomId == r.roomId) navController.safeNavigate("vp_party_room") { launchSingleTop = true }
+                        else { entering = true; BackendClient.partyJoin(r.roomId) }
+                    }
+                )
+            }
+        }
+    }
+}
+
+private fun avatarModelFallback(): String = BackendClient.myAvatar.ifBlank { com.voiceludo.app.ui.ludo.DEFAULT_AVATAR_IMG }
 
 // ---------------- Header ----------------
 
@@ -578,6 +926,7 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
     var showDeleteConfirm by remember(gameId) { mutableStateOf(false) }
     RoyalPhotoViewer(enlargeUrl) { enlargeUrl = null }
     FriendsStore.ensure(context)
+    PartyStore.ensure() // "Enter Room" ke baad party_state sunne ke liye
 
     DisposableEffect(gameId) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -623,123 +972,225 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
         BackendClient.reportUser(gameId, reason)
     }
 
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF262A35), Color(0xFF2A3340), Color(0xFF262C3A)))
-        )
-    ) {
+    // Design bilkul apni profile jaisa — us user ke Royal level ke hisaab se (RoyalProfileUi.kt), sab ko wahi animation
+    val lv = royal.coerceIn(0, 5)
+    var entering by remember { mutableStateOf(false) }
+    val stateId = PartyStore.state?.roomId
+    LaunchedEffect(stateId) {
+        if (entering && stateId != null) {
+            entering = false
+            navController.safeNavigate("vp_party_room") { launchSingleTop = true }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xFFDDF0EA))) {
         Column(Modifier.fillMaxSize()) {
-            UpHeader(isFriend, navController, onDelete = { showDeleteConfirm = true }, onReport = { showReport = true })
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                Spacer(Modifier.height(8.dp))
-                PfCard {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        // ---- Left: ID, DP (frame ke saath), Royal / VIP, level ----
-                        Column(Modifier.width(138.dp).padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(
-                                Modifier.clickable {
-                                    SoundManager.playClick()
-                                    clipboard.setText(AnnotatedString(gameId.toString()))
-                                    idCopied = true
-                                },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                GameIdLabel(gameId, 15.sp, Color(0xFF3FA383), FontWeight.Black) // chhota ID = ID badge GIF
-                                Spacer(Modifier.width(4.dp))
-                                if (idCopied) Text("\u2713", color = Color(0xFF2BB08C), fontSize = 14.sp, fontWeight = FontWeight.Black)
-                                else Image(painterResource(R.drawable.pf_idcopy), "Copy ID", Modifier.size(16.dp, 16.dp))
-                            }
-                            Spacer(Modifier.height(16.dp))
-                            // Frame laga ho to FRAME + DP dono ek hi dabbe (80dp) ke andar: frame ka poora size dabbe ke barabar,
-                            // DP frame ki gol jagah mein. Frame DP se bahar faila kar neeche ke tags / ID / divider par nahi chadhta.
-                            val hasFrame = frame.isNotBlank() && frame != FrameCatalog.CLASSIC
-                            val dpSlot = if (hasFrame) 80.dp else 68.dp
-                            val dpSize = if (hasFrame) frameFitPhoto(frame, dpSlot, dpSlot) else 54.dp
-                            Box(Modifier.size(dpSlot), contentAlignment = Alignment.Center) {
-                                Box(
-                                    Modifier.size(dpSize).clip(CircleShape).background(Color(0xFF0D2818))
-                                        .then(if (frame.isBlank()) Modifier.border(2.5.dp, Color(0xFF2BB08C), CircleShape) else Modifier)
-                                ) { AvatarImage(avatar, dpSize) }
-                                if (hasFrame) FrameOverlay(frame, dpSize)
-                                Box(
-                                    Modifier.size(dpSize).clip(CircleShape).clickable(
-                                        interactionSource = remember { MutableInteractionSource() }, indication = null
-                                    ) { royalEnlargeTap(context, avatar) { enlargeUrl = it } }
-                                )
-                            }
-                            if (royal in 1..5 || vip.isNotBlank() || official) {
-                                Spacer(Modifier.height(6.dp))
-                                DpBadgeRow(royal, vip, vipSize = 30.dp, royalSize = 30.dp, official = official)
-                            }
-                            Spacer(Modifier.height(14.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                PfLevelShield(p?.level ?: 1L)
-                                Spacer(Modifier.width(4.dp))
-                                Text("Lv.${p?.level ?: 1L}", color = PfTitle, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                            }
+                // ---- Upar: us ka Profile Card banner + DP + naam + ID + badges + bio ----
+                Box(Modifier.fillMaxWidth()) {
+                    val pcFile = profileCardFileOf(p?.card.orEmpty())
+                    Box(
+                        Modifier.fillMaxWidth().height(190.dp).background(
+                            Brush.verticalGradient(listOf(Color(0xFF0B4A33), Color(0xFF128556), Color(0xFF1FB574)))
+                        )
+                    ) {
+                        if (pcFile != null) AssetSvgAnim("profilecard/$pcFile.svg", Modifier.matchParentSize(), cover = true)
+                        else Canvas(Modifier.matchParentSize()) { drawBannerPattern() }
+                        RoyalBannerFx(lv)
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp)
+                            .background(Brush.verticalGradient(listOf(Color(0x00000000), Color(0x33000000)))))
+                        Image(
+                            painterResource(R.drawable.pf_close), "Close",
+                            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 12.dp).size(34.dp)
+                                .clickable { SoundManager.playClick(); navController.safePop() }
+                        )
+                    }
+                    Column(Modifier.fillMaxWidth().padding(top = 138.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val hasFrame = frame.isNotBlank() && frame != FrameCatalog.CLASSIC
+                        val slot = if (hasFrame) 108.dp else 96.dp
+                        val dpSize = if (hasFrame) frameFitPhoto(frame, slot, slot) else 88.dp
+                        Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.size(dpSize).clip(CircleShape).background(Color(0xFF0D2818))
+                                    .then(if (!hasFrame) Modifier.border(3.dp, Brush.linearGradient(royalSkinOf(lv).metal), CircleShape) else Modifier)
+                            ) { AvatarImage(avatar, dpSize) }
+                            if (hasFrame) FrameOverlay(frame, dpSize)
+                            Box(
+                                Modifier.size(dpSize).clip(CircleShape).clickable(
+                                    interactionSource = remember { MutableInteractionSource() }, indication = null
+                                ) { royalEnlargeTap(context, avatar) { enlargeUrl = it } }
+                            )
                         }
-                        PfDashV(Modifier.padding(vertical = 8.dp))
-                        // ---- Right: naam / flag / gender / bio ----
-                        Column(Modifier.weight(1f)) {
-                            UpRow(44.dp) {
-                                Text(
-                                    name, color = PfText, fontSize = 16.sp, fontWeight = FontWeight.Black,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                                )
+                        Spacer(Modifier.height(6.dp))
+                        val (nameColor, nameGlow) = royalNameStyle(lv, Color(0xFF2E6B5A))
+                        Text(
+                            name, color = nameColor, fontSize = 21.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(shadow = nameGlow),
+                            modifier = Modifier.padding(horizontal = 70.dp)
+                        )
+                        Row(
+                            Modifier.clickable {
+                                SoundManager.playClick()
+                                clipboard.setText(AnnotatedString(gameId.toString()))
+                                idCopied = true
+                            },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            GameIdLabel(gameId, 16.sp, Color(0xFF3FBF95), FontWeight.Black, prefix = "ID: ")
+                            Spacer(Modifier.width(4.dp))
+                            if (idCopied) Text("\u2713", color = Color(0xFF2BB08C), fontSize = 14.sp, fontWeight = FontWeight.Black)
+                            else Image(painterResource(R.drawable.pf_idcopy), "Copy ID", Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (royal in 1..5 || vip.isNotBlank() || official) {
+                                DpBadgeRow(royal, vip, vipSize = 28.dp, royalSize = 28.dp, official = official)
+                                Box(Modifier.padding(horizontal = 6.dp).width(1.5.dp).height(16.dp).background(Color(0xFF9CC9BD)))
                             }
-                            PfDashH(Modifier.padding(start = 8.dp, end = 10.dp))
-                            UpRow(44.dp) {
-                                val fn = p?.flagName.orEmpty()
-                                if (fn.isNotBlank()) {
-                                    Text(p?.flagIcon.orEmpty(), fontSize = 22.sp)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        fn, color = PfText, fontSize = 17.sp, fontWeight = FontWeight.Black,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                                    )
-                                } else {
-                                    Text("\u2014", color = Color(0xFF8FB5A9), fontSize = 17.sp, fontWeight = FontWeight.Black)
+                            PfLevelShield(p?.level ?: 1L)
+                            Spacer(Modifier.width(6.dp))
+                            val fi = p?.flagIcon.orEmpty()
+                            if (fi.isNotBlank()) {
+                                Box(Modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFF3B6F61)).padding(horizontal = 6.dp, vertical = 1.dp)) {
+                                    Text(fi, fontSize = 15.sp)
+                                }
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            GenderIcon(p?.gender ?: "male", 24.dp)
+                        }
+                        val bio = p?.bio.orEmpty()
+                        if (bio.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                bio, color = Color(0xFF6E9C8F), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 34.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    // Baayein "...": Delete (dost) / Report
+                    Box(Modifier.padding(top = 222.dp, start = 16.dp)) { UpDotsMenu(isFriend, onDelete = { showDeleteConfirm = true }, onReport = { showReport = true }) }
+                }
+                // ---- Game ----
+                val rate = p?.winRateX10 ?: 0L
+                RoyalProfileCard(lv, "Game") {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Total", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                        Spacer(Modifier.width(12.dp))
+                        PfGoldNum((p?.games ?: 0L).toString())
+                        Spacer(Modifier.weight(1f))
+                        Text("Win Rate", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                        Spacer(Modifier.width(10.dp))
+                        PfGoldNum("${rate / 10}.${rate % 10}%")
+                    }
+                    PfDashH(Modifier.padding(horizontal = 14.dp))
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("League", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                        LeagueCup(p?.league ?: 0, Modifier.size(48.dp, 46.dp))
+                        Text(" Current", color = PfTitle, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(18.dp))
+                        LeagueCup(maxOf(p?.bestLeague ?: 0, p?.league ?: 0), Modifier.size(48.dp, 46.dp))
+                        Text(" Highest", color = PfTitle, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                // ---- Achievements: Royal + Gifts ----
+                RoyalProfileCard(lv, "Achievements") {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 16.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Royal Level", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                        if (lv in 1..5) RoyalCrownLive(lv, 44.dp) // game wala chalta hua (SVGA) crown
+                        else Image(painterResource(R.drawable.pf_crown), "Royal", Modifier.size(36.dp))
+                        Spacer(Modifier.width(6.dp))
+                        if (lv > 0) PfGoldNum("Royal $lv") else Text("Royal 0", color = PfTitle, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                    }
+                    PfDashH(Modifier.padding(horizontal = 14.dp))
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Gifts", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(70.dp))
+                        if (gifts.isEmpty()) {
+                            Text(if (giftsLoaded) "No gifts yet" else "Loading...", color = Color(0xFF8FB5A9), fontSize = 13.sp,
+                                modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                        } else {
+                            gifts.take(4).forEach { g ->
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    AsyncImage(model = stickerUrl(g.id), contentDescription = g.name, contentScale = ContentScale.Fit, modifier = Modifier.size(48.dp))
+                                    Box(Modifier.padding(top = 2.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFCFE5DD)).padding(horizontal = 10.dp, vertical = 1.dp)) {
+                                        Text("${g.count}", color = PfTitle, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                    }
                                 }
                             }
-                            PfDashH(Modifier.padding(start = 8.dp, end = 10.dp))
-                            UpRow(44.dp) {
-                                val g = p?.gender ?: "male"
-                                GenderIcon(g, 26.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    g.replaceFirstChar { it.uppercase() },
-                                    color = PfText, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
-                                )
-                            }
-                            PfDashH(Modifier.padding(start = 8.dp, end = 10.dp))
-                            UpRow(60.dp) {
-                                val bio = p?.bio.orEmpty()
-                                Text(
-                                    bio.ifEmpty { "Bio is left empty" },
-                                    color = if (bio.isEmpty()) Color(0xFF8FB5A9) else PfText,
-                                    fontSize = 14.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium,
-                                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                                )
-                            }
+                            repeat((4 - gifts.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
-                PfLeagueCard(p?.winRateX10 ?: 0L, p?.wins ?: 0L, p?.games ?: 0L, p?.league ?: 0, p?.bestLeague ?: 0)
-                UpGiftsCard(gifts, giftsLoaded)
+                // ---- Social: us ka room + Enter Room ----
+                RoyalProfileCard(lv, "Social") {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Chat room", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(96.dp))
+                        val r = p?.room
+                        if (r == null) {
+                            Text("No room yet", color = Color(0xFF8FB5A9), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        } else {
+                            AsyncImage(
+                                model = r.avatar.ifBlank { avatar.ifBlank { com.voiceludo.app.ui.ludo.DEFAULT_AVATAR_IMG } }, contentDescription = r.name,
+                                contentScale = ContentScale.Crop, modifier = Modifier.size(46.dp).clip(RoundedCornerShape(8.dp))
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(r.name, color = PfText, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("\uD83D\uDC64 ${r.membersLabel()}", color = PfTitle, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Image(
+                                painterResource(R.drawable.pf_btn_enter), "Enter Room",
+                                Modifier.size(96.dp, 30.dp).clickable {
+                                    SoundManager.playClick()
+                                    if (PartyStore.state?.roomId == r.roomId) navController.safeNavigate("vp_party_room") { launchSingleTop = true }
+                                    else { entering = true; BackendClient.partyJoin(r.roomId) }
+                                }
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(20.dp))
             }
             // ---- Neeche: Message (dost) / Add Friend ----
             if (gameId != BackendClient.gameId && p?.relation != "self") {
                 Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
                     when {
-                        isFriend -> UpActionButton("\uD83D\uDCAC  Message", true) {
+                        isFriend -> UpActionButton("Message", true) {
                             navController.safeNavigate("vp_dm/$gameId") { launchSingleTop = true }
                         }
                         isPending -> UpActionButton("Request Sent", false) { }
-                        else -> UpActionButton("\uD83D\uDC64+  Add Friend", true) { BackendClient.sendFriendRequest(gameId) }
+                        else -> UpActionButton("Add Friend", true) { BackendClient.sendFriendRequest(gameId) }
                     }
                 }
             }
+        }
+    }
+}
+
+// "..." gol button (Delete dost / Report)
+@Composable
+private fun UpDotsMenu(isFriend: Boolean, onDelete: () -> Unit, onReport: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier.size(40.dp).shadow(4.dp, CircleShape).clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFFD4FBEE), Color(0xFF8EDCC0))))
+                .border(2.dp, Color.White, CircleShape).clickable { SoundManager.playClick(); menu = true },
+            contentAlignment = Alignment.Center
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(3) { Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFF1E8A66))) }
+            }
+        }
+        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (isFriend) androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Delete", fontWeight = FontWeight.Bold) },
+                onClick = { menu = false; onDelete() }
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Report", fontWeight = FontWeight.Bold) },
+                onClick = { menu = false; onReport() }
+            )
         }
     }
 }
@@ -906,10 +1357,7 @@ internal fun UpReportDialog(name: String, avatar: String, bio: String, onClose: 
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFFE2FAF1))) {
                 Box(Modifier.fillMaxWidth().background(Color(0xFF3CC8A0)).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                     Text("Report User", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                    Text(
-                        "\u2715", color = Color(0xFF1E8A6C), fontSize = 22.sp, fontWeight = FontWeight.Black,
-                        modifier = Modifier.align(Alignment.CenterEnd).clickable { SoundManager.playClick(); onClose() }.padding(horizontal = 14.dp)
-                    )
+                    com.voiceludo.app.ui.voiceparty.GameCloseIcon(28.dp, Modifier.align(Alignment.CenterEnd).clickable { SoundManager.playClick(); onClose() }.padding(horizontal = 14.dp))
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).verticalScroll(rememberScrollState())) {
                     Text("Content", color = Color(0xFF1E9E7A), fontSize = 19.sp, fontWeight = FontWeight.Black)

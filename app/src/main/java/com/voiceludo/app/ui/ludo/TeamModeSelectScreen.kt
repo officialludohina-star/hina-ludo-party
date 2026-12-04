@@ -247,7 +247,7 @@ fun TeamModeSelectScreen(navController: NavController) {
                 modifier = Modifier.size(width = 44.dp, height = 36.dp).clip(RoundedCornerShape(10.dp))
                     .background(Brush.verticalGradient(listOf(Color(0xFFff7a2a), Color(0xFFc93a0a)))),
                 contentAlignment = Alignment.Center
-            ) { Text("\u2715", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp) }
+            ) { com.voiceludo.app.ui.voiceparty.GameCloseIcon(22.dp) }
         }
     }
 
@@ -318,7 +318,7 @@ private fun TeamRulesDialog(onDismiss: () -> Unit) {
                 Box(
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).size(26.dp).clickable { SoundManager.playClick(); onDismiss() },
                     contentAlignment = Alignment.Center
-                ) { Text("\u2715", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp) }
+                ) { com.voiceludo.app.ui.voiceparty.GameCloseIcon(22.dp) }
             }
             Column(
                 modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)

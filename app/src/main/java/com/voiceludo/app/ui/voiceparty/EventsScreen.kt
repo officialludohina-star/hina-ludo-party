@@ -326,6 +326,15 @@ fun EventsScreen(navController: NavController) {
             if (box.isNotEmpty()) EvRewardPopup("", "Box opened!", "", pp.second, pp.third, art = evBoxImg(box)) { popup = null }
             else EvRewardPopup("\uD83C\uDF89", "You got", "", pp.second, pp.third) { popup = null }
         }
+        // Gold Chest se Ludo Skin ke tukde (coins wala popup band hone ke baad)
+        if (pp == null) {
+            com.voiceludo.app.net.SkinStore.lastDrop?.let { drop ->
+                SkinDropPopup(drop, onOpen = {
+                    com.voiceludo.app.net.SkinStore.lastDrop = null
+                    navController.safeNavigate("vp_ludo_skin") { launchSingleTop = true }
+                }) { com.voiceludo.app.net.SkinStore.lastDrop = null }
+            }
+        }
 
         // Admin panel (Screens > Events) ke extra icons / buttons (sab se upar)
         ConfigScreenElements("events", navController, "front")
@@ -505,7 +514,7 @@ internal fun EvSheet(title: String, onClose: () -> Unit, footer: (@Composable ()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.weight(1f))
-                Text("\u2715", color = Color(0xFFD6F5EA), fontSize = 22.sp, modifier = Modifier.clickable { onClose() }.padding(6.dp))
+                com.voiceludo.app.ui.voiceparty.GameCloseIcon(28.dp, Modifier.clickable { onClose() }.padding(6.dp))
             }
             Spacer(Modifier.height(10.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { body() }
@@ -701,10 +710,9 @@ private fun EvDailyPopup(s: EvState, busy: Boolean, onClose: () -> Unit, onClaim
                 }
                 // band karne ka X
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(top = 14.dp).size(30.dp).clip(CircleShape)
-                        .background(Color(0xFF1F9A72)).border(2.dp, Color.White, CircleShape).clickable { onClose() },
+                    Modifier.align(Alignment.TopEnd).padding(top = 14.dp).size(34.dp).clip(CircleShape).clickable { onClose() },
                     contentAlignment = Alignment.Center
-                ) { Text("✕", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
+                ) { com.voiceludo.app.ui.voiceparty.GameCloseIcon(32.dp) }
             }
             Spacer(Modifier.height(16.dp))
             // ---- Collect ----

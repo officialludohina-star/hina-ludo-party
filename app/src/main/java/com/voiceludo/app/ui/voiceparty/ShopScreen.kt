@@ -325,7 +325,7 @@ private fun ShopHeader(coins: Long, diamonds: Long, royalLevel: Int, onRoyal: ()
         ShopPill(Modifier.weight(1f), "shpGemPill", com.voiceludo.app.ui.ludo.formatCoins(diamonds), false)
         Spacer(Modifier.width(10.dp))
         CfgIcon("shpClose", 36.dp, 36.dp, onTap = onClose) {
-            Text("\u2715", color = Color(0xFF7BE8A0), fontSize = 30.sp, fontWeight = FontWeight.Black)
+            com.voiceludo.app.ui.voiceparty.GameCloseIcon(30.dp)
         }
     }
 }
@@ -370,7 +370,7 @@ private fun ShopTabs(tab: Int) {
                         when (i) {
                             0 -> ShopCoinArt(a)
                             1 -> ShopGemArt(a)
-                            else -> Text("\uD83D\uDC51", fontSize = 15.sp, modifier = Modifier.alpha(if (sel) 1f else 0.5f))
+                            else -> com.voiceludo.app.ui.common.AsyncImage(model = "file:///android_asset/royal/crown_5.png", contentDescription = null, modifier = a) // game ka Royal crown
                         }
                     }
                     ShopText(d.first, d.second, if (sel) Color.White else ShpTabDim, 11.5f,

@@ -547,7 +547,7 @@ fun GiftsDialog(onDismiss: () -> Unit) {
                                 if (g.image.isNotBlank()) {
                                     RemoteArt(g.image, Modifier.fillMaxSize(), contentDescription = g.name)
                                 } else {
-                                    Text("\uD83C\uDF81", fontSize = 28.sp)
+                                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.dm_ic_gift), null, Modifier.size(34.dp)) // game ka gift icon
                                 }
                             }
                             Spacer(Modifier.width(12.dp))

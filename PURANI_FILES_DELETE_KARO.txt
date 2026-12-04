@@ -1,0 +1,21 @@
+Yeh files apne project se DELETE karo (ab yeh assets/svga_royal/ mein hain, ya hata di gayi hain):
+
+app/src/main/assets/svga/r1.svga
+app/src/main/assets/svga/r2.svga
+app/src/main/assets/svga/r3.svga
+app/src/main/assets/svga/r4.svga
+app/src/main/assets/svga/r5.svga
+app/src/main/assets/svga/royal1_congrats.svga
+app/src/main/assets/svga/royal2_congrats.svga
+app/src/main/assets/svga/royal3_congrats.svga
+app/src/main/assets/svga/royal4_congrats.svga
+app/src/main/assets/svga/royal5_congrats.svga
+app/src/main/assets/svga/royal_entry_r3.svga
+app/src/main/assets/svga/royal_entry_r4.svga
+app/src/main/assets/svga/royal_entry_r5.svga
+app/src/main/assets/svga/vip_baron_tag.svga
+app/src/main/assets/svga/vip_knight_tag.svga
+app/src/main/assets/royal/ic_appicon.png
+app/src/main/assets/royal/ic_gallery.png
+
+(Na bhi delete karo to app chalegi, bas APK ~4MB bara rahega.)

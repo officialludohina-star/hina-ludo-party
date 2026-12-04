@@ -332,7 +332,7 @@ private fun RulesDialog(onDismiss: () -> Unit) {
                         .size(26.dp)
                         .clickable { SoundManager.playClick(); onDismiss() },
                     contentAlignment = Alignment.Center
-                ) { Text("\u2715", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp) }
+                ) { com.voiceludo.app.ui.voiceparty.GameCloseIcon(22.dp) }
             }
 
             // Tabs

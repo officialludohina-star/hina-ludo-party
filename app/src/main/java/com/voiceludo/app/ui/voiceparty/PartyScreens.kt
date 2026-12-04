@@ -1,4 +1,7 @@
 package com.voiceludo.app.ui.voiceparty
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.voiceludo.app.ui.common.OfficialLogo
 import com.voiceludo.app.ui.common.safeNavigate
 import com.voiceludo.app.ui.common.safePop
@@ -1380,7 +1383,7 @@ internal fun LobbyBottomNav(active: String = "navChat", onSelect: (String) -> Un
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 // Home ke BottomNav jaisa hi panel wala size/jagah/animation (warna Chat/Social par bataan chhote dikhte the)
-                modifier = Modifier.homeLayout(key).clickable(enabled = !isActive) { SoundManager.playClick(); onSelect(key) }
+                modifier = Modifier.homeLayout(key).navTapFx(enabled = !isActive) { onSelect(key) }
             ) {
                 NavIconBox(icon, label, isActive, badge = if (key == "navSocial") FriendsStore.totalUnread() else 0, navKey = key)
                 Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = fontSp, modifier = Modifier.offset(y = (-6).dp))
@@ -1431,7 +1434,8 @@ private fun NavArt(url: String, navKey: String, label: String, modifier: Modifie
 // Home, Chat (room list) aur Social teeno yahi use karte hain.
 @Composable
 internal fun NavIconBox(iconUrl: String, label: String, active: Boolean, badge: Int = 0, navKey: String = "") {
-    Box(Modifier.size(width = 78.dp, height = 57.dp), contentAlignment = Alignment.Center) {
+    // Pehle 78x57 box / 46dp icon (chhote lagte the) — ab bara
+    Box(Modifier.size(width = 90.dp, height = 68.dp), contentAlignment = Alignment.Center) {
         // Naye (padhe nahi gaye) messages ka lal badge: 1 aaya to 1, 2 aaye to 2
         if (badge > 0) {
             Box(
@@ -1459,13 +1463,55 @@ internal fun NavIconBox(iconUrl: String, label: String, active: Boolean, badge: 
             )
             NavArt(
                 url = iconUrl, navKey = navKey, label = label,
-                modifier = Modifier.size(46.dp).graphicsLayer { translationY = -3.dp.toPx() * pulse }
+                modifier = Modifier.size(58.dp).graphicsLayer { translationY = -3.dp.toPx() * pulse }
             )
         } else {
-            NavArt(url = iconUrl, navKey = navKey, label = label, modifier = Modifier.size(46.dp))
+            NavArt(url = iconUrl, navKey = navKey, label = label, modifier = Modifier.size(58.dp))
         }
     }
 }
+
+// Neeche ke bataan (Events / Battle / Chat / Social) par tap ka asar: dabate hi andar ko dabta hai, chhorte hi uchhal kar wapas
+// (spring), aur peeche sunehri roshni ka chhalla phail kar gayab — saaf pata chalta hai ke tap hua. Click ki awaaz foran,
+// kaam (screen kholna) 120ms baad taake asar nazar aaye.
+internal fun Modifier.navTapFx(enabled: Boolean = true, onClick: () -> Unit): Modifier = this.then(
+    androidx.compose.ui.composed {
+        val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val pressed by src.collectIsPressedAsState()
+        val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+        val flash = remember { androidx.compose.animation.core.Animatable(0f) }
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(pressed) {
+            if (pressed) scale.animateTo(0.84f, tween(80))
+            else scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.32f, stiffness = 420f))
+        }
+        Modifier
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+            .drawBehind {
+                val f = flash.value
+                if (f > 0f) {
+                    val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.42f)
+                    val r = size.minDimension * (0.45f + 0.35f * (1f - f))
+                    drawCircle(
+                        Brush.radialGradient(listOf(Color(0xFFFFE58A).copy(alpha = 0.9f * f), Color(0x00FFE58A)), center = c, radius = r),
+                        radius = r, center = c
+                    )
+                }
+            }
+            .clickable(interactionSource = src, indication = null, enabled = enabled) {
+                SoundManager.playClick()
+                scope.launch {
+                    launch { flash.snapTo(1f); flash.animateTo(0f, tween(480)) }
+                    launch {
+                        if (!pressed) { scale.snapTo(0.84f) }
+                        scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.32f, stiffness = 420f))
+                    }
+                    kotlinx.coroutines.delay(120)
+                    onClick()
+                }
+            }
+    }
+)
 
 // ============================================================================
 // 2) ROOM — 5 mic seats wali screen (aap ki dusri photo jaisi)
@@ -1629,7 +1675,14 @@ fun PartyRoomScreen(navController: NavController) {
                     toast(context, "Couldn't read the photo")
                 } else {
                     toast(context, "Uploading room photo...")
-                    BackendClient.uploadAvatar(bytes, mime) { url, err ->
+                    // Gallery ki asal photo 3MB se bari / HEIC ho sakti hai (server mana kar deta tha — room photo nahi lagti thi).
+                    // GIF (Royal 4 ki dynamic photo) ke ilawa har photo ko DP jaisa square 512px JPEG banao.
+                    var upBytes: ByteArray = bytes
+                    var upMime = mime
+                    if (!mime.equals("image/gif", ignoreCase = true)) {
+                        cropSquareImage(bytes, mime)?.let { (b, m) -> upBytes = b; upMime = m }
+                    }
+                    BackendClient.uploadAvatar(upBytes, upMime) { url, err ->
                         if (url != null) BackendClient.partyRoomAvatar(url)
                         else toast(context, err ?: "Couldn't upload the photo. Please try again.")
                     }
@@ -1740,13 +1793,19 @@ fun PartyRoomScreen(navController: NavController) {
     LaunchedEffect(joinBanner) {
         // Keep ke baad wapas aane par purani (pehle ki) patti dobara nahi — sirf nayi entry par
         if (joinBanner != null && joinBanner.seq != staleBannerSeq) {
-            stripBanner = joinBanner
-            stripOn = true
-            vehicleFileOf(com.voiceludo.app.net.SoonStore.vehicleOf(joinBanner.gameId))?.let { f ->
+            val vf = vehicleFileOf(com.voiceludo.app.net.SoonStore.vehicleOf(joinBanner.gameId))
+            vf?.let { f ->
                 vehicleOn = f; vehicleSeq = joinBanner.seq; vehicleName = joinBanner.name
             }
-            delay(3000)
-            stripOn = false
+            // User ne jo entry lagayi hai SIRF wahi: gaadi lagi ho to saath mein default "entered the room" patti nahi.
+            // (Entry Effects se khud koi banner chuna ho to wo gaadi ke saath bhi chalta hai.)
+            val chosenFx = com.voiceludo.app.net.EntryFxStore.fxOf(joinBanner.gameId)
+            if (vf == null || chosenFx.isNotBlank()) {
+                stripBanner = joinBanner
+                stripOn = true
+                delay(3000)
+                stripOn = false
+            }
         }
     }
 
@@ -2143,10 +2202,13 @@ fun PartyRoomScreen(navController: NavController) {
                                 if (vipLower == "knight" || vipLower == "baron") { VipTag(vipLower, 22.dp); Spacer(Modifier.width(2.dp)) }
                                 if (line.royal in 1..5) { RoyalCrown(line.royal, 22.dp); Spacer(Modifier.width(2.dp)) }
                                 if (line.officialUser) { OfficialLogo(height = 20.dp); Spacer(Modifier.width(2.dp)) }
+                                // Royal fayda "Shining Nickname": naam sunehri chamak ke saath (sirf jis Royal level mein yeh fayda hai)
+                                val shining = RoyalStore.levelHas(line.royal, "shining")
                                 Text(
-                                    line.name, color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontSize = 13.sp, fontWeight = FontWeight.Black,
+                                    line.name, color = if (shining) Color(0xFFFFE066) else if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontSize = 13.sp, fontWeight = FontWeight.Black,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(1f, 1f), 4f))
+                                    style = androidx.compose.ui.text.TextStyle(shadow = if (shining) androidx.compose.ui.graphics.Shadow(Color(0xFFFF9800), androidx.compose.ui.geometry.Offset(0f, 0f), 10f)
+                                        else androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(1f, 1f), 4f))
                                 )
                             }
                             Spacer(Modifier.height(3.dp))
@@ -2189,8 +2251,7 @@ fun PartyRoomScreen(navController: NavController) {
                         Text("Replying to " + rt.name, color = Color(0xFFFFD84A), fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         FaceInlineText(DmSticker.preview(rt.text, keepFaces = true), Color(0xFFD6E6F2), 12.sp, maxLines = 1)
                     }
-                    Text("\u2715", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black,
-                        modifier = Modifier.clickable { replyTo = null }.padding(horizontal = 10.dp, vertical = 4.dp))
+                    com.voiceludo.app.ui.voiceparty.GameCloseIcon(22.dp, Modifier.clickable { replyTo = null }.padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
 
@@ -2420,7 +2481,7 @@ fun PartyRoomScreen(navController: NavController) {
                                 .clip(CircleShape).background(Color(0x99000000))
                                 .clickable { viewPhoto = null },
                             contentAlignment = Alignment.Center
-                        ) { Text("\u2715", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black) }
+                        ) { com.voiceludo.app.ui.voiceparty.GameCloseIcon(22.dp) }
                     }
                 }
             }
@@ -2696,7 +2757,9 @@ fun PartyRoomScreen(navController: NavController) {
                 VehicleRoomEntry(vehicleOn, vehicleName, Modifier.align(Alignment.Center))
             }
             LaunchedEffect(vehicleSeq) {
-                delay(6500)
+                // Gaadi ab sirf EK baar chalti hai (SVG once mode, aakhir mein ruk jati hai) — dobara screen par nahi aati.
+                // Thora lamba intezar taake WebView ke load hone ki der se gaadi ka nikalna na kate.
+                delay(7200)
                 vehicleOn = ""
             }
         }
@@ -3425,11 +3488,11 @@ private fun TrophyDialog(onDismiss: () -> Unit) {
                 .padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("\uD83C\uDFC6", fontSize = 24.sp)
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.yalla_room_trophy), null, Modifier.size(28.dp)) // game ki trophy
                 Spacer(Modifier.width(8.dp))
                 Text("Trophy", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.weight(1f))
-                Text("\u2715", color = Color(0xFFB8B8D8), fontSize = 20.sp, modifier = Modifier.clickable { onDismiss() }.padding(6.dp))
+                com.voiceludo.app.ui.voiceparty.GameCloseIcon(25.dp, Modifier.clickable { onDismiss() }.padding(6.dp))
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3472,7 +3535,7 @@ private fun TrophyDialog(onDismiss: () -> Unit) {
                                 )
                                 GameIdLabel(r.gameId, 12.sp, Color(0xFFB8B8D8), FontWeight.Normal, prefix = "ID: ")
                             }
-                            Text("\uD83D\uDC8E " + trophyFull(r.amount), color = Color(0xFF3FD3FF), fontWeight = FontWeight.Black, fontSize = 15.sp)
+                            IconText("\uD83D\uDC8E " + trophyFull(r.amount), color = Color(0xFF3FD3FF), fontWeight = FontWeight.Black, fontSize = 15.sp)
                         }
                     }
                 }
@@ -3514,7 +3577,7 @@ private fun FunCenterDialog(canControl: Boolean, onPkBattle: () -> Unit, onGiftS
                     color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black
                 )
                 Spacer(Modifier.weight(1f))
-                Text("\u2715", color = Color(0xFFB8B8D8), fontSize = 20.sp, modifier = Modifier.clickable { onDismiss() }.padding(6.dp))
+                com.voiceludo.app.ui.voiceparty.GameCloseIcon(25.dp, Modifier.clickable { onDismiss() }.padding(6.dp))
             }
             Spacer(Modifier.height(12.dp))
             when (page) {
@@ -3889,10 +3952,7 @@ private fun LuckyInlinePanel(st: PartyLuckyState, canClose: Boolean) {
                 color = Color(0xFFE0D6FF), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
             )
-            Text(
-                "\u2715", color = Color(0xFFB8B8D8), fontSize = 16.sp,
-                modifier = Modifier.clickable { if (canClose) BackendClient.partyLuckyClose() else hidden = true }.padding(start = 6.dp)
-            )
+            com.voiceludo.app.ui.voiceparty.GameCloseIcon(20.dp, Modifier.clickable { if (canClose) BackendClient.partyLuckyClose() else hidden = true }.padding(start = 6.dp))
         }
         Spacer(Modifier.height(8.dp))
         if (!finished) {
@@ -4004,15 +4064,12 @@ fun KeptRoomBubble(navController: NavController, modifier: Modifier = Modifier) 
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 90.dp)
         )
         Spacer(Modifier.width(8.dp))
-        Text(
-            "\u2715", color = Color(0xFFB9C7C1), fontSize = 16.sp, fontWeight = FontWeight.Black,
-            modifier = Modifier.clickable {
+        com.voiceludo.app.ui.voiceparty.GameCloseIcon(20.dp, Modifier.clickable {
                 PartyStore.kept = false
                 VoiceEngine.stop()
                 if (BackendClient.inParty) BackendClient.partyLeave()
                 PartyStore.reset()
-            }.padding(4.dp)
-        )
+            }.padding(4.dp))
     }
 }
 
@@ -4222,9 +4279,16 @@ private fun compressChatPhoto(context: Context, uri: android.net.Uri): ByteArray
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
     val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
-    val bmp = cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) } ?: return null
+    var bmp = cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) } ?: return null
+    // Lambi taraf zyada se zyada 1280px (pehle 2500px tak reh jati thi — file bari, upload dheemi / fail)
+    val side = maxOf(bmp.width, bmp.height)
+    if (side > 1280) {
+        val k = 1280f / side
+        val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, maxOf(1, (bmp.width * k).toInt()), maxOf(1, (bmp.height * k).toInt()), true)
+        if (scaled !== bmp) { bmp.recycle(); bmp = scaled }
+    }
     val out = java.io.ByteArrayOutputStream()
-    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
     bmp.recycle()
     return out.toByteArray()
 }

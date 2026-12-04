@@ -67,17 +67,14 @@ fun RoomThemeOverlay(onClose: () -> Unit) {
                     "Room Themes", color = Color(0xFF7DF0AE), fontSize = 24.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.align(Alignment.Center)
                 )
-                Text(
-                    "\u2715", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.CenterEnd).clickable { onClose() }.padding(6.dp)
-                )
+                com.voiceludo.app.ui.voiceparty.GameCloseIcon(30.dp, Modifier.align(Alignment.CenterEnd).clickable { onClose() }.padding(6.dp))
             }
             val d = data
             when {
                 d == null -> Text("Loading...", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
                 d.themes.isEmpty() -> Text("No themes yet. Please check back soon.", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
                 else -> {
-                    Text(
+                    IconText(
                         "\uD83D\uDC8E ${com.voiceludo.app.ui.ludo.formatCoins(BackendClient.diamonds)}" + if (d.canManage) "" else if (d.canSet) "   \u2022   You can change the theme (only the room owner can buy themes)" else "   \u2022   View only (only the room owner can buy or change themes)",
                         color = Color(0xFFFFE08A), fontSize = 14.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
@@ -154,7 +151,7 @@ private fun ThemeCard(t: ServerMessage.PartyThemeInfo, label: String, inUse: Boo
         ) {
             Text(t.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
             val owned = t.owned || t.price <= 0
-            Text(
+            IconText(
                 if (!canManage) (if (owned) "Unlocked" else "\uD83D\uDC8E ${t.price}") else label,
                 color = if (inUse) Color(0xFF7DF0AE) else if (owned || !canManage) Color.White else Color(0xFFFFE08A),
                 fontSize = 13.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 1

@@ -78,12 +78,10 @@ internal fun vehicleFileOf(id: String): String? =
 // Room mein aate waqt: gaadi poori chaurai mein + naam wali patti (preview jaisa). SVG khud 6 sec chalti hai.
 @Composable
 internal fun VehicleRoomEntry(file: String, name: String, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1600f / 640f)) {
-            AssetSvgAnim("vehicle/$file.svg", Modifier.fillMaxSize())
-        }
-        Spacer(Modifier.height(6.dp))
-        VehicleNameTag(name.ifBlank { "Someone" })
+    // Sirf gaadi, EK baar (once = true: SVG ka 6 sec ka chakkar dohraya nahi jata). Neeche wali sunehri
+    // "entered the room" patti ab nahi (user ne bola: jo entry lagayi hai bas wahi dikhe).
+    Box(modifier.fillMaxWidth().aspectRatio(1600f / 640f)) {
+        AssetSvgAnim("vehicle/$file.svg", Modifier.fillMaxSize(), once = true)
     }
 }
 
@@ -149,7 +147,6 @@ fun RoyalVehiclesScreen(navController: NavController) {
 @Composable
 private fun VehiclePreview(v: VehicleItem, onDismiss: () -> Unit) {
     var replay by remember { mutableStateOf(0) }
-    val name = BackendClient.myName.ifBlank { "Your Name" }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xF0120C22), Color(0xF02A1640))))
@@ -166,11 +163,10 @@ private fun VehiclePreview(v: VehicleItem, onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.height(30.dp))
                 key(replay) {
+                    // Room jaisa: gaadi ek baar guzarti hai (dobara dekhne ke liye Replay)
                     Box(Modifier.fillMaxWidth().aspectRatio(1600f / 640f)) {
-                        AssetSvgAnim("vehicle/${v.file}.svg", Modifier.fillMaxSize())
+                        AssetSvgAnim("vehicle/${v.file}.svg", Modifier.fillMaxSize(), once = true)
                     }
-                    Spacer(Modifier.height(6.dp))
-                    VehicleNameTag(name)
                 }
                 Spacer(Modifier.height(36.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -189,6 +185,7 @@ private fun VehiclePreview(v: VehicleItem, onDismiss: () -> Unit) {
 }
 
 // Sunehri patti: [DP] <naam> entered the room — gaadi rukne par aati hai, nikalne se pehle chali jati hai (6 sec ka chakkar)
+@Suppress("unused") // ab room / preview mein nahi dikhti (user ne hatwayi) — wapas chahiye ho to VehicleRoomEntry mein lagao
 @Composable
 private fun VehicleNameTag(name: String) {
     val t = rememberInfiniteTransition(label = "vehTag")

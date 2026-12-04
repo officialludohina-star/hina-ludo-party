@@ -80,10 +80,9 @@ fun LoginHeaderBar(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF2C8F72).copy(alpha = 0.82f))
                     .clickable { SoundManager.playClick(); onClose() },
                 contentAlignment = Alignment.Center
-            ) { Text("\u2715", color = Color.White, fontSize = 25.sp) }
+            ) { com.voiceludo.app.ui.voiceparty.GameCloseIcon(38.dp) }
         }
     }
 }
@@ -318,7 +317,7 @@ fun AuthPopupHeader(title: String, onClose: () -> Unit) {
                 .border(3.dp, AuthGold, CircleShape)
                 .clickable { SoundManager.playClick(); onClose() },
             contentAlignment = Alignment.Center
-        ) { Text("\u2715", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        ) { com.voiceludo.app.ui.voiceparty.GameCloseIcon(22.dp) }
     }
 }
 

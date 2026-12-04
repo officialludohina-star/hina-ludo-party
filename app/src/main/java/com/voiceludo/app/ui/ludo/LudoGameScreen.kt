@@ -741,7 +741,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                                             )
                                         )
                                         AsyncImage(
-                                            model = "file:///android_asset/img/diamond.png",
+                                            model = "file:///android_asset/img/diamond_game.png",
                                             contentDescription = "extra roll",
                                             modifier = Modifier.size(ringSize * 0.34f)
                                         )

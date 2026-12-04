@@ -492,14 +492,15 @@ internal fun cropSquareImage(bytes: ByteArray, mime: String): Pair<ByteArray, St
 
         val side = minOf(bmp.width, bmp.height)
         var sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
-        if (side > 720) sq = Bitmap.createScaledBitmap(sq, 720, 720, true)
+        // DP ke liye 512px kaafi hai (chhoti file = jaldi upload, photo server par kam bojh)
+        if (side > 512) sq = Bitmap.createScaledBitmap(sq, 512, 512, true)
 
         val out = ByteArrayOutputStream()
         return if (mime == "image/png") {
             sq.compress(Bitmap.CompressFormat.PNG, 100, out)
             Pair(out.toByteArray(), "image/png")
         } else {
-            sq.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            sq.compress(Bitmap.CompressFormat.JPEG, 86, out)
             Pair(out.toByteArray(), "image/jpeg")
         }
     } catch (_: Throwable) {

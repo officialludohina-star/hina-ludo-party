@@ -79,10 +79,7 @@ internal fun RoomUsersSheet(
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Users ($totalCount)", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-                Text(
-                    "\u2715", color = Color(0xFFB9BCE8), fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { SoundManager.playClick(); onDismiss() }.padding(6.dp)
-                )
+                com.voiceludo.app.ui.voiceparty.GameCloseIcon(25.dp, Modifier.clickable { SoundManager.playClick(); onDismiss() }.padding(6.dp))
             }
             LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(list, key = { it.gameId }) { u ->

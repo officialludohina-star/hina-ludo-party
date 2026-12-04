@@ -95,8 +95,7 @@ fun RoomShareDialog(roomId: String, roomName: String, roomAvatar: String, ownerG
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Share to friends", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
-                Text("\u2715", color = Color(0xFFB9C7C1), fontSize = 18.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.clickable { onDismiss() }.padding(6.dp))
+                com.voiceludo.app.ui.voiceparty.GameCloseIcon(22.dp, Modifier.clickable { onDismiss() }.padding(6.dp))
             }
             Spacer(Modifier.height(8.dp))
             if (friends.isEmpty()) {
