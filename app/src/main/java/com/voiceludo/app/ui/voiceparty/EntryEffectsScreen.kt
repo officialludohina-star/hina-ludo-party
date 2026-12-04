@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -315,8 +316,9 @@ private fun SoonFxPreview(fx: SoonFx, onDismiss: () -> Unit) {
             Modifier.fillMaxSize().background(Color(0xE6120C22)).clickable { onDismiss() },
             contentAlignment = Alignment.Center
         ) {
+            StorePreviewBackdrop()
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text(fx.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                StorePreviewTitle(fx.title)
                 Spacer(Modifier.height(4.dp))
                 // Khareedo / Lagao (diamonds) — ya "Coming soon"
                 SoonItemButton(
@@ -337,15 +339,9 @@ private fun SoonFxPreview(fx: SoonFx, onDismiss: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(30.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(Brush.verticalGradient(listOf(Color(0xFFA6EA2E), Color(0xFF5DB80C))))
-                            .clickable { replay++ }.padding(horizontal = 22.dp, vertical = 9.dp)
-                    ) { Text("\u21BB Replay", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
-                    Box(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x55FFFFFF))
-                            .clickable { onDismiss() }.padding(horizontal = 22.dp, vertical = 9.dp)
-                    ) { Text("Close", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StoreReplayButton { replay++ }
+                    GameCloseIcon(42.dp, Modifier.clickable { onDismiss() })
                 }
             }
         }
@@ -382,89 +378,58 @@ fun EntryEffectsScreen(navController: NavController) {
     )
     fun owned(c: FxCard): Boolean = EntryFxStore.list.firstOrNull { it.id == c.id }?.owned ?: (royal >= c.need)
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF177656)).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clickable { navController.safePop() }, contentAlignment = Alignment.Center) {
-                Text("\u2039", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
-            }
-            Text(
-                "Entry Effects", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.weight(1f), textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.size(44.dp))
-        }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Default
-            FxFrame(selected = active.isBlank(), locked = false) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 18.dp, horizontal = 14.dp)) {
-                    Text("Default", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
-                    Text("Your Royal level's own entry strip", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+    StoreInnerScreen("Entry Effects", "Plays when you enter a room. Unlock with your Royal level, or buy the new banners.", navController) {
+        StoreSubHeader("Royal entries")
+        // Default
+        StoreShowcaseCard(
+            "Default", inUse = active.isBlank(), locked = false, onClick = { BackendClient.entryFxUse("") },
+            sub = "Your Royal level's own entry strip",
+            art = {
+                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                    if (royal >= 3) RoyalEnterPanel(me, royal, "", preview = true)
+                    else Text("Shows your normal entry", color = Color(0xFF1F5C80), fontSize = 14.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(vertical = 18.dp))
                 }
-                FxAction(
-                    Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
-                    selected = active.isBlank(), locked = false, needText = ""
-                ) { BackendClient.entryFxUse("") }
-            }
-            FxCards.forEach { c ->
-                val ok = owned(c)
-                FxFrame(selected = active == c.id, locked = !ok) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                        // Wahi asli patti jo room mein entry par chalti hai (Royal 3/4/5 = APK ki SVGA, Red Rose = gulab wala banner)
-                        Box(
-                            Modifier.fillMaxWidth().padding(vertical = 4.dp).alpha(if (ok) 1f else 0.85f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (c.id == EntryFxStore.BANNER_RED) BannerEnterPanel(me, "")
-                            else RoyalEnterPanel(me.copy(royal = c.need), c.need, "", preview = true)
-                        }
-                        Text(c.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                        Text(c.sub, color = Color(0xCCFFFFFF), fontSize = 12.sp)
+            },
+            action = { FxAction(Modifier, selected = active.isBlank(), locked = false, needText = "") { BackendClient.entryFxUse("") } }
+        )
+        FxCards.forEach { c ->
+            val ok = owned(c)
+            StoreShowcaseCard(
+                c.title, inUse = active == c.id, locked = !ok,
+                onClick = {
+                    if (ok) BackendClient.entryFxUse(c.id)
+                    else Toast.makeText(context, "Royal " + c.need + " required", Toast.LENGTH_SHORT).show()
+                },
+                sub = c.sub,
+                art = {
+                    // Wahi asli patti jo room mein entry par chalti hai (Royal 3/4/5 = APK ki SVGA, Red Rose = gulab wala banner)
+                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).alpha(if (ok) 1f else 0.8f), contentAlignment = Alignment.Center) {
+                        if (c.id == EntryFxStore.BANNER_RED) BannerEnterPanel(me, "")
+                        else RoyalEnterPanel(me.copy(royal = c.need), c.need, "", preview = true)
                     }
-                    FxAction(
-                        Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
-                        selected = active == c.id, locked = !ok, needText = "Royal " + c.need
-                    ) {
+                },
+                action = {
+                    FxAction(Modifier, selected = active == c.id, locked = !ok, needText = "Royal " + c.need) {
                         if (ok) BackendClient.entryFxUse(c.id)
                         else Toast.makeText(context, "Royal " + c.need + " required", Toast.LENGTH_SHORT).show()
                     }
                 }
-            }
-            // ---- Coming soon (tap = preview) ----
-            Text(
-                SoonGate.label(), color = Color(0xFFFFD54A), fontSize = 17.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.padding(top = 8.dp)
             )
-            Text(
-                if (SoonGate.open()) "Tap a banner to preview. Buy with diamonds and use it forever." else "Tap a banner to see it in action",
-                color = Color(0xCCFFFFFF), fontSize = 12.sp
-            )
-            SoonFxList.forEach { fx ->
-                val fxInUse = active == fx.id
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x33000000))
-                        .border(if (fxInUse) 2.dp else 1.dp, if (fxInUse) Color(0xFFFFD54A) else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
-                        .clickable { previewFx = fx }
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                        AsyncImage(
-                            model = "file:///android_asset/entryfx/${fx.file}.webp", contentDescription = fx.title,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(fx.w / fx.h)
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(fx.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                        Text("Tap to preview", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                    }
-                    SoonItemButton(
-                        fx.id, fx.title, inUse = fxInUse,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
-                        onUse = { BackendClient.soonUse(fx.id) }
+        }
+        // ---- Naye banners (tap = preview) ----
+        StoreSubHeader(SoonGate.label())
+        SoonFxList.forEach { fx ->
+            val fxInUse = active == fx.id
+            StoreShowcaseCard(
+                fx.title, inUse = fxInUse, locked = false, onClick = { previewFx = fx },
+                art = {
+                    AsyncImage(
+                        model = "file:///android_asset/entryfx/${fx.file}.webp", contentDescription = fx.title,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(fx.w / fx.h)
                     )
-                }
-            }
-            Spacer(Modifier.height(24.dp))
+                },
+                action = { SoonItemButton(fx.id, fx.title, inUse = fxInUse, onUse = { BackendClient.soonUse(fx.id) }) }
+            )
         }
     }
 }
@@ -497,9 +462,12 @@ private fun FxAction(modifier: Modifier, selected: Boolean, locked: Boolean, nee
             .padding(horizontal = 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            (if (locked) "\uD83D\uDD12 " else "") + label, color = if (selected) Color(0xFF5A3A00) else Color.White,
-            fontSize = 13.sp, fontWeight = FontWeight.Black
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (locked) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.seat_lock_yellow), null, Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(label, color = if (selected) Color(0xFF5A3A00) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+        }
     }
 }

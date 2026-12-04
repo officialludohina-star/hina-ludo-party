@@ -210,8 +210,11 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
     DisposableEffect(Unit) {
         val win = dmActivity?.window
         val oldMode = win?.attributes?.softInputMode
-        if (win != null && android.os.Build.VERSION.SDK_INT >= 30) {
-            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        if (win != null) {
+            // ADJUST_NOTHING kai phones (Tecno / Infinix / Xiaomi waghera) par keyboard ki unchai app ko batata hi nahi tha —
+            // likhne wali patti keyboard ke peeche chali jati thi. ADJUST_RESIZE: edge-to-edge mein screen khud nahi khisakti,
+            // bas keyboard ki unchai (ime inset) har phone par milti hai aur patti keyboard ke upar aati hai.
+            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         onDispose { if (win != null && oldMode != null) win.setSoftInputMode(oldMode) }
     }

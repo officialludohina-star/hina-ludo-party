@@ -92,52 +92,30 @@ fun RoyalVehiclesScreen(navController: NavController) {
     preview?.let { VehiclePreview(it) { preview = null } }
     SoonShopEffects() // khareeda / qeemat ka hal + khareedne ka jawab
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF177656)).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clickable { navController.safePop() }, contentAlignment = Alignment.Center) {
-                Text("‹", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
-            }
-            Text(
-                "Royal Vehicle", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.weight(1f), textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.size(44.dp))
-        }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(SoonGate.label(), color = Color(0xFFFFD54A), fontSize = 17.sp, fontWeight = FontWeight.Black)
-            Text(
-                if (SoonGate.open()) "Plays on screen when you enter a room. Tap to preview, buy with diamonds." else "Plays on screen when you enter a room. Tap to preview.",
-                color = Color(0xCCFFFFFF), fontSize = 12.sp
-            )
-            VehicleList.forEach { v ->
-                val vInUse = SoonStore.vehicle == v.id
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0x40000000), Color(0x22000000))))
-                        .border(if (vInUse) 2.dp else 1.dp, if (vInUse) Color(0xFFFFD54A) else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
-                        .clickable { preview = v }
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                        AsyncImage(
-                            model = "file:///android_asset/vehicle/${v.file}.webp", contentDescription = v.title,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(2.6f).padding(horizontal = 18.dp, vertical = 6.dp)
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(v.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                        Text("Tap to preview", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                    }
+    StoreInnerScreen(
+        "Royal Vehicle",
+        if (SoonGate.open()) "Plays on screen when you enter a room. Tap to preview, buy with diamonds." else "Plays on screen when you enter a room. Tap to preview.",
+        navController
+    ) {
+        StoreSubHeader(SoonGate.label())
+        VehicleList.forEach { v ->
+            val vInUse = SoonStore.vehicle == v.id
+            StoreShowcaseCard(
+                v.title, inUse = vInUse, locked = false, onClick = { preview = v }, sub = v.sub,
+                art = {
+                    AsyncImage(
+                        model = "file:///android_asset/vehicle/${v.file}.webp", contentDescription = v.title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(2.4f).padding(horizontal = 8.dp)
+                    )
+                },
+                action = {
                     SoonItemButton(
                         v.id, v.title, inUse = vInUse,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
                         onUse = { BackendClient.soonUse(v.id) }, onOff = { BackendClient.soonUse("off:vehicle") }
                     )
                 }
-            }
-            Spacer(Modifier.height(24.dp))
+            )
         }
     }
 }
@@ -153,9 +131,9 @@ private fun VehiclePreview(v: VehicleItem, onDismiss: () -> Unit) {
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
             contentAlignment = Alignment.Center
         ) {
+            StorePreviewBackdrop()
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text(v.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
-                Text(v.sub, color = Color(0xCCFFFFFF), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+                StorePreviewTitle(v.title, v.sub)
                 Spacer(Modifier.height(4.dp))
                 SoonItemButton(
                     v.id, v.title, inUse = SoonStore.vehicle == v.id,
@@ -169,15 +147,9 @@ private fun VehiclePreview(v: VehicleItem, onDismiss: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(36.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(Brush.verticalGradient(listOf(Color(0xFFA6EA2E), Color(0xFF5DB80C))))
-                            .clickable { replay++ }.padding(horizontal = 22.dp, vertical = 9.dp)
-                    ) { Text("↻ Replay", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
-                    Box(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x55FFFFFF))
-                            .clickable { onDismiss() }.padding(horizontal = 22.dp, vertical = 9.dp)
-                    ) { Text("Close", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StoreReplayButton { replay++ }
+                    GameCloseIcon(42.dp, Modifier.clickable { onDismiss() })
                 }
             }
         }

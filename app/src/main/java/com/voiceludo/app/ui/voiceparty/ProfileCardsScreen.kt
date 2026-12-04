@@ -82,52 +82,32 @@ fun ProfileCardsScreen(navController: NavController) {
     preview?.let { ProfileCardPreview(it) { preview = null } }
     SoonShopEffects() // khareeda / qeemat ka hal + khareedne ka jawab
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF177656)).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clickable { navController.safePop() }, contentAlignment = Alignment.Center) {
-                Text("‹", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
-            }
-            Text(
-                "Profile Cards", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.weight(1f), textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.size(44.dp))
-        }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(SoonGate.label(), color = Color(0xFFFFD54A), fontSize = 17.sp, fontWeight = FontWeight.Black)
-            Text(
-                if (SoonGate.open()) "Shows behind your photo when someone opens your card in a room. Tap to preview, buy with diamonds."
-                else "Shows behind your photo when someone opens your card in a room. Tap to preview.",
-                color = Color(0xCCFFFFFF), fontSize = 12.sp, modifier = Modifier.padding(top = 0.dp)
-            )
-            ProfileCardList.forEach { pc ->
-                val pcInUse = SoonStore.card == pc.id
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x33000000))
-                        .border(if (pcInUse) 2.dp else 1.dp, if (pcInUse) Color(0xFFFFD54A) else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
-                        .clickable { preview = pc }
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                        AsyncImage(
-                            model = "file:///android_asset/profilecard/${pc.file}.webp", contentDescription = pc.title,
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(2f).clip(RoundedCornerShape(10.dp))
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(pc.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                        Text("Tap to preview", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                    }
+    StoreInnerScreen(
+        "Profile Cards",
+        if (SoonGate.open()) "Shows behind your photo when someone opens your card in a room. Tap to preview, buy with diamonds."
+        else "Shows behind your photo when someone opens your card in a room. Tap to preview.",
+        navController
+    ) {
+        StoreSubHeader(SoonGate.label())
+        ProfileCardList.forEach { pc ->
+            val pcInUse = SoonStore.card == pc.id
+            StoreShowcaseCard(
+                pc.title, inUse = pcInUse, locked = false, onClick = { preview = pc },
+                art = {
+                    AsyncImage(
+                        model = "file:///android_asset/profilecard/${pc.file}.webp", contentDescription = pc.title,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(2f).clip(RoundedCornerShape(10.dp))
+                            .border(2.dp, Color(0xCCFFFFFF), RoundedCornerShape(10.dp))
+                    )
+                },
+                action = {
                     SoonItemButton(
                         pc.id, pc.title, inUse = pcInUse,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
                         onUse = { BackendClient.soonUse(pc.id) }, onOff = { BackendClient.soonUse("off:card") }
                     )
                 }
-            }
-            Spacer(Modifier.height(24.dp))
+            )
         }
     }
 }
@@ -144,13 +124,13 @@ private fun ProfileCardPreview(pc: ProfileCardItem, onDismiss: () -> Unit) {
                 interactionSource = remember { MutableInteractionSource() }, indication = null
             ) { onDismiss() }
         ) {
+            StorePreviewBackdrop()
             // Upar: naam + Coming soon + Close
             Column(
                 Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(pc.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
-                Text(pc.sub, color = Color(0xCCFFFFFF), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+                StorePreviewTitle(pc.title, pc.sub)
                 Spacer(Modifier.height(4.dp))
                 SoonItemButton(
                     pc.id, pc.title, inUse = SoonStore.card == pc.id,
@@ -207,10 +187,7 @@ private fun ProfileCardPreview(pc: ProfileCardItem, onDismiss: () -> Unit) {
                     PcAction(R.drawable.uc_ic_addfriend, "Add Friend")
                 }
                 Spacer(Modifier.height(18.dp))
-                Box(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x33FFFFFF))
-                        .clickable { onDismiss() }.padding(horizontal = 26.dp, vertical = 9.dp)
-                ) { Text("Close", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black) }
+                GameCloseIcon(40.dp, Modifier.clickable { onDismiss() })
                 Spacer(Modifier.height(16.dp))
             }
         }

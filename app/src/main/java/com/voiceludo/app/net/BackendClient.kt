@@ -1584,10 +1584,13 @@ object BackendClient {
         val url = "$HTTP_BASE/avatar?token=$token" + (if (kind.isNotEmpty()) "&kind=$kind" else "")
         val body = bytes.toRequestBody(mimeType.toMediaTypeOrNull())
         val request = Request.Builder().url(url).post(body).header("Content-Type", mimeType).build()
-        // Video DP mein server ko convert karne ka waqt chahiye — isliye is call ke timeouts lambe
+        // Photo: server 50 second ke andar jawab de deta hai (storage.go) — app 60s intezar karti hai.
+        // Video DP mein server ko convert karne ka waqt chahiye — us ka timeout lamba.
+        val isVideoUp = mimeType.startsWith("video/")
         val uploadClient = client.newBuilder()
             .writeTimeout(60, TimeUnit.SECONDS)
-            .readTimeout(90, TimeUnit.SECONDS)
+            .readTimeout(if (isVideoUp) 120L else 60L, TimeUnit.SECONDS)
+            .callTimeout(if (isVideoUp) 180L else 75L, TimeUnit.SECONDS)
             .build()
         // Photo server thori der busy ho (network / 5xx) to app khud 2 dafa aur koshish karti hai (1.5s, 4s baad) —
         // user ko "server busy" tab hi dikhta hai jab teeno fail hon. 4xx (GIF Royal 3 se, photo bari) par dobara nahi.
@@ -1595,8 +1598,13 @@ object BackendClient {
         fun attempt(n: Int) {
             uploadClient.newCall(request).enqueue(object : okhttp3.Callback {
                 override fun onFailure(call: okhttp3.Call, e: IOException) {
-                    if (n < waits.size) { mainHandler.postDelayed({ attempt(n + 1) }, waits[n]); return }
-                    mainHandler.post { onResult(null, "Couldn't upload the photo. Check your internet and try again.") }
+                    // Timeout (server ne waqt par jawab nahi diya): dobara bhejna bekar — pehle isi se DP minton tak "upload" par ruki rehti thi
+                    val timedOut = e is java.io.InterruptedIOException
+                    if (!timedOut && n < waits.size) { mainHandler.postDelayed({ attempt(n + 1) }, waits[n]); return }
+                    mainHandler.post {
+                        onResult(null, if (timedOut) "The photo server is slow right now. Please try again in a minute."
+                        else "Couldn't upload the photo. Check your internet and try again.")
+                    }
                 }
 
                 override fun onResponse(call: okhttp3.Call, response: Response) {

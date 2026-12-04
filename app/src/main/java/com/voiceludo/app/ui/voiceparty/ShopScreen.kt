@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -352,7 +355,10 @@ private fun ShopPill(modifier: Modifier, key: String, text: String, isCoin: Bool
 @Composable
 private fun ShopTabs(tab: Int) {
     val keys = listOf(Triple("shpTabGolds", "Golds", "shpTabIconGolds"), Triple("shpTabDiamonds", "Diamonds", "shpTabIconDiamonds"), Triple("shpTabSubs", "Subscriptions", "shpTabIconSubs"))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp).clip(RoundedCornerShape(10.dp)).height(44.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 9.dp).clip(RoundedCornerShape(12.dp))
+            .border(2.dp, Color(0xFF63E2B4), RoundedCornerShape(12.dp)).height(48.dp)
+    ) {
         keys.forEachIndexed { i, d ->
             val sel = tab == i
             Box(
@@ -386,11 +392,24 @@ private fun ShopTabs(tab: Int) {
 
 @Composable
 private fun ShopRoyalCard(royal: RoyalState, onClick: () -> Unit) {
+    val royalShine by androidx.compose.animation.core.rememberInfiniteTransition(label = "rcs").animateFloat(
+        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(3200, easing = androidx.compose.animation.core.LinearEasing)
+        ), label = "rcsh"
+    )
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 16.dp).height(109.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(Brush.horizontalGradient(listOf(Color(0xFF45D6A6), Color(0xFF2DB58A))))
-            .border(2.dp, Color(0xFFC3E36E), RoundedCornerShape(12.dp))
+            .border(2.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFF3B0), Color(0xFFC3E36E), Color(0xFFD9A62E))), RoundedCornerShape(12.dp))
+            .drawWithContent {
+                drawContent()
+                val w = size.width; val h = size.height
+                val x = -w * 0.3f + royalShine * w * 1.6f
+                drawPath(Path().apply {
+                    moveTo(x, 0f); lineTo(x + w * 0.08f, 0f); lineTo(x - w * 0.02f, h); lineTo(x - w * 0.10f, h); close()
+                }, Color(0x44FFFFFF))
+            }
             .clickable { onClick() }
     ) {
         CfgBgArt("shpRoyalBg")
@@ -437,60 +456,109 @@ private fun ShopPackGrid(list: List<ShopItem>, cur: String, isCoin: Boolean, roy
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 64.dp)) {
         ShopRoyalCard(royal, onRoyal)
         for (rowStart in list.indices step 3) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (k in 0 until 3) {
-                    val idx = rowStart + k
-                    if (idx < list.size) {
-                        ShopPackCard(Modifier.weight(1f), list[idx], cur, isCoin, idx + 1, "file:///android_asset/img/shop/" + img + "_" + (idx + 1) + ".webp", onBuy)
-                    } else {
-                        Spacer(Modifier.weight(1f))
+            // Cards asli takhte (shelf) par rakhe hue: peeche shelf (upar ki satah + saamne ka hissa + saaya)
+            Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp)) {
+                SkinShelf(Modifier.align(Alignment.BottomCenter))
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(34.dp)) { CfgBgArt("shpShelf") } // admin ki shelf image ho to
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    for (k in 0 until 3) {
+                        val idx = rowStart + k
+                        if (idx < list.size) {
+                            ShopPackCard(Modifier.weight(1f), list[idx], cur, isCoin, idx + 1, "file:///android_asset/img/shop/" + img + "_" + (idx + 1) + ".webp", onBuy)
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
-            // patri (shelf) jis par cards rakhe hain
-            Box(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp).offset(y = (-2).dp).height(20.dp)
-                    .clip(RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF2FB08C), Color(0xFF1C7E62))))
-            ) { CfgBgArt("shpShelf") }
-            Spacer(Modifier.height(14.dp))
         }
     }
 }
 
 @Composable
 private fun ShopPackCard(modifier: Modifier, it: ShopItem, cur: String, isCoin: Boolean, n: Int, defImg: String, onBuy: (ShopItem) -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    Box(modifier.height(148.dp)) {
+    val shape = RoundedCornerShape(12.dp)
+    // Halki zindagi: pack ki tasveer dheere upar-neeche tairti hai (har card thora alag waqt par), peeche roshni dhadakti hai,
+    // price button par chamak guzarti hai.
+    val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "pack$n")
+    val float by inf.animateFloat(
+        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(1600 + (n % 3) * 250, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            androidx.compose.animation.core.RepeatMode.Reverse
+        ), label = "float"
+    )
+    val shine by inf.animateFloat(
+        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(2600, delayMillis = (n % 3) * 400, easing = androidx.compose.animation.core.LinearEasing)
+        ), label = "shine"
+    )
+    Box(modifier.height(156.dp)) {
+        // Kinari (roshan -> neela) + saaya
         Box(
-            Modifier.fillMaxSize().clip(shape)
-                .background(Brush.radialGradient(listOf(Color(0xFFBDF1FF), Color(0xFF72C6EE), Color(0xFF4BA6DC))))
-                .border(2.dp, Color(0xFFE3F7FF), shape)
-        ) { CfgBgArt("shpCardBg") }
-        Column(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // amount patti
+            Modifier.fillMaxSize().shadow(6.dp, shape, ambientColor = Color(0xFF00321F), spotColor = Color(0xFF00321F)).clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFFF2FCFF), Color(0xFF7CCBEE))))
+                .padding(2.5.dp).clip(RoundedCornerShape(10.dp))
+                .background(Brush.radialGradient(listOf(Color(0xFFE2FAFF), Color(0xFF8AD5F5), Color(0xFF4AA8DE))))
+        ) {
+            CfgBgArt("shpCardBg")
+            // upar ki chamak
+            Box(Modifier.fillMaxWidth().height(46.dp).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color.Transparent))))
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // amount patti (chamakdar)
             Row(
-                Modifier.fillMaxWidth().height(22.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF4B93C2)),
+                Modifier.fillMaxWidth().height(23.dp).clip(RoundedCornerShape(7.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF6CB7E3), Color(0xFF3F86BA))))
+                    .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(7.dp)),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
             ) {
                 if (isCoin) CfgIcon("shpCoinIcon", 16.dp, 16.dp) { ShopCoinArt(Modifier.fillMaxSize()) }
                 else CfgIcon("shpGemIcon", 16.dp, 16.dp) { ShopGemArt(Modifier.fillMaxSize()) }
                 Spacer(Modifier.width(3.dp))
-                Text(shopShort(it.amount), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                Text(
+                    shopShort(it.amount), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black,
+                    style = TextStyle(shadow = Shadow(Color(0x88003355), Offset(0f, 1.5f), 2f))
+                )
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // peeche dhadakti roshni
+                Box(
+                    Modifier.size((58 + 10 * float).dp).clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(if (isCoin) Color(0x88FFE27A) else Color(0x88B8F2FF), Color.Transparent)))
+                )
                 val ik = (if (isCoin) "shpCoinImg" else "shpGemImg") + n
-                CfgIcon(ik, 72.dp, 64.dp) { RemoteArt(defImg, Modifier.fillMaxSize(), ContentScale.Fit) }
+                Box(Modifier.offset(y = (-3f * float).dp)) {
+                    CfgIcon(ik, 74.dp, 66.dp) { RemoteArt(defImg, Modifier.fillMaxSize(), ContentScale.Fit) }
+                }
             }
+            // Price: 3D hara button (neeche gehra kinara) + guzarti chamak
             Box(
-                Modifier.fillMaxWidth().height(31.dp).clip(RoundedCornerShape(8.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFFA6EA2E), Color(0xFF5DB80C))))
-                    .border(1.dp, Color(0x99FFFFFF), RoundedCornerShape(8.dp))
-                    .clickable { onBuy(it) },
-                contentAlignment = Alignment.Center
+                Modifier.fillMaxWidth().height(34.dp).clickable { onBuy(it) }
             ) {
-                CfgBgArt("shpPriceBtn")
-                Text(shopItemPrice(it, cur), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                Box(Modifier.fillMaxWidth().height(31.dp).align(Alignment.BottomCenter).clip(RoundedCornerShape(9.dp)).background(Color(0xFF3E8A07)))
+                Box(
+                    Modifier.fillMaxWidth().height(31.dp).align(Alignment.TopCenter).clip(RoundedCornerShape(9.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFFC6F25A), Color(0xFF7FCC1A), Color(0xFF5DB80C))))
+                        .border(1.dp, Color(0xAAFFFFFF), RoundedCornerShape(9.dp))
+                        .drawWithContent {
+                            drawContent()
+                            val w = size.width; val h = size.height
+                            val x = -w * 0.3f + shine * w * 1.6f
+                            drawPath(Path().apply {
+                                moveTo(x, 0f); lineTo(x + w * 0.14f, 0f); lineTo(x + w * 0.04f, h); lineTo(x - w * 0.10f, h); close()
+                            }, Color(0x77FFFFFF))
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    CfgBgArt("shpPriceBtn")
+                    Text(
+                        shopItemPrice(it, cur), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black,
+                        style = TextStyle(shadow = Shadow(Color(0x88205A00), Offset(0f, 1.5f), 2f))
+                    )
+                }
             }
         }
         if (it.tag.isNotBlank()) ShopTag(it.tag, Modifier.align(Alignment.TopEnd))
@@ -501,9 +569,8 @@ private fun ShopPackCard(modifier: Modifier, it: ShopItem, cur: String, isCoin: 
 private fun ShopTag(tag: String, modifier: Modifier) {
     when (tag.lowercase()) {
         "hot" -> CfgItem("shpTagHot", modifier.offset(x = 4.dp, y = (-4).dp)) {
-            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                Text("\uD83D\uDD25", fontSize = 32.sp)
-                Text("HOT", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.BottomCenter))
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                SvgaAssetBadge("svga/hot.svga", 40.dp) // game ka apna chalta hua "hot" nishan
             }
         }
         "best" -> CfgItem("shpTagBest", modifier.offset(x = 4.dp, y = 31.dp)) {

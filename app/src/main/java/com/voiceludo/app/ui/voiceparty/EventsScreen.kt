@@ -69,6 +69,7 @@ import com.voiceludo.app.ui.common.ConfigScreenElements
 import com.voiceludo.app.ui.common.RemoteArt
 import com.voiceludo.app.ui.ludo.gemIconUrl
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // Events screen (Yalla Ludo jaisi): Gold Chest, VIP, Daily Tasks, Daily Reward, Level Reward.
 // Admin panel se: Screens > Events (wallpaper + extra icons / buttons) aur har card ki image / naam (evBg*, evLbl*).
@@ -324,6 +325,10 @@ fun EventsScreen(navController: NavController) {
         if (pp != null) {
             val box = if (pp.first.startsWith("task:")) s?.tasks?.firstOrNull { it.id == pp.first.removePrefix("task:") }?.box ?: "medium" else ""
             if (box.isNotEmpty()) EvRewardPopup("", "Box opened!", "", pp.second, pp.third, art = evBoxImg(box)) { popup = null }
+            else if (pp.first.startsWith("level")) {
+                val lv = pp.first.removePrefix("level").removePrefix(":").toLongOrNull() ?: (s?.level ?: 0L)
+                EvRewardPopup("", if (pp.first.contains(":")) "Level $lv reward!" else "Level rewards collected!", "", pp.second, pp.third, level = lv.coerceAtLeast(1L)) { popup = null }
+            }
             else EvRewardPopup("\uD83C\uDF89", "You got", "", pp.second, pp.third) { popup = null }
         }
         // Gold Chest se Ludo Skin ke tukde (coins wala popup band hone ke baad)
@@ -370,14 +375,7 @@ internal fun EvPill(coinText: String, isCoin: Boolean) {
 
 @Composable
 internal fun EvLevelBadge(level: Long, size: Dp) {
-    Box(
-        Modifier.size(size).clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Color(0xFFB36BFF), Color(0xFF5B2BD0))))
-            .border(2.dp, EvGold, CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(level.toString(), color = Color.White, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Black)
-    }
+    LevelBadge(level.coerceAtLeast(1L), size) // game ki apni level tasveer
 }
 
 @Composable
@@ -883,29 +881,10 @@ private val EvTxtShadow = androidx.compose.ui.text.TextStyle(
     shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 1f), 3f)
 )
 
+// Game ki apni level tasveer (1-9, 10-19 ... 90+) — profile / room card wali (LevelBadge)
 @Composable
 private fun EvShieldBadge(level: Long, size: Dp) {
-    val (top, bottom) = evTier(level)
-    Box(Modifier.size(size, size * 1.1f), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-            val w = this.size.width
-            val h = this.size.height
-            fun shield(i: Float) = androidx.compose.ui.graphics.Path().apply {
-                moveTo(w * 0.5f, h * (0.04f + i)); lineTo(w * (0.91f - i), h * (0.17f + i * 0.6f)); lineTo(w * (0.88f - i), h * 0.57f)
-                quadraticBezierTo(w * (0.81f - i), h * (0.83f - i * 0.5f), w * 0.5f, h * (0.96f - i))
-                quadraticBezierTo(w * (0.19f + i), h * (0.83f - i * 0.5f), w * (0.12f + i), h * 0.57f)
-                lineTo(w * (0.09f + i), h * (0.17f + i * 0.6f)); close()
-            }
-            val p = shield(0f)
-            drawPath(p, Brush.verticalGradient(listOf(top, bottom)))
-            drawPath(p, EvGold, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.07f))
-            drawPath(shield(0.09f), Color(0x59FFFFFF), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.025f))
-        }
-        Text(
-            level.toString(), color = Color(0xFFFFF4C2), fontSize = (size.value * (if (level >= 100) 0.30f else 0.37f)).sp,
-            fontWeight = FontWeight.Black, style = EvTxtShadow, modifier = Modifier.padding(bottom = size * 0.06f)
-        )
-    }
+    LevelBadge(level.coerceAtLeast(1L), size * 1.05f)
 }
 
 @Composable
@@ -995,19 +974,27 @@ private fun EvCollectBtn(ready: Boolean, busy: Boolean, level: Long, sub: String
             Modifier.size(88.dp, 40.dp).clip(shape).background(Color(0x52000000)).border(1.5.dp, Color(0x38FFFFFF), shape),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
         ) {
-            Text("🔒 Lv " + level, color = Color(0xBFFFFFFF), fontSize = 12.5.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.seat_lock_yellow), null, Modifier.size(13.dp))
+                Spacer(Modifier.width(3.dp))
+                Text("Lv " + level, color = Color(0xBFFFFFFF), fontSize = 12.5.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            }
             Text(sub, color = Color(0xFFFFD54A), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
 
 @Composable
-private fun EvTodayCard(modifier: Modifier, title: String, cur: Long, cap: Long, colors: List<Color>) {
+private fun EvTodayCard(modifier: Modifier, title: String, cur: Long, cap: Long, colors: List<Color>, icon: Int = 0) {
     Column(
         modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x47000000)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(14.dp))
             .padding(horizontal = 9.dp, vertical = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != 0) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(icon), null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+            }
             Text(title, color = Color(0xFFD6F5EA), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             Spacer(Modifier.weight(1f))
             Text("resets daily", color = Color(0xFF9FD8C6), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -1064,12 +1051,12 @@ private fun EvLevelSheet(s: EvState, busy: Boolean, onClaim: (String) -> Unit) {
     }
     // ---- Aaj ki XP (dono ki roz ki hadd, har roz nayi) ----
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        EvTodayCard(Modifier.weight(1f), "🎲 Game XP", s.xpGame, s.xpGameCap, listOf(Color(0xFF4DD0E1), Color(0xFF00B0FF)))
-        EvTodayCard(Modifier.weight(1f), "🎁 Gift XP", s.xpGift, s.xpGiftCap, listOf(Color(0xFFFF8AD8), Color(0xFFE040FB)))
+        EvTodayCard(Modifier.weight(1f), "Game XP", s.xpGame, s.xpGameCap, listOf(Color(0xFF4DD0E1), Color(0xFF00B0FF)), com.voiceludo.app.R.drawable.yalla_game_dice)
+        EvTodayCard(Modifier.weight(1f), "Gift XP", s.xpGift, s.xpGiftCap, listOf(Color(0xFFFF8AD8), Color(0xFFE040FB)), com.voiceludo.app.R.drawable.dm_ic_gift)
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        EvChip("🎯 Kill +" + s.xpKill + " XP")
-        EvChip("🏠 Home +" + s.xpHome + " XP")
+        EvChip("Kill +" + s.xpKill + " XP")
+        EvChip("Home +" + s.xpHome + " XP")
         EvChip(s.xpGiftDia.toString() + " # gift = 1 XP", gem = true)
     }
     // ---- Level ki seedhi ----
@@ -1177,59 +1164,124 @@ private fun EvLevelFooter(s: EvState, busy: Boolean, onClaim: (String) -> Unit) 
 // ---------------- reward popup (Events claim + VIP khareedna, dono ek hi) ----------------
 
 @Composable
-internal fun EvRewardPopup(emoji: String, heading: String, sub: String, c: Long, d: Long, art: String = "", onDismiss: () -> Unit) {
+internal fun EvRewardPopup(emoji: String, heading: String, sub: String, c: Long, d: Long, art: String = "", level: Long = 0L, onDismiss: () -> Unit) {
+    // ---- Khulne ki animation ----
+    // 1) dabba / tasveer upar se gir kar aata hai aur hilta hai  2) safed chamak (flash)  3) peeche sunehri kirnein ghoomti hain,
+    // 4) chamakte zarre bahar ki taraf udte hain  5) coins / heere 0 se ginti kar ke barhte hain  6) "Tap to collect" jhilmilata hai.
+    val drop = remember { androidx.compose.animation.core.Animatable(-220f) }
+    val sc = remember { androidx.compose.animation.core.Animatable(0.4f) }
+    val rot = remember { androidx.compose.animation.core.Animatable(0f) }
+    val flash = remember { androidx.compose.animation.core.Animatable(0f) }
+    val burst = remember { androidx.compose.animation.core.Animatable(0f) }
+    val count = remember { androidx.compose.animation.core.Animatable(0f) }
+    val showRays = remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        launch { drop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 380f)) }
+        sc.animateTo(1f, androidx.compose.animation.core.tween(280))
+        repeat(3) { rot.animateTo(9f, androidx.compose.animation.core.tween(55)); rot.animateTo(-9f, androidx.compose.animation.core.tween(55)) }
+        rot.animateTo(0f, androidx.compose.animation.core.tween(50))
+        com.voiceludo.app.audio.SoundManager.playClick()
+        showRays.value = true
+        launch { flash.snapTo(1f); flash.animateTo(0f, androidx.compose.animation.core.tween(520)) }
+        launch { burst.animateTo(1f, androidx.compose.animation.core.tween(950, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        launch { count.animateTo(1f, androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        sc.animateTo(1.18f, androidx.compose.animation.core.tween(140))
+        sc.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f))
+    }
+    val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "rwd")
+    val spin by inf.animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(9000, easing = androidx.compose.animation.core.LinearEasing)), label = "spin")
+    val pulse by inf.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "pulse")
+
     Box(
-        Modifier.fillMaxSize().background(Color(0x99000000))
+        Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xB3221060), Color(0xE6000000))))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            Modifier.clip(RoundedCornerShape(24.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF3B2A8A), Color(0xFF1A1250))))
-                .border(2.dp, EvGold, RoundedCornerShape(24.dp))
-                .padding(horizontal = 36.dp, vertical = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (art.isNotEmpty()) {
-                // dabba khulta hai: chhota se uchhal kar bada, halka sa hilta hai, peeche sunehri chamak
-                val sc = remember { androidx.compose.animation.core.Animatable(0.2f) }
-                val rot = remember { androidx.compose.animation.core.Animatable(0f) }
-                LaunchedEffect(Unit) {
-                    sc.animateTo(1.15f, androidx.compose.animation.core.tween(260))
-                    repeat(2) { rot.animateTo(8f, androidx.compose.animation.core.tween(60)); rot.animateTo(-8f, androidx.compose.animation.core.tween(60)) }
-                    rot.animateTo(0f, androidx.compose.animation.core.tween(60))
-                    sc.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // ---- Upar: kirnein + zarre + dabba ----
+            Box(Modifier.size(300.dp, 240.dp), contentAlignment = Alignment.Center) {
+                if (showRays.value) {
+                    androidx.compose.foundation.Canvas(Modifier.size(300.dp).graphicsLayer(rotationZ = spin)) {
+                        val cx = size.width / 2f; val cy = size.height / 2f; val r = size.minDimension / 2f
+                        for (i in 0 until 14) {
+                            val a0 = Math.toRadians(i * 360.0 / 14).toFloat(); val a1 = Math.toRadians(i * 360.0 / 14 + 11).toFloat()
+                            drawPath(androidx.compose.ui.graphics.Path().apply {
+                                moveTo(cx, cy)
+                                lineTo(cx + r * kotlin.math.cos(a0), cy + r * kotlin.math.sin(a0))
+                                lineTo(cx + r * kotlin.math.cos(a1), cy + r * kotlin.math.sin(a1)); close()
+                            }, Brush.radialGradient(listOf(Color(0x99FFE27A), Color(0x00FFE27A)), center = androidx.compose.ui.geometry.Offset(cx, cy), radius = r))
+                        }
+                    }
                 }
-                Box(Modifier.size(150.dp, 120.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(130.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0x99FFD54A), Color(0x00FFD54A)))))
-                    RemoteArt(
-                        art, Modifier.size(140.dp, 112.dp).graphicsLayer(scaleX = sc.value, scaleY = sc.value, rotationZ = rot.value),
-                        ContentScale.Fit
-                    )
+                // sunehri roshni ka gola (dhadakta)
+                Box(Modifier.size((150 + 20 * pulse).dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xAAFFD54A), Color(0x00FFD54A)))))
+                // Dabba / level shield / bara coin
+                Box(Modifier.graphicsLayer(translationY = drop.value, scaleX = sc.value, scaleY = sc.value, rotationZ = rot.value), contentAlignment = Alignment.Center) {
+                    when {
+                        art.isNotEmpty() -> RemoteArt(art, Modifier.size(150.dp, 120.dp), ContentScale.Fit)
+                        level > 0L -> LevelBadge(level, 110.dp)
+                        d > 0L && c <= 0L -> GameGemIcon(100.dp)
+                        c > 0L -> EvCoin(100.dp)
+                        else -> Text(emoji, fontSize = 64.sp)
+                    }
                 }
-            } else Text(emoji, fontSize = 44.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(heading, color = if (sub.isEmpty()) Color(0xFFD8D4FF) else EvGold, fontSize = if (sub.isEmpty()) 15.sp else 19.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-            if (sub.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Text(sub, color = Color(0xFFD8D4FF), fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                // Udte zarre
+                if (burst.value > 0f && burst.value < 1f) {
+                    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                        val cx = size.width / 2f; val cy = size.height / 2f
+                        val p = burst.value
+                        for (i in 0 until 18) {
+                            val ang = Math.toRadians(i * 20.0 + (i % 3) * 7).toFloat()
+                            val dist = (size.minDimension * 0.18f) + p * size.minDimension * (0.42f + (i % 4) * 0.06f)
+                            val x = cx + dist * kotlin.math.cos(ang); val y = cy + dist * kotlin.math.sin(ang)
+                            val col = if (i % 3 == 0) Color.White else if (i % 3 == 1) Color(0xFFFFE27A) else Color(0xFF7FE8FF)
+                            val rr = (if (i % 2 == 0) 7f else 4.5f) * (1f - p * 0.5f)
+                            // 4 nok wala taara
+                            drawPath(androidx.compose.ui.graphics.Path().apply {
+                                moveTo(x, y - rr * 1.8f); lineTo(x + rr * 0.4f, y - rr * 0.4f); lineTo(x + rr * 1.8f, y); lineTo(x + rr * 0.4f, y + rr * 0.4f)
+                                lineTo(x, y + rr * 1.8f); lineTo(x - rr * 0.4f, y + rr * 0.4f); lineTo(x - rr * 1.8f, y); lineTo(x - rr * 0.4f, y - rr * 0.4f); close()
+                            }, col.copy(alpha = (1f - p).coerceIn(0f, 1f)))
+                        }
+                    }
+                }
+                // Safed chamak
+                if (flash.value > 0f) Box(Modifier.size((120 + 160 * (1f - flash.value)).dp).clip(CircleShape).background(Color.White.copy(alpha = flash.value * 0.85f)))
             }
-            Spacer(Modifier.height(10.dp))
-            if (c > 0L) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    EvCoin(28.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("+" + evNum(c), color = EvGold, fontSize = 26.sp, fontWeight = FontWeight.Black)
+            // ---- Neeche: card (naam + inaam) ----
+            Column(
+                Modifier.padding(horizontal = 30.dp).clip(RoundedCornerShape(24.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF4A35A8), Color(0xFF221466))))
+                    .border(2.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFF3B0), Color(0xFFE0A100).copy(alpha = 0.6f + 0.4f * pulse))), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 34.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    heading, color = EvGold, fontSize = 21.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF7A4A00), androidx.compose.ui.geometry.Offset(0f, 2f), 4f))
+                )
+                if (sub.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(sub, color = Color(0xFFD8D4FF), fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(10.dp))
+                if (c > 0L) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        EvCoin(32.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("+" + evNum((c * count.value).toLong()), color = EvGold, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+                if (d > 0L) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        EvGem(30.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("+" + evNum((d * count.value).toLong()), color = Color(0xFF6FE3FF), fontSize = 28.sp, fontWeight = FontWeight.Black)
+                    }
                 }
             }
-            if (d > 0L) {
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    EvGem(28.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("+" + evNum(d), color = Color(0xFF6FE3FF), fontSize = 26.sp, fontWeight = FontWeight.Black)
-                }
-            }
+            Spacer(Modifier.height(16.dp))
+            Text("Tap anywhere to collect", color = Color.White.copy(alpha = 0.45f + 0.5f * pulse), fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1256,6 +1308,7 @@ fun VipActivatedPopup() {
         if (baron) "\u2694\uFE0F" else "\uD83D\uDEE1\uFE0F",
         "VIP " + (if (baron) "Baron" else "Knight") + " activated!",
         v.days.toString() + " days" + (if (v.c > 0L || v.d > 0L) " \u2022 Today's bonus" else ""),
-        v.c, v.d
+        v.c, v.d,
+        art = "file:///android_asset/img/vip/" + (if (baron) "badge_baron" else "badge_knight") + ".webp" // game ka apna VIP badge
     ) { data = null }
 }

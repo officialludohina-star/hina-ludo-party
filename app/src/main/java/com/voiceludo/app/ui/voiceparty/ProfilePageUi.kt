@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -178,12 +179,9 @@ private fun PfRoyalTop(
             if (official) { Spacer(Modifier.height(4.dp)); OfficialLogo(height = 22.dp) }
             Spacer(Modifier.height(6.dp))
             // Naam: Royal 4 neeli, Royal 5 sunehri chamak
-            val (nameColor, nameGlow) = royalNameStyle(royal, Color(0xFF2E6B5A))
-            Text(
-                profile.name, color = nameColor, fontSize = 21.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = androidx.compose.ui.text.TextStyle(shadow = nameGlow),
-                modifier = Modifier.padding(horizontal = 70.dp).clickable { SoundManager.playClick(); onEditName() }
+            RoyalNameText(
+                profile.name, royal, Color(0xFF2E6B5A), 22.sp,
+                Modifier.padding(horizontal = 70.dp).clickable { SoundManager.playClick(); onEditName() }
             )
             if (gameId > 0) {
                 Row(Modifier.clickable { SoundManager.playClick(); onCopyId() }, verticalAlignment = Alignment.CenterVertically) {
@@ -199,9 +197,8 @@ private fun PfRoyalTop(
                     RoyalCrownLive(royal, 30.dp, Modifier.clickable { navController.safeNavigate("vp_royal") { launchSingleTop = true } }) // game wala chalta hua (SVGA) crown
                     Box(Modifier.padding(horizontal = 6.dp).width(1.5.dp).height(16.dp).background(Color(0xFF9CC9BD)))
                 }
-                Box(Modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFF3B6F61)).clickable { SoundManager.playClick(); onEditFlag() }
-                    .padding(horizontal = 6.dp, vertical = 1.dp)) {
-                    Text(profile.flagIcon.ifBlank { "\uD83C\uDF10" }, fontSize = 15.sp)
+                Box(Modifier.clickable { SoundManager.playClick(); onEditFlag() }.padding(horizontal = 2.dp)) {
+                    Text(profile.flagIcon.ifBlank { "\uD83C\uDF10" }, fontSize = 24.sp) // sirf jhanda, peeche koi dabba nahi
                 }
                 Spacer(Modifier.width(6.dp))
                 Box(Modifier.clickable { SoundManager.playClick(); onEditGender() }) { GenderIcon(profile.gender, 24.dp) }
@@ -216,9 +213,8 @@ private fun PfRoyalTop(
             )
             Spacer(Modifier.height(6.dp))
         }
-        // Baayein: shirt (Profile Card / Frame / Ludo Skin); Daayein: pencil (wahi purani photo + frame wali screen)
-        Row(Modifier.fillMaxWidth().padding(top = 222.dp, start = 16.dp, end = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            PfRoundIcon(shirt = true) { onDress() }
+        // Daayein: pencil (wahi purani photo + frame wali screen). Shirt wala button hata diya (Store se Profile Card / Frame / Skin).
+        Row(Modifier.fillMaxWidth().padding(top = 222.dp, start = 16.dp, end = 16.dp), horizontalArrangement = Arrangement.End) {
             PfRoundIcon(shirt = false) { onEditPhoto() }
         }
     }
@@ -393,6 +389,8 @@ private fun PfRoyalBottomCards(royal: Int, gameId: Long, navController: NavContr
         }
     }
 
+    var showWall by remember { mutableStateOf(false) }
+    if (showWall) GiftWallDialog("My gifts", gifts) { showWall = false }
     RoyalProfileCard(royal, "Achievements") {
         PfRow(58.dp, { navController.safeNavigate("vp_royal") { launchSingleTop = true } }) {
             Text("Royal Level", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
@@ -402,7 +400,11 @@ private fun PfRoyalBottomCards(royal: Int, gameId: Long, navController: NavContr
             if (royal > 0) PfGoldNum("Royal $royal") else Text("Royal 0", color = PfTitle, fontSize = 15.sp, fontWeight = FontWeight.Black)
         }
         PfDashH(Modifier.padding(horizontal = 14.dp))
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = gifts.isNotEmpty()) { SoundManager.playClick(); showWall = true }
+                .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text("Gifts", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(70.dp))
             if (gifts.isEmpty()) {
                 Text("No gifts yet", color = Color(0xFF8FB5A9), fontSize = 13.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
@@ -710,22 +712,8 @@ private fun PfLevelRow() {
 
 @Composable
 private fun PfLevelShield(level: Long) {
-    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            drawCircle(Color(0xFFF2C230), w * 0.13f, Offset(w * 0.10f, h * 0.45f))
-            drawCircle(Color(0xFFF2C230), w * 0.13f, Offset(w * 0.90f, h * 0.45f))
-            val shield = Path().apply {
-                moveTo(w * 0.5f, h * 0.02f); lineTo(w * 0.86f, h * 0.14f); lineTo(w * 0.86f, h * 0.62f)
-                lineTo(w * 0.5f, h * 0.98f); lineTo(w * 0.14f, h * 0.62f); lineTo(w * 0.14f, h * 0.14f); close()
-            }
-            drawPath(shield, Color(0xFFE3B04B))
-            withTransform({ scale(0.8f, 0.8f, Offset(w / 2f, h / 2f)) }) { drawPath(shield, Color(0xFF2F0B48)) }
-            drawCircle(Color(0xFFB36BFF), w * 0.05f, Offset(w * 0.5f, h * 0.06f))
-        }
-        Text(level.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
-    }
+    // Game ki apni level tasveer: 1-9, 10-19, 20-29 ... 90+ (har hisse ki alag shield), number beech mein
+    LevelBadge(level.coerceAtLeast(1L), 30.dp)
 }
 
 // ---------------- Card 2: My League ----------------
@@ -918,6 +906,8 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
     val hint = remember(gameId) { UserProfileHints.map[gameId] }
     var info by remember(gameId) { mutableStateOf<ServerMessage.UserProfileMsg?>(null) }
     var gifts by remember(gameId) { mutableStateOf<List<ServerMessage.ReceivedGift>>(emptyList()) }
+    var showGiftWall by remember(gameId) { mutableStateOf(false) }
+    if (showGiftWall) GiftWallDialog("Gifts received", gifts) { showGiftWall = false }
     var giftsLoaded by remember(gameId) { mutableStateOf(false) }
     var requested by remember(gameId) { mutableStateOf(false) }
     var idCopied by remember(gameId) { mutableStateOf(false) }
@@ -1021,12 +1011,7 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                             )
                         }
                         Spacer(Modifier.height(6.dp))
-                        val (nameColor, nameGlow) = royalNameStyle(lv, Color(0xFF2E6B5A))
-                        Text(
-                            name, color = nameColor, fontSize = 21.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(shadow = nameGlow),
-                            modifier = Modifier.padding(horizontal = 70.dp)
-                        )
+                        RoyalNameText(name, lv, Color(0xFF2E6B5A), 22.sp, Modifier.padding(horizontal = 70.dp))
                         Row(
                             Modifier.clickable {
                                 SoundManager.playClick()
@@ -1050,9 +1035,7 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                             Spacer(Modifier.width(6.dp))
                             val fi = p?.flagIcon.orEmpty()
                             if (fi.isNotBlank()) {
-                                Box(Modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFF3B6F61)).padding(horizontal = 6.dp, vertical = 1.dp)) {
-                                    Text(fi, fontSize = 15.sp)
-                                }
+                                Text(fi, fontSize = 24.sp) // sirf jhanda, peeche koi dabba nahi
                                 Spacer(Modifier.width(6.dp))
                             }
                             GenderIcon(p?.gender ?: "male", 24.dp)
@@ -1103,7 +1086,11 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                         if (lv > 0) PfGoldNum("Royal $lv") else Text("Royal 0", color = PfTitle, fontSize = 15.sp, fontWeight = FontWeight.Black)
                     }
                     PfDashH(Modifier.padding(horizontal = 14.dp))
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(enabled = gifts.isNotEmpty()) { SoundManager.playClick(); showGiftWall = true }
+                            .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text("Gifts", color = PfTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(70.dp))
                         if (gifts.isEmpty()) {
                             Text(if (giftsLoaded) "No gifts yet" else "Loading...", color = Color(0xFF8FB5A9), fontSize = 13.sp,
@@ -1401,6 +1388,62 @@ internal fun UpReportDialog(name: String, avatar: String, bio: String, onClose: 
                         contentAlignment = Alignment.Center
                     ) { Text("Submit", color = if (reason.isBlank()) Color(0xFF8A8A8A) else Color(0xFF7A4A00), fontSize = 21.sp, fontWeight = FontWeight.Black) }
                     Spacer(Modifier.height(6.dp))
+                }
+            }
+        }
+    }
+}
+
+// ---------------- Gift Wall: profile ke "Gifts" par tap -> saare mile hue gifts ----------------
+// Har gift: tasveer, naam, kitni dafa mila. Sab se zyada wala pehle. Upar kul ginti, game ka close icon.
+@Composable
+internal fun GiftWallDialog(title: String, gifts: List<ServerMessage.ReceivedGift>, onDismiss: () -> Unit) {
+    val list = remember(gifts) { gifts.sortedByDescending { it.count } }
+    val total = remember(gifts) { gifts.sumOf { it.count } }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0x99000000))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.72f).clip(RoundedCornerShape(22.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFFF4FFFB), Color(0xFFDDF4EC))))
+                    .border(3.dp, Brush.verticalGradient(listOf(Color(0xFFFFE9A6), Color(0xFFD9A62E))), RoundedCornerShape(22.dp))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF3CC8A0), Color(0xFF1E8A6C))))
+                        .padding(vertical = 12.dp, horizontal = 14.dp)
+                ) {
+                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Text("${list.size} kinds \u2022 $total total", color = Color(0xFFDFFFF3), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    GameCloseIcon(30.dp, Modifier.align(Alignment.CenterEnd).clickable { onDismiss() })
+                }
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(list.size) { i ->
+                        val g = list[i]
+                        Column(
+                            Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White).border(1.dp, Color(0xFFCDEBDF), RoundedCornerShape(12.dp))
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            AsyncImage(model = stickerUrl(g.id), contentDescription = g.name, contentScale = ContentScale.Fit, modifier = Modifier.size(52.dp))
+                            Spacer(Modifier.height(4.dp))
+                            Text(g.name, color = PfTitle, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFCFE5DD)).padding(horizontal = 8.dp, vertical = 1.dp)) {
+                                Text("x${g.count}", color = PfTitle, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                    }
                 }
             }
         }

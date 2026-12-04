@@ -280,3 +280,46 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
 - Har qatar 4 card (Theme 3) hari shelf par: upar naam ki neeli patti, roshan neela dabba, neeche tukdon ki patti; khuli hui par "Owned".
 - Tap = popup: neeli ribbon par naam, kirnon wala roshan dabba, bari skin, kone mein ▶ — dabao to 6 aane wali animation (dice);
   dono taraf game ke teer (agla / pichhla), neeche haal (tukde 7 / 20) aur peela button (Unlock / Locked / In use).
+
+## NAYA (4 Dec 2026 — subah 5:35): Profile — naam saaf, jhanda, level shield
+- Royal 4/5 ka naam (RoyalNameText): gehri kinari + thos rang (R5 sunehra, R4 chandi-neela) + guzarti safed chamak; R5 par 2 jhilmilate taare.
+  Pehle sirf naranji roshni thi jis se naam nazar nahi aata tha. Royal 0-3 saada.
+- Jhanda: peeche ka hara dabba hata diya, jhanda bara (apni + doosre ki profile).
+- Level: banayi hui shield ki jagah game ki apni level tasveer (1-9, 10-19 ... 90+) — LevelBadge, room user card wali.
+
+## NAYA (4 Dec 2026 — subah 5:40): Keyboard khulne par likhne wali patti keyboard ke upar
+- Room, DM chat aur Ludo game: ADJUST_NOTHING -> ADJUST_RESIZE (kai phones par keyboard ki unchai app tak nahi aati thi,
+  patti keyboard ke peeche chhup jati thi). Manifest: android:windowSoftInputMode="adjustResize" (purane Android ke liye).
+
+## NAYA (4 Dec 2026 — subah 5:45): DP upload ruki nahi rehti
+- uploadAvatar: photo 60s (video 120s) intezar; timeout par 3 dafa dobara nahi (pehle minton tak loading); saaf paigham.
+- Server (storage.go) ab 50 second mein jawab deta hai aur kharab photo server chhor deta hai.
+
+## NAYA (4 Dec 2026 — subah 5:50): Profile + Ludo Skin
+- Apni profile: shirt wala button hata diya (sirf pencil).
+- Profile (apni + doosre ki) par "Gifts" tap -> Gift Wall: saare mile hue gifts (tasveer, naam, x ginti), sab se zyada wala pehle, kul ginti.
+- Ludo Skin cards: card ke neeche "0/20" hata diya (shelf mein kat raha tha) — band skin par sirf game ka taala; tukde popup mein.
+  Card zyada asli: chamakdar kinari (khuli hui = sunehri), naam ki patti par chamak, saaya, skin ke neeche zameen ka saaya.
+  Shelf asli takhta jaisa: upar ki satah + saamne ka hissa + saaya; card us par rakhe hue.
+
+## NAYA (4 Dec 2026 — subah 6 baje): Level Reward + inaam khulne ki animation
+- Level Reward: banayi hui shield ki jagah game ki apni level tasveerein (1-9, 10-19 ... 90+) — upar "My Level" aur har level ki qatar.
+- Taala, Game XP (game ka dice), Gift XP (game ka gift) — emoji hata kar game ke icon.
+- Inaam ka popup (Events ke dabbe, Level reward, Shop, VIP) naya: dabba upar se gir kar hilta hai, safed chamak, peeche ghoomti sunehri kirnein,
+  bahar udte chamakte taare, dhadakta sunehra gola, coins / heere 0 se gin kar barhte hain, "Tap anywhere to collect".
+  Level reward par game ki level shield, VIP par game ka Knight / Baron badge.
+
+## NAYA (4 Dec 2026 — subah 6:10): Store ki andar wali screens naye design mein (Ludo Skin jaisa)
+- Naya StoreUi.kt: ek jaisa design — hara roshan background, upar heere (+) aur game ka close, teer wali patti par naam,
+  har cheez chamakdar card mein shelf par (naam ki patti, roshan dabba, neeche "Tap to preview" + button), "In use" sunehri kinari.
+- Profile Cards, Entry Effects, Royal Vehicle — purani saadi list hata kar yahi design. Entry Effects: band par game ka taala (emoji nahi).
+- Preview: neeli ribbon par naam, peeche ghoomti roshni, hara Replay button aur game ka close icon.
+- Aap ke apne icons / tasveerein jahan lage hain un ko nahi chheda.
+
+## NAYA (4 Dec 2026 — subah 6:20): Shop (Golds / Diamonds) zyada asli
+- Pack cards: chamakdar kinari + saaya, upar chamak, amount ki chamakdar patti, pack ki tasveer dheere tairti hai aur peeche roshni dhadakti hai,
+  price ka 3D hara button (neeche gehra kinara) jis par chamak guzarti hai.
+- Cards asli shelf par rakhe hue (Ludo Skin wali shelf). Admin ki shelf / card / button images (shpShelf, shpCardBg, shpPriceBtn) pehle jaisi chalti hain.
+- "HOT" par emoji ki jagah game ka apna chalta hua hot.svga. Tabs par kinari. Royal card par sunehri kinari + guzarti chamak.
+- VIP (Subscriptions) aur admin ke sab icons / tasveerein nahi chheri.
+- Fix: StoreUi.kt mein animateFloat import.

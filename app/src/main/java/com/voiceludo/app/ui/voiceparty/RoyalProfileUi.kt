@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -356,4 +357,76 @@ internal fun DrawScope.drawBannerPattern() {
         row++
     }
     drawRect(Brush.radialGradient(listOf(Color(0x5534FFB0), Color(0x0034FFB0)), center = Offset(size.width / 2f, size.height), radius = size.width * 0.6f))
+}
+
+// ============================================================================
+// Royal 4 / 5 ka chamakta naam (Shining Nickname) — SAAF parhne wala:
+//   peeche gehri kinari (outline) + halki roshni, upar thos rang (R5 sunehra, R4 chandi-neela),
+//   aur naam par baar baar guzarti safed chamak ki patti; R5 par do chhote taare jhilmilate hain.
+//   Emoji / sajawati akshar apne asal rang mein rehte hain (sirf chamak un par se guzarti hai).
+// Royal 0..3: saada gehra rang (pehle jaisa).
+// ============================================================================
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+@Composable
+internal fun RoyalNameText(name: String, level: Int, base: Color, fontSize: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier) {
+    if (level < 4) {
+        Text(
+            name, color = base, fontSize = fontSize, fontWeight = FontWeight.Black, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = modifier
+        )
+        return
+    }
+    val gold = level >= 5
+    val fill = if (gold) Color(0xFFFFC21A) else Color(0xFFC9DBFF)
+    val edge = if (gold) Color(0xFF6A3500) else Color(0xFF1C2E73)
+    val glow = if (gold) Color(0xFFFF9800) else Color(0xFF5E7BFF)
+    val anim = rememberInfiniteTransition(label = "rname")
+    val t by anim.animateFloat(-0.3f, 1.3f, infiniteRepeatable(tween(2300, easing = LinearEasing), RepeatMode.Restart), label = "shine")
+    val tw by anim.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse), label = "twinkle")
+    Box(modifier, contentAlignment = Alignment.Center) {
+        // Peeche: gehri kinari + halki roshni (naam har background par saaf)
+        Text(
+            name, color = edge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            style = TextStyle(
+                fontSize = fontSize, fontWeight = FontWeight.Black,
+                drawStyle = Stroke(width = 7f, join = androidx.compose.ui.graphics.StrokeJoin.Round),
+                shadow = Shadow(glow.copy(alpha = 0.6f), Offset.Zero, 12f)
+            )
+        )
+        // Upar: thos rang + guzarti chamak (sirf akshar par)
+        Text(
+            name, color = fill, fontSize = fontSize, fontWeight = FontWeight.Black, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier
+                .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    val x = size.width * t
+                    val band = size.height * 1.3f
+                    drawRect(
+                        Brush.linearGradient(
+                            listOf(Color.Transparent, Color.White.copy(alpha = 0.9f), Color.Transparent),
+                            start = Offset(x - band, 0f), end = Offset(x + band, size.height)
+                        ),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
+                    )
+                }
+        )
+        // R5: do chhote jhilmilate taare
+        if (gold) {
+            Canvas(Modifier.matchParentSize()) {
+                fun star(cx: Float, cy: Float, r: Float, a: Float) {
+                    if (a <= 0.05f) return
+                    val p = Path().apply {
+                        moveTo(cx, cy - r); lineTo(cx + r * 0.22f, cy - r * 0.22f); lineTo(cx + r, cy); lineTo(cx + r * 0.22f, cy + r * 0.22f)
+                        lineTo(cx, cy + r); lineTo(cx - r * 0.22f, cy + r * 0.22f); lineTo(cx - r, cy); lineTo(cx - r * 0.22f, cy - r * 0.22f); close()
+                    }
+                    drawPath(p, Color.White.copy(alpha = a))
+                }
+                val r = size.height * 0.22f
+                star(size.width * 0.06f, size.height * 0.18f, r, tw)
+                star(size.width * 0.94f, size.height * 0.80f, r * 0.8f, 1f - tw)
+            }
+        }
+    }
 }
