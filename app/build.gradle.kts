@@ -7,12 +7,12 @@ plugins {
 
 android {
     namespace = "com.voiceludo.app"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.voiceludo.app"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 36
         // Har build par version khud badhta hai (APK debug aur AAB dono mein): GitHub Actions ka run number
         // har push/build par +1 hota hai -> versionCode = N, versionName = "1.N" (1.2, 1.3, 1.4 ...).
         // buld.py / build.py se push karne par har dafa naya run banta hai, isliye kuch haath se badalna nahi.
@@ -104,7 +104,7 @@ dependencies {
     implementation("io.github.jaredmdobson:concentus:1.0.2")
 
     // Google Play Billing (in-app purchases: packs / bills)
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    implementation("com.android.billingclient:billing-ktx:8.0.0")
 
     // ---- Google login (Firebase Authentication + Credential Manager) ----
     implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
