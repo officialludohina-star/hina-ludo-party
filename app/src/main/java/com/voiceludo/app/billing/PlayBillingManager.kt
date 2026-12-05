@@ -151,7 +151,7 @@ object PlayBillingManager {
             if (miss.isNotEmpty()) android.util.Log.w("PlayBilling", "Play Console mein nahi mile / active nahi: $miss")
             post {
                 details = details + map
-                prices = prices + map.mapNotNull { (id, pd) -> pd.oneTimePurchaseOfferDetailsList.firstOrNull()?.formattedPrice?.let { id to it } }
+                prices = prices + map.mapNotNull { (id, pd) -> pd.oneTimePurchaseOfferDetailsList?.firstOrNull()?.formattedPrice?.let { id to it } }
                 packs = BillingProducts.packs.map { p ->
                     val pd = details[p.productId]
                     PackView(p.productId, p.title, pd?.oneTimePurchaseOfferDetailsList?.firstOrNull()?.formattedPrice ?: p.fallbackPrice, pd != null)
