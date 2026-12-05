@@ -136,7 +136,7 @@ object PlayBillingManager {
                 .build()
         }
         val params = QueryProductDetailsParams.newBuilder().setProductList(items).build()
-        c.queryProductDetailsAsync(params) { result, list ->
+        c.queryProductDetailsAsync(params) { result, queryResult ->
             queryCode = result.responseCode
             if (result.responseCode != BillingClient.BillingResponseCode.OK) {
                 android.util.Log.w("PlayBilling", "product query failed: ${result.responseCode} ${result.debugMessage}")
@@ -144,16 +144,17 @@ object PlayBillingManager {
                 return@queryProductDetailsAsync
             }
             queryTries = 0
+            val list: List<ProductDetails> = queryResult.productDetailsList
             val map = list.associateBy { it.productId }
             val miss = ids.filter { it !in map.keys && it !in details.keys }.toSet()
             missingIds = miss
             if (miss.isNotEmpty()) android.util.Log.w("PlayBilling", "Play Console mein nahi mile / active nahi: $miss")
             post {
                 details = details + map
-                prices = prices + map.mapNotNull { (id, pd) -> pd.oneTimePurchaseOfferDetails?.formattedPrice?.let { id to it } }
+                prices = prices + map.mapNotNull { (id, pd) -> pd.oneTimePurchaseOfferDetailsList.firstOrNull()?.formattedPrice?.let { id to it } }
                 packs = BillingProducts.packs.map { p ->
                     val pd = details[p.productId]
-                    PackView(p.productId, p.title, pd?.oneTimePurchaseOfferDetails?.formattedPrice ?: p.fallbackPrice, pd != null)
+                    PackView(p.productId, p.title, pd?.oneTimePurchaseOfferDetailsList?.firstOrNull()?.formattedPrice ?: p.fallbackPrice, pd != null)
                 }
             }
         }
