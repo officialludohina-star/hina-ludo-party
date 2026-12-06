@@ -1614,7 +1614,8 @@ object BackendClient {
                     response.use { resp ->
                         val text = resp.body?.string()
                         if (!resp.isSuccessful || text == null) {
-                            if (resp.code >= 500 && n < waits.size) { mainHandler.postDelayed({ attempt(n + 1) }, waits[n]); return }
+                            // 504 = server ne khud timeout bataya (har photo server try ho chuka) — dobara bhejne se DP minton ruki rehti thi
+                            if (resp.code >= 500 && resp.code != 504 && n < waits.size) { mainHandler.postDelayed({ attempt(n + 1) }, waits[n]); return }
                             val msg = text?.trim()?.takeIf { it.isNotEmpty() && it.length < 200 } ?: "Upload failed (${resp.code})"
                             mainHandler.post { onResult(null, msg) }
                             return
