@@ -1200,8 +1200,11 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                     }
                     "seats" -> RsChoiceDialog(
                         "Mic Settings",
-                        listOf("5" to "5 Mic  (hide the locked mics)", "10" to "10 Mic"),
-                        if (info.seatsShown >= 10) "10" else "5",
+                        listOf(
+                            "5" to "5 Mic  (hide the locked mics)", "10" to "10 Mic",
+                            "15" to (if (info.seats15Available) "15 Mic" else "15 Mic  (Room Level ${info.seats15Level} or Official room)")
+                        ),
+                        if (info.seatsShown >= 15) "15" else if (info.seatsShown >= 10) "10" else "5",
                         onPick = { BackendClient.partySetSeatMode(it.toInt()); dlg = "" }, onDismiss = { dlg = "" }
                     )
                     "msg" -> RsChoiceDialog(

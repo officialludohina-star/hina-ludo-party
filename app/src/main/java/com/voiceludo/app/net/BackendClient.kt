@@ -377,7 +377,9 @@ sealed class ServerMessage {
         val users: List<PartyUser> = emptyList(), val seatsUnlockLevel: Int = 10, val roomLevel: Long = 0L,
         // Is room ke liye 10 mic available hain (level kaafi)? Mic Settings button isi par dikhta hai.
         val seats10Available: Boolean = false, val seatsOpen: Int = 5,
-        // Screen par kitni seats dikhani hain: 5 (owner ne neeche wale chhupa diye) ya 10
+        // 15 mic: Official room ya room level 30 par allowed (backend seats15_available / seats15_level)
+        val seats15Available: Boolean = false, val seats15Level: Int = 30,
+        // Screen par kitni seats dikhani hain: 5 (owner ne neeche wale chhupa diye), 10 ya 15
         val seatsShown: Int = 10,
         // Team Mode: 10 mic 2-2 ki jodi mein dikhte hain (backend team_mode)
         val teamMode: Boolean = false,
@@ -424,6 +426,7 @@ sealed class ServerMessage {
         val members: List<PartyMember>, val blocked: List<PartyBlockedUser>, val ops: List<PartyOp>,
         val moments: List<PartyMoment>, val notice: String,
         val seatsOpen: Int = 5, val seats10Available: Boolean = false, val seatsShown: Int = 10,
+        val seats15Available: Boolean = false, val seats15Level: Int = 30,
         // Room type (0 Standard ... 5 Villa) aur Upgrade screen ke liye saari tiers
         val tier: Int = 0, val tiers: List<RoomTierInfo> = emptyList()
     ) : ServerMessage()
@@ -1976,6 +1979,7 @@ object BackendClient {
                         isMember = obj.optBoolean("is_member"), users = users,
                         seatsUnlockLevel = obj.optInt("seats_unlock_level", 10), roomLevel = obj.optLong("room_level"),
                         seats10Available = obj.optBoolean("seats10_available"), seatsOpen = obj.optInt("seats_open", 5),
+                        seats15Available = obj.optBoolean("seats15_available"), seats15Level = obj.optInt("seats15_level", 30),
                         seatsShown = obj.optInt("seats_shown", 10),
                         teamMode = obj.optBoolean("team_mode", false),
                         roomAvatar = obj.optString("room_avatar"),
@@ -2023,6 +2027,7 @@ object BackendClient {
                         keywords = if (kw == null) emptyList() else (0 until kw.length()).map { kw.optString(it) },
                         fee = obj.optLong("fee"), autoRemove = obj.optBoolean("auto_remove"),
                         seatsOpen = obj.optInt("seats_open", 5), seats10Available = obj.optBoolean("seats10_available"),
+                        seats15Available = obj.optBoolean("seats15_available"), seats15Level = obj.optInt("seats15_level", 30),
                         seatsShown = obj.optInt("seats_shown", 10),
                         tier = obj.optInt("tier", 0),
                         tiers = arrOf("tiers") { o ->
