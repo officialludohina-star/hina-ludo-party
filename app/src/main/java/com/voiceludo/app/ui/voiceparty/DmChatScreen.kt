@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -493,7 +494,7 @@ private fun DmMessageText(text: String, color: Color, fontSize: TextUnit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Box(
         Modifier.pointerInput(text) {
-            androidx.compose.foundation.gestures.detectTapGestures(onLongPress = {
+            detectTapGestures(onLongPress = {
                 runCatching {
                     val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("message", text))
