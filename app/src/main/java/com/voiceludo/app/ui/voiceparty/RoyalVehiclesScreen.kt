@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -48,12 +47,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
-import com.opensource.svgaplayer.SVGAImageView
 import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.SoonStore
 import com.voiceludo.app.ui.common.safePop
@@ -66,59 +63,13 @@ import com.voiceludo.app.ui.common.safePop
 // Files: assets/vehicle/<file>.svg (animated, 6 sec, transparent) + <file>.webp (list ki tasveer). SVG ka size 1600 x 640.
 // ============================================================================
 
-// svga = true: gaadi assets/vehicle/<file>.svga (SVGA, 720 x 300, ~2.6 sec); false: <file>.svg (animated SVG, 1600 x 640, 6 sec) + <file>.webp
-private class VehicleItem(val file: String, val title: String, val sub: String, val svga: Boolean = false) {
+private class VehicleItem(val file: String, val title: String, val sub: String) {
     val id: String get() = "veh_$file"
-    val aspect: Float get() = if (svga) 720f / 300f else 1600f / 640f
 }
 
 private val VehicleList = listOf(
-    VehicleItem("gold_supercar", "Gold Supercar", "Speeds in, hard brake with tyre smoke & sparks, headlight flash"),
-    VehicleItem("flaming_supercar", "Flaming Supercar", "A flaming supercar roars in and arrives with a blaze", svga = true)
+    VehicleItem("gold_supercar", "Gold Supercar", "Speeds in, hard brake with tyre smoke & sparks, headlight flash")
 )
-
-// Room mein gaadi kitni der screen par rahe (ms): SVGA ~2.6 sec ki hai, SVG 6 sec ki
-internal fun vehicleShowMs(file: String): Long =
-    if (VehicleList.firstOrNull { it.file == file }?.svga == true) 3600L else 7200L
-
-// assets/ ki .svga file: once = true -> sirf EK baar chale aur khatam hote hi saaf (gaadi nikal gayi); false -> loop mein
-@Composable
-private fun VehicleSvga(asset: String, modifier: Modifier, once: Boolean) {
-    val holder = remember { arrayOfNulls<SVGAImageView>(1) }
-    DisposableEffect(Unit) {
-        onDispose {
-            holder[0]?.stopAnimation(true)
-            holder[0] = null
-        }
-    }
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            SVGAImageView(ctx).apply {
-                holder[0] = this
-                loops = if (once) 1 else 0
-                clearsAfterStop = once
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                isClickable = false
-                isFocusable = false
-                val self = this
-                SvgaMem.load(ctx, asset) { videoItem ->
-                    if (holder[0] === self) {
-                        self.setVideoItem(videoItem)
-                        self.startAnimation()
-                    }
-                }
-            }
-        }
-    )
-}
-
-// Ek gaadi ka animation (room entry aur preview dono): SVGA ho to SVGAPlayer, warna purani animated SVG
-@Composable
-private fun VehicleAnim(v: VehicleItem, modifier: Modifier) {
-    if (v.svga) VehicleSvga("vehicle/${v.file}.svga", modifier, once = true)
-    else AssetSvgAnim("vehicle/${v.file}.svg", modifier, once = true)
-}
 
 // Server ka vehicle id ("veh_gold_supercar") -> assets/vehicle ki file ("gold_supercar"); na mile to null
 internal fun vehicleFileOf(id: String): String? =
@@ -129,9 +80,8 @@ internal fun vehicleFileOf(id: String): String? =
 internal fun VehicleRoomEntry(file: String, name: String, modifier: Modifier = Modifier) {
     // Sirf gaadi, EK baar (once = true: SVG ka 6 sec ka chakkar dohraya nahi jata). Neeche wali sunehri
     // "entered the room" patti ab nahi (user ne bola: jo entry lagayi hai bas wahi dikhe).
-    val v = VehicleList.firstOrNull { it.file == file } ?: return
-    Box(modifier.fillMaxWidth().aspectRatio(v.aspect)) {
-        VehicleAnim(v, Modifier.fillMaxSize())
+    Box(modifier.fillMaxWidth().aspectRatio(1600f / 640f)) {
+        AssetSvgAnim("vehicle/$file.svg", Modifier.fillMaxSize(), once = true)
     }
 }
 
@@ -153,10 +103,7 @@ fun RoyalVehiclesScreen(navController: NavController) {
             StoreShowcaseCard(
                 v.title, inUse = vInUse, locked = false, onClick = { preview = v }, sub = v.sub,
                 art = {
-                    if (v.svga) {
-                        // SVGA gaadi: list mein loop mein chalti hai (alag tasveer ki zarurat nahi)
-                        VehicleSvga("vehicle/${v.file}.svga", Modifier.fillMaxWidth().aspectRatio(2.4f).padding(horizontal = 8.dp), once = false)
-                    } else AsyncImage(
+                    AsyncImage(
                         model = "file:///android_asset/vehicle/${v.file}.webp", contentDescription = v.title,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxWidth().aspectRatio(2.4f).padding(horizontal = 8.dp)
@@ -195,8 +142,8 @@ private fun VehiclePreview(v: VehicleItem, onDismiss: () -> Unit) {
                 Spacer(Modifier.height(30.dp))
                 key(replay) {
                     // Room jaisa: gaadi ek baar guzarti hai (dobara dekhne ke liye Replay)
-                    Box(Modifier.fillMaxWidth().aspectRatio(v.aspect)) {
-                        VehicleAnim(v, Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxWidth().aspectRatio(1600f / 640f)) {
+                        AssetSvgAnim("vehicle/${v.file}.svg", Modifier.fillMaxSize(), once = true)
                     }
                 }
                 Spacer(Modifier.height(36.dp))

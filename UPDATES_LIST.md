@@ -2,21 +2,6 @@
 
 Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) LATEST hain. In mein is chat ke saare badlav shamil hain.
 
-## NAYA — 15 mic + Room Level / Room EXP (is baar)
-
-**Backend (backend-admin.zip)** — naya file `party_roomexp.go`, `party.go` aur `party_pk.go` / `hub.go` mein chhote badlav
-- 15 mic: OFFICIAL room (jis room ka owner Official ho) ko pehle din se. Baaki sab rooms ko room level 30 unlock hone par hi. Owner Mic Settings mein 5 / 10 / 15 chun sakta hai (default 10). Team Mode aur PK Battle pehle jaise 10 / 8 mic par.
-- 11-15 numbar ki seat par bhi awaz aur chat baqi seats jaisi.
-- Room EXP: koi bhi ID room mein 1 ghanta baithe to room ko +2,000 EXP. Ek ID roz zyada se zyada 5,000 EXP room ko de sakti hai (hadd ID par, kisi bhi room mein baithe).
-- Room level (har level ka naya EXP): L1 1,000 | L2 4,000 | L3 6,000 | L4 9,000 | L5 13,000 | L6 19,000 | L7 27,000 | L8 38,000 | L9 55,000 | L10 80,000 | L11 90,000 | L12 100,000 ... har level +10,000 (L30 280,000, L50 480,000). Table badalni ho to `party_roomexp.go` mein `partyLevelSteps`.
-- Panel Settings se badal sakte ho (khali = default): `room_exp_per_hour` (2000), `room_exp_daily_cap` (5000), `room_seats15_level` (30).
-- Room chat ka purana +1 EXP pehle jaisa chalta hai.
-
-**App (voiceparty.zip)**
-- Room mein 15 mic (teen line, har line mein 5). Mic Settings aur room Settings dono mein "15 Mic" ka option. Jis room mein 15 allowed nahi wahan option par "Room Level 30 or Official room" likha dikhta hai.
-- Awaz ke slots 0..14 (VoiceEngine).
-- Royal Vehicle (Entry Car) mein naya "Flaming Supercar" (aapki SVGA file). Room mein jis ne lagayi ho uske aate hi gaadi ek baar chalti hai (~2.6 sec); Store > Royal Vehicle mein list mein loop mein dikhti hai, tap par preview + Replay. Qeemat 10,000 diamonds (admin panel > Coming soon > Royal Vehicle mein badal sakte ho).
-
 ## App (voiceparty.zip)
 
 ### Profile / ID

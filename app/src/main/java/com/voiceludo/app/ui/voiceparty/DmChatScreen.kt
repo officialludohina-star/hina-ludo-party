@@ -3,6 +3,7 @@ import com.voiceludo.app.ui.common.safePop
 
 import android.Manifest
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -493,7 +494,7 @@ private fun DmMessageText(text: String, color: Color, fontSize: TextUnit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Box(
         Modifier.pointerInput(text) {
-            androidx.compose.foundation.gestures.detectTapGestures(onLongPress = {
+            detectTapGestures(onLongPress = {
                 runCatching {
                     val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("message", text))
