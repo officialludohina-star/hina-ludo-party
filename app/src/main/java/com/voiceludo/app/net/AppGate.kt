@@ -103,13 +103,13 @@ object AppGate {
     // APK ke signing certificate ka SHA-256 (chhote hex). APK edit karke dobara sign karo to ye badal jata hai.
     private fun certSha256(ctx: Context): String {
         val pm = ctx.packageManager
-        val sig = if (Build.VERSION.SDK_INT >= 28) {
+        val sig: android.content.pm.Signature = (if (Build.VERSION.SDK_INT >= 28) {
             val info = pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
             info.signingInfo?.apkContentsSigners?.firstOrNull()
         } else {
             @Suppress("DEPRECATION")
             pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNATURES).signatures?.firstOrNull()
-        } ?: return ""
+        }) ?: return ""
         val d = MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
         return d.joinToString("") { "%02x".format(it) }
     }

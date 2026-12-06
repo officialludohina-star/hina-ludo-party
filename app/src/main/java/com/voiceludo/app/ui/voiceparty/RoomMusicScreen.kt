@@ -1,5 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
 
+import androidx.compose.ui.graphics.drawscope.rotate
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -602,7 +603,7 @@ private fun MiniGearIcon(dp: Dp, color: Color) {
         val c = Offset(w / 2f, w / 2f)
         val stroke = w * 0.11f
         for (i in 0 until 8) {
-            androidx.compose.ui.graphics.drawscope.rotate(i * 45f, c) {
+            rotate(i * 45f, c) {
                 drawRoundRect(
                     color, topLeft = Offset(w * 0.42f, w * 0.04f), size = Size(w * 0.16f, w * 0.2f),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.04f)
