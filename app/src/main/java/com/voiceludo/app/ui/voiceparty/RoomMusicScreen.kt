@@ -490,53 +490,184 @@ private fun SkipIcon(next: Boolean, dp: Dp, color: Color) {
 }
 
 
-// Room mein Music icon par tap (jab music chal raha ho): wahin chhota control aata hai — volume - / +, slider,
-// previous / play / next, upar X (hide) aur "Songs" (poori music page). Dobara music page mein jaane ki zaroorat nahi.
+// Room mein Music icon par tap (jab music chal raha ho): neeche poora player khulta hai —
+// gaane ka naam, ⚙ (gaano ki list), ⏻ (music band), chalne ki patti + waqt, repeat (1 = yahi gaana),
+// pichla / play-pause / agla, ☰♪ (playlist), aur awaaz ki patti. Bahar tap = band (music chalta rehta hai).
 @Composable
 fun RoomMusicMini(modifier: Modifier = Modifier, onClose: () -> Unit, onOpenList: () -> Unit) {
+    val context = LocalContext.current
     val song = RoomMusicPlayer.current ?: return
+    val dur = RoomMusicPlayer.durationMs
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableStateOf(0f) }
+    val frac = if (dur > 0) (RoomMusicPlayer.positionMs.toFloat() / dur).coerceIn(0f, 1f) else 0f
+    val timeColor = com.voiceludo.app.ui.common.cfgColor("mu_playerTime", Color(0xFF6FA7B5))
     val sliderColors = SliderDefaults.colors(
-        thumbColor = Color.White, activeTrackColor = PlayerCyan, inactiveTrackColor = Color(0x553A6670)
+        thumbColor = Color.White, activeTrackColor = PlayerCyan,
+        inactiveTrackColor = com.voiceludo.app.ui.common.cfgColor("mu_track", Color(0x553A6670))
     )
+    val noRipple = remember { MutableInteractionSource() }
     Column(
-        modifier.width(240.dp).clip(RoundedCornerShape(16.dp)).background(PlayerBg).padding(horizontal = 12.dp, vertical = 8.dp)
+        modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(com.voiceludo.app.ui.common.cfgColor("mu_miniBg", Color(0xF5101C24)))
+            .clickable(interactionSource = noRipple, indication = null) { } // panel par tap se band na ho
+            .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)
     ) {
+        // ---- naam + ⚙ + ⏻ ----
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                song.title, color = PlayerCyan, fontSize = 14.sp, fontWeight = FontWeight.Black,
+                song.title, color = PlayerCyan, fontSize = 18.sp, fontWeight = FontWeight.Black,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
             )
-            Box(Modifier.size(30.dp).clip(CircleShape).clickable { onClose() }, contentAlignment = Alignment.Center) {
-                com.voiceludo.app.ui.voiceparty.GameCloseIcon(20.dp)
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable { onOpenList() }, contentAlignment = Alignment.Center) {
+                MiniGearIcon(28.dp, PlayerCyan)
+            }
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).clickable { RoomMusicPlayer.stop(); onClose() },
+                contentAlignment = Alignment.Center
+            ) { MiniPowerIcon(28.dp, PlayerCyan) }
+        }
+        Spacer(Modifier.height(4.dp))
+        // ---- chalne ki patti ----
+        Slider(
+            value = if (dragging) dragValue else frac,
+            onValueChange = { dragging = true; dragValue = it },
+            onValueChangeFinished = { RoomMusicPlayer.seekTo((dragValue * dur).toLong()); dragging = false },
+            colors = sliderColors, modifier = Modifier.fillMaxWidth().height(28.dp)
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(fmtTime(if (dragging) (dragValue * dur).toLong() else RoomMusicPlayer.positionMs), color = timeColor, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(fmtTime(dur), color = timeColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        // ---- repeat / pichla / play / agla / playlist ----
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).clickable {
+                    RoomMusicPlayer.toggleLoop()
+                    Toast.makeText(
+                        context,
+                        if (RoomMusicPlayer.loopMode == LoopMode.ONE) "Repeat: current song" else "Repeat: all songs",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                MiniRepeatIcon(32.dp, PlayerCyan)
+                if (RoomMusicPlayer.loopMode == LoopMode.ONE) Text("1", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+            }
+            Box(Modifier.size(52.dp).clip(CircleShape).clickable { RoomMusicPlayer.skip(-1) }, contentAlignment = Alignment.Center) { SkipIcon(false, 30.dp, PlayerCyan) }
+            Box(
+                Modifier.size(80.dp).clip(CircleShape).background(PlayerCyan.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(64.dp).clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(com.voiceludo.app.ui.common.cfgColor("mu_playTop", Color(0xFF1E9BE0)), com.voiceludo.app.ui.common.cfgColor("mu_playBottom", Color(0xFF2FD0D8)))))
+                        .clickable { RoomMusicPlayer.togglePause() },
+                    contentAlignment = Alignment.Center
+                ) { PlayPauseIcon(RoomMusicPlayer.playing, 28.dp, Color.White) }
+            }
+            Box(Modifier.size(52.dp).clip(CircleShape).clickable { RoomMusicPlayer.skip(1) }, contentAlignment = Alignment.Center) { SkipIcon(true, 30.dp, PlayerCyan) }
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable { onOpenList() }, contentAlignment = Alignment.Center) {
+                MiniPlaylistIcon(32.dp, PlayerCyan)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clickable { RoomMusicPlayer.skip(-1) }, contentAlignment = Alignment.Center) { SkipIcon(false, 22.dp, PlayerCyan) }
+        // ---- awaaz ----
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
             Box(
-                Modifier.size(46.dp).clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF1E9BE0), Color(0xFF2FD0D8))))
-                    .clickable { RoomMusicPlayer.togglePause() },
+                Modifier.size(40.dp).clip(CircleShape).clickable { RoomMusicPlayer.volume = (RoomMusicPlayer.volume - 0.1f).coerceIn(0f, 1f) },
                 contentAlignment = Alignment.Center
-            ) { PlayPauseIcon(RoomMusicPlayer.playing, 22.dp, Color.White) }
-            Box(Modifier.size(40.dp).clickable { RoomMusicPlayer.skip(1) }, contentAlignment = Alignment.Center) { SkipIcon(true, 22.dp, PlayerCyan) }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).clickable { RoomMusicPlayer.volume = (RoomMusicPlayer.volume - 0.1f).coerceIn(0f, 1f) },
-                contentAlignment = Alignment.Center
-            ) { Text("\u2212", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
+            ) { MiniSpeakerIcon(24.dp, PlayerCyan.copy(alpha = 0.75f), loud = false) }
             Slider(
                 value = RoomMusicPlayer.volume, onValueChange = { RoomMusicPlayer.volume = it },
-                colors = sliderColors, modifier = Modifier.weight(1f).height(24.dp).padding(horizontal = 4.dp)
+                colors = sliderColors, modifier = Modifier.weight(1f).height(28.dp).padding(horizontal = 6.dp)
             )
             Box(
-                Modifier.size(34.dp).clip(CircleShape).clickable { RoomMusicPlayer.volume = (RoomMusicPlayer.volume + 0.1f).coerceIn(0f, 1f) },
+                Modifier.size(40.dp).clip(CircleShape).clickable { RoomMusicPlayer.volume = (RoomMusicPlayer.volume + 0.1f).coerceIn(0f, 1f) },
                 contentAlignment = Alignment.Center
-            ) { Text("+", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black) }
+            ) { MiniSpeakerIcon(26.dp, PlayerCyan.copy(alpha = 0.75f), loud = true) }
         }
-        Text(
-            "Songs", color = PlayerCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.CenterHorizontally).clickable { onOpenList() }.padding(horizontal = 12.dp, vertical = 4.dp)
-        )
+    }
+}
+
+// ---- player ke chhote icons (khud bane hue — koi kati hui tasveer nahi) ----
+@Composable
+private fun MiniGearIcon(dp: Dp, color: Color) {
+    Canvas(Modifier.size(dp)) {
+        val w = size.width
+        val c = Offset(w / 2f, w / 2f)
+        val stroke = w * 0.11f
+        for (i in 0 until 8) {
+            androidx.compose.ui.graphics.drawscope.rotate(i * 45f, c) {
+                drawRoundRect(
+                    color, topLeft = Offset(w * 0.42f, w * 0.04f), size = Size(w * 0.16f, w * 0.2f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.04f)
+                )
+            }
+        }
+        drawCircle(color, radius = w * 0.3f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+        drawCircle(color, radius = w * 0.1f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke * 0.8f))
+    }
+}
+
+@Composable
+private fun MiniPowerIcon(dp: Dp, color: Color) {
+    Canvas(Modifier.size(dp)) {
+        val w = size.width
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.11f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawArc(color, -60f, 300f, false, topLeft = Offset(w * 0.12f, w * 0.14f), size = Size(w * 0.76f, w * 0.76f), style = st)
+        drawLine(color, Offset(w / 2f, w * 0.06f), Offset(w / 2f, w * 0.46f), strokeWidth = w * 0.11f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun MiniRepeatIcon(dp: Dp, color: Color) {
+    Canvas(Modifier.size(dp)) {
+        val w = size.width
+        val sw = w * 0.09f
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        // upar: baayen se daayen, phir teer
+        drawLine(color, Offset(w * 0.18f, w * 0.56f), Offset(w * 0.18f, w * 0.34f), sw, cap)
+        drawLine(color, Offset(w * 0.18f, w * 0.34f), Offset(w * 0.74f, w * 0.34f), sw, cap)
+        drawPath(Path().apply { moveTo(w * 0.70f, w * 0.20f); lineTo(w * 0.88f, w * 0.34f); lineTo(w * 0.70f, w * 0.48f); close() }, color)
+        // neeche: daayen se baayen, phir teer
+        drawLine(color, Offset(w * 0.82f, w * 0.44f), Offset(w * 0.82f, w * 0.66f), sw, cap)
+        drawLine(color, Offset(w * 0.82f, w * 0.66f), Offset(w * 0.26f, w * 0.66f), sw, cap)
+        drawPath(Path().apply { moveTo(w * 0.30f, w * 0.52f); lineTo(w * 0.12f, w * 0.66f); lineTo(w * 0.30f, w * 0.80f); close() }, color)
+    }
+}
+
+@Composable
+private fun MiniPlaylistIcon(dp: Dp, color: Color) {
+    Canvas(Modifier.size(dp)) {
+        val w = size.width
+        val sw = w * 0.09f
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        drawLine(color, Offset(w * 0.1f, w * 0.2f), Offset(w * 0.9f, w * 0.2f), sw, cap)
+        drawLine(color, Offset(w * 0.1f, w * 0.42f), Offset(w * 0.9f, w * 0.42f), sw, cap)
+        drawLine(color, Offset(w * 0.1f, w * 0.64f), Offset(w * 0.5f, w * 0.64f), sw, cap)
+        drawLine(color, Offset(w * 0.1f, w * 0.86f), Offset(w * 0.44f, w * 0.86f), sw, cap)
+        // ♪
+        drawCircle(color, radius = w * 0.11f, center = Offset(w * 0.66f, w * 0.84f))
+        drawLine(color, Offset(w * 0.76f, w * 0.84f), Offset(w * 0.76f, w * 0.52f), sw * 0.9f, cap)
+        drawLine(color, Offset(w * 0.76f, w * 0.52f), Offset(w * 0.92f, w * 0.60f), sw * 0.9f, cap)
+    }
+}
+
+@Composable
+private fun MiniSpeakerIcon(dp: Dp, color: Color, loud: Boolean) {
+    Canvas(Modifier.size(dp)) {
+        val w = size.width
+        drawPath(Path().apply {
+            moveTo(w * 0.08f, w * 0.38f); lineTo(w * 0.28f, w * 0.38f); lineTo(w * 0.52f, w * 0.16f)
+            lineTo(w * 0.52f, w * 0.84f); lineTo(w * 0.28f, w * 0.62f); lineTo(w * 0.08f, w * 0.62f); close()
+        }, color)
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.08f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawArc(color, -45f, 90f, false, topLeft = Offset(w * 0.40f, w * 0.30f), size = Size(w * 0.40f, w * 0.40f), style = st)
+        if (loud) drawArc(color, -45f, 90f, false, topLeft = Offset(w * 0.34f, w * 0.14f), size = Size(w * 0.72f, w * 0.72f), style = st)
     }
 }

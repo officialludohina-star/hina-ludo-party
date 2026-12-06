@@ -2582,8 +2582,13 @@ fun PartyRoomScreen(navController: NavController) {
         }
 
         if (showMiniMusic && !showMusic && RoomMusicPlayer.current != null) {
+            // Poora player neeche (screenshot jaisa). Bahar kahin bhi tap = band; music chalta rehta hai.
+            Box(
+                Modifier.fillMaxSize().background(Color(0x66000000))
+                    .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { showMiniMusic = false }
+            )
             RoomMusicMini(
-                modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(roomInsets).padding(end = 76.dp, bottom = 74.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(roomInsets).padding(horizontal = 8.dp, vertical = 8.dp),
                 onClose = { showMiniMusic = false },
                 onOpenList = { showMiniMusic = false; showMusic = true }
             )
@@ -3740,24 +3745,30 @@ private var clockBannerOffsetX by mutableStateOf(0f) // beech se left (-) / righ
 private fun RoomClockBanner(c: PartyClockState, modifier: Modifier = Modifier) {
     val sec = clockSeconds(c)
     val done = c.mode == "timer" && sec <= 0
+    val canControl = PartyStore.state?.let { it.isOwner || it.isAdmin } == true
     // Patti ko ungli se upar-neeche AUR left-right kheench sakte hain (sirf apne phone par; room ke baaki logon ki patti nahi hilti)
     val dens = androidx.compose.ui.platform.LocalDensity.current
     val maxY = with(dens) { (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 160).dp.toPx() }
     val screenW = with(dens) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx() }
     var bannerW by remember { mutableStateOf(0) }
     val maxX = ((screenW - bannerW) / 2f).coerceAtLeast(0f) // patti beech mein hai: dono taraf itna jaa sakti hai
+    // BUG FIX: pehle pointerInput(maxX, maxY) tha — har second waqt ka text chhota/bara hone se maxX badalta, kheenchna
+    // beech mein hi toot jata aur patti beech mein atki rehti. Ab gesture ek hi dafa lagta hai, had taaza value se.
+    val maxXNow = androidx.compose.runtime.rememberUpdatedState(maxX)
+    val maxYNow = androidx.compose.runtime.rememberUpdatedState(maxY)
     Row(
         modifier
             .offset { androidx.compose.ui.unit.IntOffset(clockBannerOffsetX.coerceIn(-maxX, maxX).toInt(), clockBannerOffsetY.coerceIn(0f, maxY).toInt()) }
             .onSizeChanged { bannerW = it.width }
-            .pointerInput(maxX, maxY) {
+            .pointerInput(Unit) {
                 detectDragGestures { change, drag ->
                     change.consume()
-                    clockBannerOffsetX = (clockBannerOffsetX + drag.x).coerceIn(-maxX, maxX)
-                    clockBannerOffsetY = (clockBannerOffsetY + drag.y).coerceIn(0f, maxY)
+                    clockBannerOffsetX = (clockBannerOffsetX + drag.x).coerceIn(-maxXNow.value, maxXNow.value)
+                    clockBannerOffsetY = (clockBannerOffsetY + drag.y).coerceIn(0f, maxYNow.value)
                 }
             }
-            .clip(RoundedCornerShape(18.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 5.dp),
+            .clip(RoundedCornerShape(20.dp)).background(Color(0xB3000000))
+            .padding(start = 12.dp, end = if (done && canControl) 6.dp else 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(painterResource(if (c.mode == "timer") R.drawable.clock_timer else R.drawable.clock_stopwatch), null, Modifier.size(22.dp), contentScale = ContentScale.Fit)
@@ -3767,6 +3778,28 @@ private fun RoomClockBanner(c: PartyClockState, modifier: Modifier = Modifier) {
             color = if (done || (c.mode == "timer" && sec <= 10)) Color(0xFFFF5252) else Color(0xFFFFD93B),
             fontSize = 16.sp, fontWeight = FontWeight.Black
         )
+        // Waqt khatam: patti wahin rehti hai. Owner/admin ▶ dabaye to jitna waqt set kiya tha wahin se phir shuru; ✕ = band.
+        if (done && canControl) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF2EC4A0))
+                    .clickable { SoundManager.playClick(); BackendClient.partyClockSet("timer", c.total, c.total, true) },
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.foundation.Canvas(Modifier.size(13.dp)) {
+                    val w = size.width
+                    drawPath(androidx.compose.ui.graphics.Path().apply {
+                        moveTo(w * 0.18f, 0f); lineTo(w, w / 2f); lineTo(w * 0.18f, w); close()
+                    }, Color.White)
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            Box(
+                Modifier.size(30.dp).clip(CircleShape).background(Color(0x33FFFFFF))
+                    .clickable { SoundManager.playClick(); BackendClient.partyClockClose() },
+                contentAlignment = Alignment.Center
+            ) { Text("\u2715", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black) }
+        }
     }
 }
 

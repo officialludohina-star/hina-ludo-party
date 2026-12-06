@@ -116,13 +116,40 @@ private val TierColors = listOf(
     Color(0xFFD9C8FA) to Color(0xFF9C84E8), Color(0xFFFFE680) to Color(0xFFF5B82E), Color(0xFFFFB38A) to Color(0xFFE5533D)
 )
 
+// Fayde ki ek line: rang-birangi gol tikiya mein emoji (kata hua icon nahi) + mota title + chhota matan
 @Composable
-private fun TierInfoRow(icon: Int, title: String, text: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(icon), contentDescription = null, modifier = Modifier.width(34.dp).height(30.dp).padding(end = 4.dp))
-        Column {
-            Text(title, color = Color(0xFF1E5B46), fontSize = 18.sp, fontWeight = FontWeight.Black)
-            Text(text, color = Color(0xFF3DBB7B), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+private fun TierInfoRow(emoji: String, tint: Color, title: String, text: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(tint.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) { Text(emoji, fontSize = 22.sp) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color(0xFF16473A), fontSize = 16.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.height(2.dp))
+            Text(text, color = Color(0xFF4F7D6E), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
+        }
+    }
+}
+
+// Tier ki tasveer: saaf gol kono wala card (tasveer poori bhar kar, koi safed kata hua kinaara nahi)
+@Composable
+private fun TierArt(i: Int, size: androidx.compose.ui.unit.Dp, corner: androidx.compose.ui.unit.Dp) {
+    val context = LocalContext.current
+    val (c1, c2) = TierColors[i.coerceIn(0, TierColors.size - 1)]
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(corner)).background(Brush.verticalGradient(listOf(c1, c2))),
+        contentAlignment = Alignment.Center
+    ) {
+        val resId = remember(i) { context.resources.getIdentifier("room_tier_$i", "drawable", context.packageName) }
+        if (resId != 0) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(resId), contentDescription = null,
+                modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop
+            )
+        } else {
+            Text(TierEmoji[i.coerceIn(0, TierEmoji.size - 1)], fontSize = (size.value * 0.42f).sp)
         }
     }
 }
@@ -133,18 +160,19 @@ private fun RoomUpgradeDialog(info: ServerMessage.PartyInfo, onClose: () -> Unit
     val tiers = info.tiers
     var sel by remember { mutableStateOf(info.tier.coerceIn(0, (tiers.size - 1).coerceAtLeast(0))) }
     var confirm by remember { mutableStateOf(false) }
+    val gold = Color(0xFFFFC83D)
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1B6B55), Color(0xFF0E4A3E))))) {
-            // ---- title + close ----
-            Box(Modifier.fillMaxWidth().padding(top = 34.dp, bottom = 10.dp, start = 12.dp, end = 12.dp)) {
-                Text("Upgrade Room", color = Color(0xFF7DF0AE), fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.tier_close_x), contentDescription = "Close",
-                    modifier = Modifier.align(Alignment.CenterEnd).size(36.dp).clickable { onClose() }
-                )
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF175E4C), Color(0xFF0B3B31))))) {
+            // ---- title + gol close button ----
+            Box(Modifier.fillMaxWidth().padding(top = 34.dp, bottom = 6.dp, start = 14.dp, end = 14.dp)) {
+                Text("\uD83D\uDC51 Upgrade Room", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
+                Box(
+                    Modifier.align(Alignment.CenterEnd).size(38.dp).clip(CircleShape).background(Color(0x26FFFFFF)).clickable { onClose() },
+                    contentAlignment = Alignment.Center
+                ) { Text("\u2715", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black) }
             }
             if (tiers.isEmpty()) {
                 Text(
@@ -153,105 +181,124 @@ private fun RoomUpgradeDialog(info: ServerMessage.PartyInfo, onClose: () -> Unit
                 )
                 return@Column
             }
+            val cur = tiers[info.tier.coerceIn(0, tiers.size - 1)]
+            Text(
+                "Your room: ${cur.name}", color = Color(0xFFBDEFD8), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp))
+                    .background(Color(0x22FFFFFF)).padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+            Spacer(Modifier.height(12.dp))
             // ---- tiers ki patti ----
             androidx.compose.foundation.lazy.LazyRow(
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().height(120.dp)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 items(tiers.size) { i ->
                     val on = i == sel
-                    val (c1, c2) = TierColors[i.coerceIn(0, TierColors.size - 1)]
                     Column(
-                        Modifier.width(if (on) 92.dp else 82.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)
-                            .clickable { sel = i }.padding(bottom = 4.dp),
+                        Modifier.width(88.dp).clip(RoundedCornerShape(16.dp))
+                            .background(if (on) Color(0x33FFC83D) else Color(0x14FFFFFF))
+                            .then(
+                                if (on) Modifier.border(2.dp, gold, RoundedCornerShape(16.dp))
+                                else Modifier.border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp))
+                            )
+                            .clickable { sel = i }.padding(6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(
-                            Modifier.fillMaxWidth().height(if (on) 76.dp else 66.dp).background(Brush.verticalGradient(listOf(c1, c2))),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val resId = remember(i) { context.resources.getIdentifier("room_tier_$i", "drawable", context.packageName) }
-                            if (resId != 0) {
-                                androidx.compose.foundation.Image(
-                                    painter = androidx.compose.ui.res.painterResource(resId), contentDescription = null,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Text(TierEmoji[i.coerceIn(0, TierEmoji.size - 1)], fontSize = if (on) 36.sp else 30.sp)
-                            }
+                        Box {
+                            TierArt(i, 76.dp, 12.dp)
                             if (i == info.tier) {
                                 Text(
-                                    "My Room", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black,
-                                    modifier = Modifier.align(Alignment.TopStart).background(Color(0xFF2F7DE8), RoundedCornerShape(bottomEnd = 8.dp))
+                                    "MY ROOM", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black,
+                                    modifier = Modifier.align(Alignment.TopStart)
+                                        .background(Color(0xFF2F7DE8), RoundedCornerShape(topStart = 12.dp, bottomEnd = 10.dp))
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                             if (on) {
                                 Box(
-                                    Modifier.align(Alignment.BottomEnd).padding(3.dp).size(20.dp).clip(CircleShape).background(Color.White),
+                                    Modifier.align(Alignment.BottomEnd).padding(4.dp).size(20.dp).clip(CircleShape).background(gold),
                                     contentAlignment = Alignment.Center
-                                ) { Text("\u2713", color = Color(0xFF22C55E), fontSize = 14.sp, fontWeight = FontWeight.Black) }
+                                ) { Text("\u2713", color = Color(0xFF5A3A00), fontSize = 13.sp, fontWeight = FontWeight.Black) }
                             }
                         }
-                        Text(tiers[i].name, color = Color(0xFF1E5B46), fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                        Spacer(Modifier.height(6.dp))
+                        Text(tiers[i].name, color = if (on) gold else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                        Text(
+                            when {
+                                i == info.tier -> "Current"
+                                i < info.tier -> "Unlocked"
+                                else -> "\uD83D\uDC8E ${tiers[i].price}"
+                            },
+                            color = Color(0xFFA9D8C6), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                        )
                     }
                 }
             }
-            // ---- selected tier ki tafseel ----
+            Spacer(Modifier.height(12.dp))
+            // ---- chuni hui tier ki tafseel ----
             val t = tiers[sel.coerceIn(0, tiers.size - 1)]
             Column(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(12.dp)).background(Color(0xFFEAF8F1)).padding(14.dp)
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp)
+                    .clip(RoundedCornerShape(20.dp)).background(Color(0xFFF2FBF6)).padding(16.dp)
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TierArt(sel, 58.dp, 14.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.name, color = Color(0xFF0F3D31), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            if (sel == info.tier) "This is your room now" else if (sel < info.tier) "Already unlocked" else "\uD83D\uDC8E ${t.price} diamonds",
+                            color = Color(0xFF3DAA7B), fontSize = 13.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(1.dp).background(Color(0x1F0F3D31)))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    TierInfoRow(com.voiceludo.app.R.drawable.tier_info_capacity, "Room Capacity", "Maximum ${t.liveMax} users are allowed in a room at the same time\n(Room owner excluded)")
+                    TierInfoRow("\uD83D\uDC65", Color(0xFF2F9E6E), "Room Capacity", "Up to ${t.liveMax} users in the room at the same time (owner not counted)")
                     TierInfoRow(
-                        com.voiceludo.app.R.drawable.tier_info_admin, "Room Admin",
-                        "Maximum ${t.adminMax} admins" + if (t.deputyMax > 0) " (including ${t.deputyMax} deputy owner)" else ""
+                        "\uD83D\uDEE1\uFE0F", Color(0xFF2F7DE8), "Room Admin",
+                        "Up to ${t.adminMax} admins" + if (t.deputyMax > 0) " (including ${t.deputyMax} deputy owner)" else ""
                     )
-                    TierInfoRow(com.voiceludo.app.R.drawable.tier_info_member, "Room Member", "Maximum ${t.memberMax} room members")
-                    TierInfoRow(
-                        com.voiceludo.app.R.drawable.tier_info_rank, "Room Rank",
-                        "Room popularity index increases ${t.pop} times. The higher the popularity index, the higher the rank on the room lists."
-                    )
-                    if (t.welcome) TierInfoRow(com.voiceludo.app.R.drawable.tier_info_welcome, "Welcome Message", "Users can receive Welcome Message when entering this type of rooms")
-                    if (t.autoClean) TierInfoRow(
-                        com.voiceludo.app.R.drawable.tier_info_clean, "Auto Remove Inactive Members",
-                        "The room owner can turn on the feature to automatically remove inactive members in the room regularly."
-                    )
+                    TierInfoRow("\uD83C\uDF96\uFE0F", Color(0xFF9C6ADE), "Room Member", "Up to ${t.memberMax} room members")
+                    TierInfoRow("\uD83D\uDCC8", Color(0xFFF08A24), "Room Rank", "Popularity grows ${t.pop}x faster, so the room ranks higher in the room lists.")
+                    if (t.welcome) TierInfoRow("\uD83D\uDC4B", Color(0xFFE5A50A), "Welcome Message", "Users see a welcome message when they enter the room")
+                    if (t.autoClean) TierInfoRow("\uD83E\uDDF9", Color(0xFF0FA3B1), "Auto Remove Inactive Members", "The owner can turn on automatic removal of inactive members.")
                 }
                 // ---- neeche: Upgrade button ya sirf likha hua ----
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 if (sel > info.tier && info.isOwner) {
                     Box(
-                        Modifier.align(Alignment.CenterHorizontally).width(190.dp).height(48.dp).clickable { confirm = true },
+                        Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(27.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFFFFE15A), Color(0xFFFFAE00))))
+                            .clickable { confirm = true },
                         contentAlignment = Alignment.Center
                     ) {
-                        androidx.compose.foundation.Image(
-                            painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.tier_btn_upgrade), contentDescription = null,
-                            modifier = Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds
-                        )
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Upgrade", color = Color(0xFF5A3500), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                            Spacer(Modifier.width(10.dp))
+                            Row(
+                                Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x33FFFFFF)).padding(horizontal = 10.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.tier_gem), contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("${t.price}", color = Color(0xFF7A4B00), fontSize = 19.sp, fontWeight = FontWeight.Black)
+                                Text("${t.price}", color = Color(0xFF5A3500), fontSize = 17.sp, fontWeight = FontWeight.Black)
                             }
-                            Text("Upgrade", color = Color(0xFF7A4B00), fontSize = 17.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 } else {
                     Text(
                         if (sel > info.tier) "Only the room owner can upgrade the room"
-                        else "Your room type is ${tiers[info.tier.coerceIn(0, tiers.size - 1)].name}",
-                        color = Color(0xFF9DB4A9), fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                        else "Your room type is ${cur.name}",
+                        color = Color(0xFF7FA597), fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
         }
     }
     if (confirm) {

@@ -13,7 +13,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -126,6 +125,13 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
         if (gid != 0L) BackendClient.requestDmHistory(gid)
         // Friend list abhi load nahi hui (seedha notification/profile se aaye) to naam/DP ke liye mangwao.
         if (FriendsStore.peer(gid) == null) BackendClient.requestFriendList()
+    }
+    // Is dost se unfriend ho gaya (maine kiya ya samne wale ne): chat mit chuki hai, screen bhi band
+    val removedId = FriendsStore.removedGameId
+    LaunchedEffect(removedId) {
+        if (gid != 0L && removedId == gid) {
+            if (onBack != null) onBack() else navController.safePop()
+        }
     }
     // Naya message (ya history load) aate hi sach-much aakhri item tak neeche jao. Limit (MAX_LINES) par size nahi badalta, isliye aakhri line bhi key hai.
     LaunchedEffect(lines.size, lines.lastOrNull()) {
@@ -494,7 +500,7 @@ private fun DmMessageText(text: String, color: Color, fontSize: TextUnit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Box(
         Modifier.pointerInput(text) {
-            detectTapGestures(onLongPress = {
+            androidx.compose.foundation.gestures.detectTapGestures(onLongPress = {
                 runCatching {
                     val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("message", text))

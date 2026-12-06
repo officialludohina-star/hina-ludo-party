@@ -516,6 +516,8 @@ sealed class ServerMessage {
     data class DmLine(val fromMe: Boolean, val text: String, val at: Long)
     // action = "request" (Add Friend) | "respond" (Accept/Reject); relation = friend | pending_out | none ...
     data class FriendResult(val action: String, val ok: Boolean, val message: String, val gameId: Long, val relation: String) : ServerMessage()
+    // Unfriend ho gaya (maine kiya ya samne wale ne): is ID ki chat phone se bhi mitao
+    data class FriendRemoved(val gameId: Long) : ServerMessage()
     data class FriendList(val friends: List<FriendItem>, val requests: List<FriendItem>) : ServerMessage()
     data class FriendRequestIn(val gameId: Long, val name: String, val avatar: String, val at: Long) : ServerMessage()
     data class FriendAccepted(val gameId: Long, val name: String, val avatar: String) : ServerMessage()
@@ -755,6 +757,7 @@ object BackendClient {
     private var socketGen = 0
 
     fun ensureConnected() {
+        if (AppGate.block?.kind == "tampered") return // badli hui (modded) APK: server se judna hi nahi (AppGate.kt)
         synchronized(socketLock) {
         if (socket != null) return
         val gen = ++socketGen
@@ -773,10 +776,12 @@ object BackendClient {
         // connection banate hi false kar dete hain — taake beech ka yeh
         // race-window kabhi na khule.
         authed = false
-        val request = Request.Builder().url(WS_URL).build()
+        // App ki pehchaan (version + APK signature) — server purani / modded app ko yahin rok deta hai (AppGate.kt)
+        val request = Request.Builder().url(WS_URL).apply { AppGate.headers().forEach { (k, v) -> header(k, v) } }.build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (gen != socketGen) { webSocket.cancel(); return }
+                if (AppGate.block?.kind != "tampered") AppGate.block = null // jud gaye = koi rok nahi (badli hui app ki rok nahi hat-ti)
                 retryAttempt = 0
                 downSince = 0L
                 mainHandler.removeCallbacks(retryTask)
@@ -819,6 +824,21 @@ object BackendClient {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 Log.e("BackendClient", "ws failure: ${t.message}")
+                // Server ne app hi rok di (purani app / modded APK): dialog dikhao, baar baar jodne ki koshish mat karo
+                if (response != null && AppGate.onHandshakeFail(
+                        response.code, response.header("X-App-Block"), response.header("X-App-Block-Msg"), response.header("X-App-Block-Url")
+                    )
+                ) {
+                    synchronized(socketLock) {
+                        if (gen != socketGen) return
+                        socket = null
+                    }
+                    _state.value = ConnState.DISCONNECTED
+                    ClientCache.clearInFlight()
+                    mainHandler.removeCallbacks(retryTask)
+                    mainHandler.postDelayed(retryTask, 60_000L) // admin ne rok hata di ho to minute baad khud jud jaye
+                    return
+                }
                 synchronized(socketLock) {
                     if (gen != socketGen) return
                     socket = null
@@ -854,6 +874,11 @@ object BackendClient {
     // socket band ho — taake kabhi bhi "pehle signup ya login karein" na aaye
     // jab user asal mein login hi ho.
     @Volatile private var authed = false
+
+    // Login se pehle bhi seedha bhejo (Google Play Integrity ka token — server isi ke baad login chalata hai)
+    fun sendNow(json: JSONObject) {
+        synchronized(socketLock) { socket }?.send(json.toString())
+    }
     val isAuthed: Boolean get() = authed
     private val authBootstrapTypes = setOf("login", "signup", "resume", "loginWithToken", "resetPassword", "requestPasswordReset", "requestSignupOtp", "socialLogin")
 
@@ -1614,8 +1639,7 @@ object BackendClient {
                     response.use { resp ->
                         val text = resp.body?.string()
                         if (!resp.isSuccessful || text == null) {
-                            // 504 = server ne khud timeout bataya (har photo server try ho chuka) — dobara bhejne se DP minton ruki rehti thi
-                            if (resp.code >= 500 && resp.code != 504 && n < waits.size) { mainHandler.postDelayed({ attempt(n + 1) }, waits[n]); return }
+                            if (resp.code >= 500 && n < waits.size) { mainHandler.postDelayed({ attempt(n + 1) }, waits[n]); return }
                             val msg = text?.trim()?.takeIf { it.isNotEmpty() && it.length < 200 } ?: "Upload failed (${resp.code})"
                             mainHandler.post { onResult(null, msg) }
                             return
@@ -1773,6 +1797,15 @@ object BackendClient {
             if (!replay) runCatching { ClientCache.onServerMessage(obj, text) }
             // Profile frames: server ka frame se juda har message FrameStore mein (UI wahin se dekhta hai)
             mainHandler.post { runCatching { FrameStore.ingest(obj); EntryFxStore.ingest(obj); SoonStore.ingest(obj); SkinStore.ingest(obj); ProfileStatsStore.ingest(obj); LeagueStore.ingest(obj); UserCardCache.ingest(obj); MagicStore.ingest(obj); com.voiceludo.app.ui.voiceparty.RestrictStore.ingest(obj) } }
+            // App ki pehchaan (Google Play Integrity / app band) — AppGate khud sambhalta hai (AppGate.kt)
+            when (obj.optString("type")) {
+                "integrity_challenge" -> { AppGate.onChallenge(obj.optString("nonce"), obj.optLong("project")); return null }
+                "integrity_ok" -> { AppGate.savePass(obj.optString("pass")); return null }
+                "app_block" -> {
+                    mainHandler.post { AppGate.block = AppGate.Block(obj.optString("kind", "modded"), obj.optString("message"), obj.optString("url")) }
+                    return null
+                }
+            }
             when (obj.optString("type")) {
                 "auth" -> {
                     val prevPid = playerId
@@ -2256,6 +2289,7 @@ object BackendClient {
                         relation = obj.optString("relation")
                     )
                 }
+                "friend_removed" -> ServerMessage.FriendRemoved(obj.optLong("game_id"))
                 "friend_result" -> ServerMessage.FriendResult(
                     obj.optString("action"), obj.optBoolean("ok", false), obj.optString("message"),
                     obj.optLong("game_id"), obj.optString("relation")

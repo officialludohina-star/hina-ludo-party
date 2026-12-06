@@ -33,6 +33,10 @@ object FriendsStore {
     private val peers = mutableStateMapOf<Long, ServerMessage.FriendItem>()
 
     private const val MAX_LINES = 200
+
+    // Jis dost ko abhi unfriend kiya gaya (0 = koi nahi) — khuli DM chat screen isay dekh kar khud band ho jati hai.
+    var removedGameId by mutableStateOf(0L)
+        private set
     private var openChatId = 0L
     private var appCtx: Context? = null
     private var registered = false
@@ -136,10 +140,23 @@ object FriendsStore {
     fun peer(gameId: Long): ServerMessage.FriendItem? =
         friends.firstOrNull { it.gameId == gameId } ?: peers[gameId]
 
+    // Unfriend: is ID ki saari chat (memory + phone ki file), unread aur naam/DP sab mitao, khuli chat band.
+    fun forget(gameId: Long) {
+        if (gameId == 0L) return
+        threads.remove(gameId)
+        unread.remove(gameId)
+        peers.remove(gameId)
+        saveThreads()
+        removedGameId = gameId
+    }
+
     // Jin se baat-cheet hui (naya message sabse upar) — Social > Messages tab ke liye.
+    // Friend list aa chuki ho to sirf DOSTON ki chat (unfriend wale ki purani chat list mein nahi dikhti).
     fun chatPeers(): List<ServerMessage.FriendItem> {
+        val friendIds = friends.map { it.gameId }.toSet()
         val fromThreads = threads.entries
             .filter { it.value.isNotEmpty() }
+            .filter { !loaded || it.key in friendIds }
             .sortedByDescending { it.value.last().at }
             .mapNotNull { peer(it.key) }
         // Offline hone par aaye message: thread abhi load nahi hua, par unread hai — unhe bhi list mein upar dikhao.
@@ -208,7 +225,10 @@ object FriendsStore {
             }
             is ServerMessage.FriendResult -> {
                 if (msg.action == "delete") {
-                    if (msg.ok) friends = friends.filter { it.gameId != msg.gameId }
+                    if (msg.ok) {
+                        friends = friends.filter { it.gameId != msg.gameId }
+                        forget(msg.gameId) // chat bhi phone se mitao
+                    }
                     BackendClient.requestFriendList(force = true)
                 } else if (msg.action == "report") {
                     // profile screen toast dikhati hai
@@ -233,9 +253,17 @@ object FriendsStore {
                     BackendClient.dmRead(msg.gameId)
                 }
             }
+            is ServerMessage.FriendRemoved -> {
+                friends = friends.filter { it.gameId != msg.gameId }
+                forget(msg.gameId)
+            }
             is ServerMessage.DmHistory -> {
+                // Ab dost nahi aur server par chat khali (unfriend par mit gayi thi): phone wali purani chat bhi mitao
+                if (msg.messages.isEmpty() && loaded && friends.none { it.gameId == msg.gameId } && thread(msg.gameId).isNotEmpty()) {
+                    forget(msg.gameId)
+                }
                 // Server sirf aakhri 60 deta hai; phone mein is se zyada purani chat ho to wahi rakho
-                if (msg.messages.size >= thread(msg.gameId).size) {
+                else if (msg.messages.size >= thread(msg.gameId).size) {
                     threads[msg.gameId] = msg.messages
                     saveThreads()
                 }

@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
         // Home ke 6 SVGA (mode cards + chand-taare) aur Royal crown / VIP tag pehle se decode — Home khulte hi foran chalen
         com.voiceludo.app.ui.voiceparty.SvgaMem.warmStartup(this)
         com.voiceludo.app.net.ClientCache.init(applicationContext)
+        com.voiceludo.app.net.AppGate.checkLocal(applicationContext) // MT Manager / edit ki hui APK? (AppGate.kt)
         AppConfigStore.init(applicationContext)
         com.voiceludo.app.ui.voiceparty.RoyalStore.install()
         com.voiceludo.app.ui.voiceparty.RoyalCongratsStore.install(this)
@@ -328,6 +329,30 @@ class MainActivity : ComponentActivity() {
                             android.widget.Toast.makeText(context, failMsg ?: "Could not open the room", android.widget.Toast.LENGTH_SHORT).show()
                         }
                         com.voiceludo.app.net.RoomLink.pending = null
+                    }
+                    // Server ne app rok di (app_gate.go): purani app = Update, modded APK = "No connection". Band nahi hota.
+                    com.voiceludo.app.net.AppGate.block?.let { b ->
+                        AlertDialog(
+                            onDismissRequest = {},
+                            properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+                            title = { Text(when (b.kind) { "update" -> "Update required"; "tampered" -> "App modified"; else -> "No connection" }, fontWeight = FontWeight.Black) },
+                            text = { Text(b.message) },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    if (b.kind == "tampered") {
+                                        (context as? android.app.Activity)?.finishAffinity() // badli hui app band
+                                    } else if (b.kind == "update") {
+                                        val link = b.url.ifBlank { "https://play.google.com/store/apps/details?id=" + context.packageName }
+                                        runCatching {
+                                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        }
+                                    } else {
+                                        com.voiceludo.app.net.AppGate.block = null
+                                        BackendClient.ensureConnected()
+                                    }
+                                }) { Text(when (b.kind) { "update" -> "Update"; "tampered" -> "Close"; else -> "Retry" }) }
+                            }
+                        )
                     }
                     forceLogoutMsg?.let { msg ->
                         AlertDialog(
