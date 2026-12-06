@@ -622,7 +622,7 @@ private fun TextInputDialog(
         ) {
             BasicTextField(
                 value = text,
-                onValueChange = { if (it.codePointCount(0, it.length) <= maxLen) text = it },
+                onValueChange = { text = if (it.codePointCount(0, it.length) <= maxLen) it else it.substring(0, it.offsetByCodePoints(0, maxLen)) }, // lamba paste radd nahi, limit tak kat kar
                 singleLine = singleLine,
                 textStyle = TextStyle(color = Color(0xFF666666), fontSize = 18.sp, fontWeight = FontWeight.Medium),
                 cursorBrush = SolidColor(Color(0xFF3CCFA3)),

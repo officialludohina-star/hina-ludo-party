@@ -37,7 +37,7 @@ import kotlin.math.abs
 //
 //  App -> Server (SPEAK)  : BINARY, har 20 ms (DTX mein khamoshi par kuch nahi): [2 byte seq][opus]
 //  Server -> App (LISTEN) : BINARY: [1 byte bolne wale ka slot][2 byte seq][opus]
-//                           slot: 0=RED 1=GREEN 2=YELLOW 3=BLUE (game) / 0..9 (party seats)
+//                           slot: 0=RED 1=GREEN 2=YELLOW 3=BLUE (game) / 0..14 (party seats)
 //
 // Codec: Opus 16 kHz mono, 20 ms frame, ~22 kbps, in-band FEC + DTX (OpusCodec.kt) — ADPCM (~66 kbps) se ~3 guna halka.
 // Receive: har seat ka apna decoder + jitter buffer (80–120 ms, max 400 ms) + AudioTrack.
@@ -65,7 +65,7 @@ object VoiceEngine {
 
     // Abhi asal mein mic chal raha hai (permission bhi hai AUR user ne on rakha hai).
     val micEffective: Boolean get() = micOn && hasPermission
-    // Jo slots (0..3 game, 0..9 party seats) abhi bol rahe hain; SELF_SLOT = main khud.
+    // Jo slots (0..3 game, 0..14 party seats) abhi bol rahe hain; SELF_SLOT = main khud.
     var speaking by mutableStateOf<Set<Int>>(emptySet())
         private set
 
@@ -93,7 +93,7 @@ object VoiceEngine {
         private set
     private val musicQueue = ArrayBlockingQueue<ShortArray>(12) // ~240 ms se zyada jama nahi hota
 
-    private val players = arrayOfNulls<Player>(10) // 0..3 game seats, 0..9 party mic seats
+    private val players = arrayOfNulls<Player>(15) // 0..3 game seats, 0..14 party mic seats
 
     // Kisi doosre player ko mute karna (sirf mere liye — us ki awaz mujhe nahi sunai degi).
     // Slot: game mein 0=RED 1=GREEN 2=YELLOW 3=BLUE (LudoColor.ordinal), party mein seat number.
@@ -510,7 +510,7 @@ object VoiceEngine {
             if (!running || roomMuted) return
             if (data.size < LISTEN_HEADER + 1 || data.size > LISTEN_HEADER + MAX_RX_OPUS) return
             val slot = data[0].toInt() and 0xFF
-            if (slot > 9) return
+            if (slot > 14) return
             // Maine is slot ko mute kiya hai (doosre player ko mute) — us ki awaz bilkul nahi sunni.
             if (mutedSlots.contains(slot)) return
             val seq = ((data[1].toInt() and 0xFF) shl 8) or (data[2].toInt() and 0xFF)

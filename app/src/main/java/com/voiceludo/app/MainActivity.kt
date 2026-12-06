@@ -191,6 +191,9 @@ class MainActivity : ComponentActivity() {
                     .build()
             }
             .respectCacheHeaders(false)
+            // Kuch phones (Mali / Tecno / purane Android) par HARDWARE bitmap wali DP / images KHALI ya kaali dikhti hain —
+            // software bitmap sab phones par theek dikhta hai (thodi zyada RAM, par DP kabhi khali nahi).
+            .allowHardware(false)
             // Hamare server ki jo image / SVG 404 de use 5 min dobara na maango (server par har miss = Firestore lookup)
             .okHttpClient(com.voiceludo.app.net.AssetNegativeCache.newClient())
             .build()

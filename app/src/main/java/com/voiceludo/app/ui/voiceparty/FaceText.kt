@@ -65,6 +65,22 @@ internal const val DM_CHAT_RAW_MAX = 9000
 internal fun fitsChat(text: String, maxVisible: Int, maxRaw: Int): Boolean =
     text.length <= maxRaw && faceVisibleLength(text) <= maxVisible
 
+// Lamba paste: poora radd karne ke bajaye hadd tak kaat do (face token beech se nahi katta, emoji ka aadha hissa nahi).
+internal fun clipChat(text: String, maxVisible: Int, maxRaw: Int): String {
+    if (fitsChat(text, maxVisible, maxRaw)) return text
+    var lo = 0
+    var hi = minOf(text.length, maxRaw)
+    while (lo < hi) { // sabse bada prefix jo hadd mein aaye
+        val mid = (lo + hi + 1) / 2
+        if (fitsChat(text.substring(0, mid), maxVisible, maxRaw)) lo = mid else hi = mid - 1
+    }
+    var n = lo
+    for (m in FaceTokenRe.findAll(text)) if (m.range.first < n && n <= m.range.last) { n = m.range.first; break }
+    if (n > 0 && Character.isHighSurrogate(text[n - 1])) n--
+    while (n > 0 && !fitsChat(text.substring(0, n), maxVisible, maxRaw)) n--
+    return text.substring(0, n)
+}
+
 // Plain text jagah (toast / list / reply ka quote bhejte waqt): face -> "[Emoji]"
 internal fun facesToPlain(text: String): String = FaceTokenRe.replace(text, "[Emoji]")
 

@@ -1241,7 +1241,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 )
                 TextField(
                     value = chatText,
-                    onValueChange = { if (it.length <= 120) chatText = it },
+                    onValueChange = { chatText = it.take(120) }, // lamba paste radd nahi, 120 tak kat kar
                     modifier = Modifier.weight(1f).focusRequester(focusRequester),
                     singleLine = true,
                     placeholder = { Text("Type a message…", color = Color(0xFF9AA0A6)) },

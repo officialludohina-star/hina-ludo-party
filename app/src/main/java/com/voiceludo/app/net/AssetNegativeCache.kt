@@ -58,5 +58,12 @@ object AssetNegativeCache {
     }
 
     // Coil ke ImageLoader ke liye (bina OkHttp disk cache ke — Coil ka apna disk cache pehle se hai).
-    fun newClient(): OkHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build()
+    // Dispatcher: OkHttp ka default ek host par sirf 5 request ek saath deta hai — room mein 10-20 DP ek saath aayein to
+    // baaki line mein ruki rehti thin (khali DP). Ab 24 ek saath; timeout bhi saaf (dheeme net par beech mein na tootein).
+    fun newClient(): OkHttpClient = OkHttpClient.Builder()
+        .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 24 })
+        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+        .addInterceptor(interceptor)
+        .build()
 }

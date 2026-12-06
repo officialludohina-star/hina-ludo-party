@@ -2,6 +2,7 @@ package com.voiceludo.app.ui.voiceparty
 import com.voiceludo.app.ui.common.safePop
 
 import android.Manifest
+import androidx.compose.ui.input.pointer.pointerInput
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -407,7 +408,7 @@ fun DmChatScreen(navController: NavController, gameIdArg: String, onBack: (() ->
                     ) {
                         if (draft.isEmpty()) Text("Say something", color = Color(0xFFB4B4B4), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         BasicTextField(
-                            value = draft, onValueChange = { if (fitsChat(it, DM_MAX_CHARS, DM_CHAT_RAW_MAX)) draft = it.replace("\n", " ") }, // har face = 1 harf
+                            value = draft, onValueChange = { draft = clipChat(it, DM_MAX_CHARS, DM_CHAT_RAW_MAX).replace("\n", " ") }, // har face = 1 harf; lamba paste hadd tak kat kar
                             singleLine = false,
                             textStyle = TextStyle(color = Color(0xFF333333), fontSize = 15.sp),
                             visualTransformation = FaceFieldTransformation(),
@@ -488,5 +489,19 @@ private fun dmTime(at: Long): String =
 // ---- Face (emoji) tokens: bubble mein apni PNG faces text ke beech (FaceText.kt) ----
 @Composable
 private fun DmMessageText(text: String, color: Color, fontSize: TextUnit) {
-    FaceInlineText(text, color, fontSize, fontWeight = FontWeight.Black, faceSize = if (onlyFaces(text)) 34.sp else 24.sp)
+    // Message par LAMBA DABAO (long-press) = copy. (Pehle copy ka koi tareeqa nahi tha.)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Box(
+        Modifier.pointerInput(text) {
+            androidx.compose.foundation.gestures.detectTapGestures(onLongPress = {
+                runCatching {
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("message", text))
+                    Toast.makeText(ctx, "Message copied", Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+    ) {
+        FaceInlineText(text, color, fontSize, fontWeight = FontWeight.Black, faceSize = if (onlyFaces(text)) 34.sp else 24.sp)
+    }
 }

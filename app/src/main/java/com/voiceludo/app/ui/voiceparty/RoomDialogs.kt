@@ -128,7 +128,7 @@ internal fun RoomInputDialog(
         ) {
             if (v.isEmpty()) Text(hint, color = RdFieldHint, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             BasicTextField(
-                value = v, onValueChange = { if (it.length <= maxLen) v = it },
+                value = v, onValueChange = { v = if (it.length <= maxLen) it else it.take(maxLen) }, // lamba paste radd nahi, limit tak kat kar
                 singleLine = !multi,
                 textStyle = TextStyle(color = RdFieldText, fontSize = 18.sp, fontWeight = FontWeight.Bold),
                 cursorBrush = SolidColor(RdFieldText),

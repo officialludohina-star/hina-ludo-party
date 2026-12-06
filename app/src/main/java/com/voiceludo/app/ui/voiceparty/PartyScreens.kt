@@ -398,7 +398,7 @@ object PartyStore {
                 chat.add(PartyChatLine(msg.name, msg.text, msg.gameId != 0L && msg.gameId == BackendClient.gameId, msg.official, avatar = msg.avatar, royal = msg.royal, vip = msg.vip, image = msg.image, officialUser = msg.officialUser, replyName = msg.replyName, replyText = msg.replyText, gameId = msg.gameId, replyGid = msg.replyGid))
                 if (chat.size > 150) repeat(30) { chat.removeAt(0) } // size har message par badalta rahe (auto-scroll isi par chalta hai)
             }
-            is ServerMessage.PartyEmoji -> if (state != null && msg.seat in 0..9) {
+            is ServerMessage.PartyEmoji -> if (state != null && msg.seat in 0..14) {
                 emoji[msg.seat] = PartyEmojiEvent(System.nanoTime(), msg.emojiId)
             }
             is ServerMessage.PartySticker -> if (state != null) {
@@ -542,10 +542,28 @@ internal fun AvatarImage(url: String, size: Dp, gameId: Long = 0L) {
         if (url.isBlank()) {
             BlankAvatar(size)
         } else {
+            // DP load fail ho (network / server 503 / timeout / bahut saari images ek saath) to khali na rahe:
+            // 2s, 4s, 6s baad khud dobara koshish (max 3). Coil fail ko yaad nahi rakhta, naya request dobara maangta hai.
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var attempt by remember(url) { mutableStateOf(0) }
+            var failed by remember(url) { mutableStateOf(false) }
+            LaunchedEffect(failed, attempt) {
+                if (failed && attempt < 3) {
+                    delay(2000L * (attempt + 1))
+                    failed = false
+                    attempt += 1
+                }
+            }
+            val req = remember(url, attempt) {
+                coil.request.ImageRequest.Builder(ctx).data(absAvatarUrl(url))
+                    .setParameter("retry", attempt, null) // memoryCacheKey=null: cache key nahi badalta, sirf request alag
+                    .build()
+            }
             Box(Modifier.size(size).clip(CircleShape).background(Color(0xFFDADADA))) {
                 AsyncImage(
-                    model = absAvatarUrl(url), contentDescription = null,
-                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                    model = req, contentDescription = null,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                    onError = { failed = true }
                 )
             }
         }
@@ -2060,9 +2078,9 @@ fun PartyRoomScreen(navController: NavController) {
             }
 
             Spacer(Modifier.fillMaxWidth().height(0.dp).onGloballyPositioned { seatsTopPx = it.positionInRoot().y })
-            // ---- 10 mic seats (2 line x 5). 6-10 room level kam ho to lock; tap par official error ----
+            // ---- 5 / 10 / 15 mic seats (har line mein 5). 15 mic: Official room ya room level 30 par ----
             val seatsShown = st?.seatsShown ?: 10
-            val teamMode = st?.teamMode == true && seatsShown >= 10
+            val teamMode = st?.teamMode == true && seatsShown == 10
             // Ek seat (index i) — normal aur Team Mode dono layout isi ko istemal karte hain
             val seatSlot: @Composable (Int) -> Unit = { i ->
                         val seat = st?.seats?.getOrNull(i)
@@ -2087,8 +2105,10 @@ fun PartyRoomScreen(navController: NavController) {
                             when {
                                 locked && !ownerLocked -> toast(
                                     context,
-                                    if (st?.seats10Available == true) "This room is set to 5 mic. Owner can change it in Settings > Mic Settings."
-                                    else "Room Level ${st?.seatsUnlockLevel ?: 10} required to unlock mic seats 6 to 10."
+                                    if (i >= 10) {
+                                        if (st?.seats15Available == true) "This room is set to ${seatsShown} mic. Owner can change it in Settings > Mic Settings."
+                                        else "Room Level ${st?.seats15Level ?: 30} required to unlock mic seats 11 to 15."
+                                    } else "This room is set to 5 mic. Owner can change it in Settings > Mic Settings."
                                 )
                                 isMe -> seatMenu = true
                                 // Owner/admin/Official: mic par baithe bande par tap (room owner aur Official par nahi) -> Remove from the mic | View profile
@@ -2140,7 +2160,7 @@ fun PartyRoomScreen(navController: NavController) {
                         }
                     }
                 }
-            } else for (rowStart in if (seatsShown >= 10) listOf(0, 5) else listOf(0)) {
+            } else for (rowStart in if (seatsShown >= 15) listOf(0, 5, 10) else if (seatsShown >= 10) listOf(0, 5) else listOf(0)) {
                 Row(
                     // SpaceBetween + kam side padding: pehla mic thoda left, 5va thoda right, beech wale bhi thode failte hain
                     Modifier.fillMaxWidth().padding(top = if (rowStart == 0) 10.dp else 8.dp, start = 4.dp, end = 4.dp),
@@ -2392,7 +2412,13 @@ fun PartyRoomScreen(navController: NavController) {
                         )
                         BasicTextField(
                             value = draftV,
-                            onValueChange = { if (fitsChat(it.text, ROOM_CHAT_MAX, ROOM_CHAT_RAW_MAX)) draftV = if (it.text.contains('\n')) it.copy(text = it.text.replace('\n', ' ')) else it },
+                            onValueChange = { nv ->
+                                // Lamba paste radd nahi hota — hadd tak kat kar aata hai
+                                val clipped = clipChat(nv.text, ROOM_CHAT_MAX, ROOM_CHAT_RAW_MAX)
+                                val base = if (clipped.length == nv.text.length) nv
+                                    else nv.copy(text = clipped, selection = androidx.compose.ui.text.TextRange(clipped.length))
+                                draftV = if (base.text.contains('\n')) base.copy(text = base.text.replace('\n', ' ')) else base
+                            },
                             singleLine = false,
                             textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
                             visualTransformation = FaceFieldTransformation(),
@@ -2818,7 +2844,7 @@ fun PartyRoomScreen(navController: NavController) {
             LaunchedEffect(vehicleSeq) {
                 // Gaadi ab sirf EK baar chalti hai (SVG once mode, aakhir mein ruk jati hai) — dobara screen par nahi aati.
                 // Thora lamba intezar taake WebView ke load hone ki der se gaadi ka nikalna na kate.
-                delay(7200)
+                delay(vehicleShowMs(vehicleOn)) // SVG 7.2 sec, SVGA gaadi 3.6 sec
                 vehicleOn = ""
             }
         }
@@ -2893,8 +2919,12 @@ fun PartyRoomScreen(navController: NavController) {
     if (micModeDlg) {
         RoomChoiceDialog(
             "Mic Mode",
-            listOf("5" to "5 Mic  (hide the locked mics)", "10" to "10 Mic", "team" to "Team Mode  (2 mics together)"),
-            if (st?.teamMode == true) "team" else if ((st?.seatsShown ?: 10) >= 10) "10" else "5",
+            listOf(
+                "5" to "5 Mic  (hide the locked mics)", "10" to "10 Mic",
+                "15" to (if (st?.seats15Available == true) "15 Mic" else "15 Mic  (Room Level ${st?.seats15Level ?: 30} or Official room)"),
+                "team" to "Team Mode  (2 mics together)"
+            ),
+            if (st?.teamMode == true) "team" else (st?.seatsShown ?: 10).let { if (it >= 15) "15" else if (it >= 10) "10" else "5" },
             onPick = {
                 if (it == "team") BackendClient.partySetTeamMode(true) else BackendClient.partySetSeatMode(it.toInt())
                 micModeDlg = false

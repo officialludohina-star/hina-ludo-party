@@ -32,7 +32,8 @@ fun AsyncImage(
     colorFilter: ColorFilter? = null,
     contentScale: ContentScale = ContentScale.Fit,
     alignment: Alignment = Alignment.Center,
-    onSuccess: ((AsyncImagePainter.State.Success) -> Unit)? = null
+    onSuccess: ((AsyncImagePainter.State.Success) -> Unit)? = null,
+    onError: ((AsyncImagePainter.State.Error) -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     val fixed = model is String && model.startsWith("file:///android_asset/")
@@ -47,6 +48,7 @@ fun AsyncImage(
         colorFilter = colorFilter,
         contentScale = contentScale,
         alignment = alignment,
-        onSuccess = onSuccess
+        onSuccess = onSuccess,
+        onError = onError
     )
 }
