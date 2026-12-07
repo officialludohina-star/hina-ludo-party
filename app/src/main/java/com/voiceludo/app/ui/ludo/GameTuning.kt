@@ -161,9 +161,16 @@ object GameTuning {
     const val LAVA_SIX_MS = 1600L
     const val LAVA_SIX = "file:///android_asset/dice/lava_six.webp"
 
+    // Pyramid (Misri) dice — default ab yahi. 1-5: assets/dice/pyramid_N.webp (video se kaati gayi), ghoomte waqt
+    // skins/10001_fx.svga ke frame 0-3, 6 par usi SVGA ki poori 6 wali animation (PyramidDice.kt).
+    // Admin Settings "dice_skin" = classic / white -> purana safed dice (admin panel ki images) wapas.
+    val pyramidDice: Boolean get() = AppConfigStore.setting("dice_skin", "pyramid").trim().lowercase() !in setOf("classic", "white", "off", "0")
+    const val PYRAMID_FX = "skins/10001_fx.svga"
+
     // Dice ki images (panel mein khali = app ki apni image)
     fun diceFace(value: Int, default: String): String =
         if (lavaDice && value in 1..6) "file:///android_asset/dice/lava_$value.webp"
+        else if (pyramidDice && value in 1..6) "file:///android_asset/dice/pyramid_$value.webp"
         else AppConfigStore.element("g_dice$value").image.ifBlank { default }
     fun diceRollImage(default: String): String =
         if (lavaAnim) "file:///android_asset/dice/lava_roll.webp"

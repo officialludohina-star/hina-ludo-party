@@ -1221,13 +1221,16 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                 }
                 Spacer(Modifier.height(6.dp))
             }
+            // Likhne ki patti: PAKKI unchai (54dp) — mic on / off, keyboard khula / band, kuch bhi ho, size wahi rehta hai.
+            // (Pehle Material TextField tha jis ki unchai halat ke saath chhoti-badi ho jati thi.)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(8.dp)
-                    .clip(RoundedCornerShape(26.dp))
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(27.dp))
                     .background(Color(0xEE111111))
-                    .padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    .padding(start = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
@@ -1239,24 +1242,24 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         showChatInput = false
                     }
                 )
-                TextField(
-                    value = chatText,
-                    onValueChange = { chatText = it.take(120) }, // lamba paste radd nahi, 120 tak kat kar
-                    modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                    singleLine = true,
-                    placeholder = { Text("Type a message…", color = Color(0xFF9AA0A6)) },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { sendIt() }),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = Color.White
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (chatText.isEmpty()) {
+                        Text("Type a message…", color = Color(0xFF9AA0A6), fontSize = 16.sp, maxLines = 1)
+                    }
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = chatText,
+                        onValueChange = { chatText = it.take(120) }, // lamba paste radd nahi, 120 tak kat kar
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { sendIt() })
                     )
-                )
+                }
                 TextButton(onClick = { sendIt() }) {
                     Text("Send", color = Color(0xFFFFB84D), fontWeight = FontWeight.Black)
                 }
@@ -1617,6 +1620,15 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
         }
     }
     LaunchedEffect(rolling) { if (rolling) sixFx = false }
+    // Pyramid dice: 6 ka NAYA nateeja aaya -> SVGA ki 6 wali animation (agle roll tak aakhri frame par rukti hai)
+    val pyramid = GameTuning.pyramidDice
+    val pyCtx = LocalContext.current
+    LaunchedEffect(pyramid) { if (pyramid) com.voiceludo.app.ui.voiceparty.SvgaMem.load(pyCtx, GameTuning.PYRAMID_FX) {} } // pehle se tayyar
+    var pySix by remember { mutableStateOf(false) }
+    LaunchedEffect(resultSeq) {
+        if (pyramid && resultSeq != firstSeq && diceValue == 6) pySix = true
+    }
+    LaunchedEffect(rolling, diceValue) { if (rolling || diceValue != 6) pySix = false }
     // Asli phenkna: ghoomte waqt dice box ke andar uchhalta hai (upar-neeche, halka jhukaav), neeche saya chhota-bada.
     // Rukte hi zameen par aa kar halka sa dabta (squash) hai.
     val throwY = remember { Animatable(0f) }
@@ -1696,7 +1708,7 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
             .graphicsLayer(scaleX = zoom, scaleY = zoom, rotationZ = rot.value + tilt.value, translationY = throwY.value * diceDensity)
             // Golden Dice ka 6: dice yellow se bhara dikhta hai (safed -> peela, kale nuqte wahi rehte hain)
             .then(
-                if (golden && !rolling && !GameTuning.lavaDice) Modifier
+                if (golden && !rolling && !GameTuning.lavaDice && !pyramid) Modifier
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
@@ -1705,7 +1717,13 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
                 else Modifier
             )
         val faceMod = if (sixFx) imgMod.graphicsLayer { alpha = 0f } else imgMod
-        if (face.startsWith("file:///android_asset")) {
+        if (pyramid && (rolling || pySix)) {
+            // Ghoom raha hai = SVGA frame 0-3 baar baar; 6 aaya = SVGA ki 6 wali animation (PyramidDice.kt)
+            PyramidDiceFx(
+                six = !rolling && pySix,
+                modifier = Modifier.graphicsLayer(scaleX = zoom, scaleY = zoom, rotationZ = rot.value)
+            )
+        } else if (face.startsWith("file:///android_asset")) {
             AsyncImage(model = face, contentDescription = "dice", contentScale = ContentScale.Fit, modifier = faceMod)
         } else {
             RemoteArt(face, faceMod, ContentScale.Fit, "dice")
