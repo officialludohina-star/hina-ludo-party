@@ -1,3 +1,17 @@
+## NAYA — Server ka address native (.so) mein (Dec 2026)
+
+**App (voiceparty.zip)** — `cpp/appguard.c`, `AppGuardNative.kt`, `BackendClient.kt`, `scripts/appguard_gen.py`
+- Server ka WS address ab app ke native library (.so) ke andar XOR-obfuscated hai. jadx / apktool se APK decompile karne par server ka pata plaintext nahi milta (pehle Kotlin mein saaf likha tha).
+- Library load na ho to Kotlin fallback (purane build na tooten).
+- Host badlein to: `python3 scripts/appguard_gen.py --url "wss://<naya host>/ws"` chala kar output `appguard.c` ke SERVER_URL[] mein paste karein.
+- Signature check pehle se native mein tha (appguard.c) — chalu karne ke liye `--cert` wala tareeqa isi file mein likha hai.
+
+## NAYA — Update screen + Versions (Dec 2026)
+
+**App (voiceparty.zip)** — naya file `ui/common/AppBlockScreen.kt`, badlav `MainActivity.kt`
+- Purani app ko ab chhota dialog nahi, poori screen (asli screen jaisi): bada icon, "Update Available", saaf paigham aur bada "Update Now" button. Modded app par "App Not Genuine".
+- App ke andar version number kahin nahi dikhta (modders ko madad na mile). Version sirf server ko header mein jata hai, aur admin ko /admin/versions par.
+
 # Voice Ludo Party — saare updates (shuru se ab tak)
 
 Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) LATEST hain. In mein is chat ke saare badlav shamil hain.

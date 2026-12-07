@@ -29,7 +29,10 @@ import java.util.concurrent.TimeUnit
 // istemal nahi hota — matchmaking, dice, moves sab is server se aate hain.
 // ============================================================================
 
-private const val WS_URL = "wss://voice-party-bekend-sarver-production-a0c849ad.up.railway.app/ws"
+// Server ka address ab native (.so) library "appguard" ke andar XOR-obfuscated hai (app/src/main/cpp/appguard.c),
+// taake jadx / apktool se APK decompile karne par plaintext na mile. Library load na ho / native khali ho to
+// yahi neeche wala fallback chalta hai (purane build / cmake se pehle wale bhi na tooten).
+private val WS_URL: String = com.voiceludo.app.net.AppGuardNative.wsUrlOr("wss://voice-party-bekend-sarver-production-a0c849ad.up.railway.app/ws")
 // Avatar upload REST endpoint isi bekend host par hai, sirf wss:// ki jagah
 // https:// aur path /avatar (WS_URL se hi derive kar lete hain taake host
 // do jagah maintain na karna pare).

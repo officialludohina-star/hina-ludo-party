@@ -20,6 +20,17 @@ android {
         val ciRun = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
         versionCode = ciRun ?: 2
         versionName = if (ciRun != null) "1.$ciRun" else "1.1"
+
+        // appguard (.so): signature/package check native code mein — app/src/main/cpp/appguard.c
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        externalNativeBuild { cmake { cppFlags += "" } }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     // FIXED debug key: GitHub Actions har build par nayi debug key banata hai, jis se SHA-1

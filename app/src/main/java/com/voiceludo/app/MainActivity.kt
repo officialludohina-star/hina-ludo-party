@@ -330,27 +330,25 @@ class MainActivity : ComponentActivity() {
                         }
                         com.voiceludo.app.net.RoomLink.pending = null
                     }
-                    // Server ne app rok di (app_gate.go): purani app = Update, modded APK = "No connection". Band nahi hota.
+                    // Server ne app rok di (app_gate.go): purani app = Update, modded APK = "App not genuine".
+                    // Chhote dialog ki jagah poori screen (asli screen jaisi) — com/.../ui/common/AppBlockScreen.kt
                     com.voiceludo.app.net.AppGate.block?.let { b ->
-                        AlertDialog(
-                            onDismissRequest = {},
-                            properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-                            title = { Text(when (b.kind) { "update" -> "Update required"; "tampered" -> "App modified"; else -> "No connection" }, fontWeight = FontWeight.Black) },
-                            text = { Text(b.message) },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    if (b.kind == "tampered") {
-                                        (context as? android.app.Activity)?.finishAffinity() // badli hui app band
-                                    } else if (b.kind == "update") {
-                                        val link = b.url.ifBlank { "https://play.google.com/store/apps/details?id=" + context.packageName }
-                                        runCatching {
-                                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                                        }
-                                    } else {
-                                        com.voiceludo.app.net.AppGate.block = null
-                                        BackendClient.ensureConnected()
+                        com.voiceludo.app.ui.common.AppBlockScreen(
+                            kind = b.kind,
+                            message = b.message,
+                            primaryLabel = when (b.kind) { "update" -> "Update Now"; "tampered" -> "Close"; else -> "Retry" },
+                            onPrimary = {
+                                if (b.kind == "tampered") {
+                                    (context as? android.app.Activity)?.finishAffinity() // badli hui app band
+                                } else if (b.kind == "update") {
+                                    val link = b.url.ifBlank { "https://play.google.com/store/apps/details?id=" + context.packageName }
+                                    runCatching {
+                                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                                     }
-                                }) { Text(when (b.kind) { "update" -> "Update"; "tampered" -> "Close"; else -> "Retry" }) }
+                                } else {
+                                    com.voiceludo.app.net.AppGate.block = null
+                                    BackendClient.ensureConnected()
+                                }
                             }
                         )
                     }

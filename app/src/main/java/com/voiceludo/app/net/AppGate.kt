@@ -20,26 +20,20 @@ object AppGate {
     @Volatile private var cached: Map<String, String>? = null
 
     // ---- App ke andar ki apni rok (internet ke baghair bhi) ----
-    // Yahan ASLI APK signatures likho (SHA-256, colon ke saath ya baghair — dono chalte hain):
-    //   Play Console > App integrity > App signing key certificate > SHA-256
-    //   Play Console > Upload key certificate > SHA-256   (aur GitHub wali APK ki key, agar dete ho)
-    // Khali = ye rok band. MT Manager / APK editor se koi image, theme ya file badlo to APK dobara sign
-    // karni padti hai — signature badal jata hai — app khulte hi "App modified" aur band.
-    private val EXPECTED_CERTS: Set<String> = setOf(
-        // "a3417f5f....",
-    )
-
-    private fun norm(s: String) = s.lowercase().replace(":", "").replace(" ", "").trim()
+    // Asli APK signature / package yahan Kotlin mein NAHI, native (.so) mein hai:
+    // app/src/main/cpp/appguard.c ke EXPECTED_CERTS / EXPECTED_PKG (XOR-obfuscated).
+    // Hash daalne / badalne ke liye: scripts/appguard_gen.py --cert "<Play Console ka SHA-256>" chalao
+    // aur jo print ho wo appguard.c mein paste karo. Dono khali = ye rok band (jaisa pehle tha).
 
     // MainActivity onCreate mein: badli hui APK? to block (dialog + app band)
     fun checkLocal(ctx: Context) {
-        if (EXPECTED_CERTS.isEmpty()) return
+        if (!AppGuardNative.loaded) return
         val mine = runCatching { certSha256(ctx) }.getOrDefault("")
-        val ok = mine.isNotEmpty() && EXPECTED_CERTS.any { norm(it) == mine }
-        val pkgOk = ctx.packageName == "com.voiceludo.app"
-        if (!ok || !pkgOk) {
+        val code = runCatching { AppGuardNative.checkIdentity(mine, ctx.packageName) }.getOrDefault(0)
+        if (code == 2) {
             block = Block("tampered", "This app has been modified and cannot run. Please install the original app from Google Play.", "")
         }
+        // code == 0 -> native mein kuch set nahi (khali), code == 1 -> asli: dono surat mein block nahi
     }
 
     // WebSocket request ke saath jane wale headers
@@ -101,6 +95,8 @@ object AppGate {
     }
 
     // APK ke signing certificate ka SHA-256 (chhote hex). APK edit karke dobara sign karo to ye badal jata hai.
+    // Hashing native (.so) mein hoti hai (AppGuardNative.certSha256Hex) — library load na ho to Kotlin
+    // wala MessageDigest fallback chalta hai, taake purane / cmake-se-pehle wale builds bhi na toote.
     private fun certSha256(ctx: Context): String {
         val pm = ctx.packageManager
         val sig: android.content.pm.Signature = (if (Build.VERSION.SDK_INT >= 28) {
@@ -110,7 +106,11 @@ object AppGate {
             @Suppress("DEPRECATION")
             pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNATURES).signatures?.firstOrNull()
         }) ?: return ""
-        val d = MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+        val bytes = sig.toByteArray()
+        if (AppGuardNative.loaded) {
+            runCatching { AppGuardNative.certSha256Hex(bytes) }.getOrNull()?.let { if (it.isNotEmpty()) return it }
+        }
+        val d = MessageDigest.getInstance("SHA-256").digest(bytes)
         return d.joinToString("") { "%02x".format(it) }
     }
 

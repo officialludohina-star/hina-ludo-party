@@ -54,6 +54,10 @@ import com.voiceludo.app.ui.common.cfgElement
 import com.voiceludo.app.ui.common.parseConfigColor
 import java.io.File
 
+// Video / GIF DP kis Royal level se (server mein royalGifProfileLevel = 3 — wahi rakhna)
+private const val VIDEO_DP_MIN_ROYAL = 3
+
+
 // ============================================================================
 // Asal HTML ke #profileEdit screen ka hoobahoo Compose version — Name, Flag,
 // Gender, Bio (sab dashed rows, tap karne par ek modal khulta hai) aur upar
@@ -218,6 +222,11 @@ fun ProfileEditScreen(navController: NavController) {
         if (uri != null) {
             try {
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                // Royal 3 se kam: video / GIF kabhi upload nahi (picker kuch devices par filter na bhi maane tab bhi)
+                if (RoyalStore.state.level < VIDEO_DP_MIN_ROYAL && (mime.startsWith("video/") || mime == "image/gif")) {
+                    avatarError = "Video / GIF photos unlock at Royal $VIDEO_DP_MIN_ROYAL."
+                    return@rememberLauncherForActivityResult
+                }
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 if (bytes == null) {
                     avatarError = "Couldn't read the photo"
@@ -291,7 +300,11 @@ fun ProfileEditScreen(navController: NavController) {
                 onClose = { showBasicInfo = false },
                 onUpload = {
                     showBasicInfo = false
-                    pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                    // Royal 3 se kam ko gallery mein sirf photos; video / GIF sirf Royal 3+ ko
+                    pickPhoto.launch(PickVisualMediaRequest(
+                        if (RoyalStore.state.level >= VIDEO_DP_MIN_ROYAL) ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                        else ActivityResultContracts.PickVisualMedia.ImageOnly
+                    ))
                 },
                 onPickPreset = { n ->
                     runCatching {
