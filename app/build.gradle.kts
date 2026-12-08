@@ -64,7 +64,13 @@ android {
             isDebuggable = false
         }
         release {
-            isMinifyEnabled = false
+            // R8: poore app ka code chhota + obfuscate (jadx se parhna mushkil = modding hard). Rules: proguard-rules.pro.
+            // Resource shrinking JAAN BOOJH kar band hai: RoomPanelScreens.kt drawable ko naam se load karta hai
+            // (getIdentifier "room_tier_N"), shrink us tasveer ko hata deta. Sirf code obfuscate ho raha hai.
+            // Masla ho to: isMinifyEnabled = false.
+            isMinifyEnabled = true
+            isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (!System.getenv("UPLOAD_KEYSTORE_FILE").isNullOrEmpty()) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
         }
     }

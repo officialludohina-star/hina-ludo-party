@@ -840,7 +840,7 @@ private fun giftReplyWatch(ctx: Context, onOk: () -> Unit) {
 
 // "Everyone": room ke har active bande ko ek-ek karke gift bhejta hai (server har gift ki price/balance khud check karta hai).
 // Ek ka jawab aane ke baad agla jata hai. Server error de (jaise balance kam) ya 4 sec jawab na aaye to ruk jata hai.
-private fun giftToEveryone(ctx: Context, giftId: String, count: Int, targets: List<Long>, onOk: () -> Unit) {
+private fun giftToEveryone(ctx: Context, giftId: String, count: Int, targets: List<Long>, fromBag: Boolean = false, onOk: () -> Unit) {
     if (targets.isEmpty()) { toast(ctx, "There is no one else in the room"); return }
     giftPending = true
     val main = Handler(Looper.getMainLooper())
@@ -856,13 +856,14 @@ private fun giftToEveryone(ctx: Context, giftId: String, count: Int, targets: Li
         if (!failed) onOk()
         else Toast.makeText(
             ctx,
-            if (sent == 0) "Gift could not be sent" else "Gift sent to $sent of ${targets.size} people, then stopped. Check your balance.",
+            if (sent == 0) "Gift could not be sent" else if (fromBag) "Gift sent to $sent of ${targets.size} people, then your Backpack ran out." else "Gift sent to $sent of ${targets.size} people, then stopped. Check your balance.",
             Toast.LENGTH_LONG
         ).show()
     }
     fun sendNext() {
         if (idx >= targets.size) { finish(false); return }
-        BackendClient.partyGift(giftId, count, targets[idx], all = true) // "Everyone": PK points mein nahi ginta
+        if (fromBag) BackendClient.partyGiftBag(giftId, count, targets[idx], all = true) // Backpack se, har bande ko
+        else BackendClient.partyGift(giftId, count, targets[idx], all = true) // "Everyone": PK points mein nahi ginta
         timeout?.let { main.removeCallbacks(it) }
         val t = Runnable { finish(true) }
         timeout = t
@@ -2824,7 +2825,23 @@ fun PartyRoomScreen(navController: NavController) {
                         }
                     }
                 },
-                onDismiss = { showGifts = false; giftTo = 0L }
+                onDismiss = { showGifts = false; giftTo = 0L },
+                // Backpack se (CDK wale free gifts) — sirf ek bande ko; server bag se nikalta hai (cdk.go)
+                onSendBag = { id, n, to ->
+                    if (!giftPending) {
+                        if (to == GIFT_EVERYONE) {
+                            // Everyone: room ke har asli active bande ko (bots nahi, apne aap ko nahi) ek ek
+                            val s = PartyStore.state
+                            val me = BackendClient.gameId
+                            val targets = ((s?.seats ?: emptyList()).filter { it.taken }.map { it.gameId } + (s?.users ?: emptyList()).map { it.gameId })
+                                .filter { it != 0L && it != me && !isRoomBotId(it) }.distinct()
+                            giftToEveryone(context, id, n, targets, fromBag = true) { showGifts = false; giftTo = 0L }
+                        } else {
+                            BackendClient.partyGiftBag(id, n, to)
+                            giftReplyWatch(context) { showGifts = false; giftTo = 0L }
+                        }
+                    }
+                }
             )
         }
         if (showTrophy) TrophyDialog(onDismiss = { showTrophy = false })

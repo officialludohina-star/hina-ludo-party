@@ -1,3 +1,28 @@
+## UPDATE — Rewards par asli diamond (Dec 2026)
+
+- CDK Rewards screen par diamonds ka ASLI icon (admin panel "gemPill", warna game ka pf_diamond) — wahi jo wallet par lagta hai. `GemIcon` ab internal.
+
+## UPDATE — Settings asli list + CDK Collect + Bag Everyone (Dec 2026)
+
+- Settings ab poori screen, asli apps jaisi: upar back + "Settings", groups (Account / Sound / Gift code), har row saaf, asli switch, "CDK code" row par "Redeem" button, neeche "Log out".
+- CDK lagne par "Rewards": diamonds + har gift ka ASLI game sticker, upar xN (kitne mile), neeche "Collect".
+- Bag tab se "Everyone" ko bhi bhej sakte hain: room ke har asli active bande ko (bots nahi) ek ek. Bag mein kam hon to "Need X · have Y".
+
+## NAYA — Settings naya design + Redeem Code + Backpack (Dec 2026)
+
+- Settings (Home → Settings): naya professional design — gehra neela/jamni panel, profile patti (Game ID + login), Sound / Account / Rewards sections, neeche chamakdar "Redeem Code" aur saaf "Log out". App version JAAN BOOJH kar nahi dikhta.
+- Redeem Code dialog: code likho → server → "+5,000 diamonds" aur Backpack mein aaye gifts ki list.
+- Room gift panel mein 4th tab "🎒 Bag": CDK ke gifts (tasveer, xN, kitne din baqi). Kisi ek bande ko FREE bhejo (Everyone nahi).
+- Files: `YallaHomeScreen.kt`, `StickerUi.kt`, `PartyScreens.kt`, `BackendClient.kt`.
+
+## NAYA — Poore app ka code obfuscate (R8) (Dec 2026)
+
+- `app/build.gradle.kts` release mein `isMinifyEnabled = true` + `app/proguard-rules.pro`.
+- R8 ab POORE app ke Kotlin code ke class/method naam a,b,c... kar deta hai — jadx se decompile karne par code parhna bahut mushkil. Yahi asal "modding hard" wali cheez hai (sirf .so wala 300 KB nahi).
+- Resource shrinking band rakhi (RoomPanelScreens getIdentifier se drawable load karta hai).
+- keep-rules: JNI (appguard), WebView JS bridge, enum, Parcelable, OkHttp, Play Integrity, Billing, SVGAPlayer, Concentus.
+- ZAROORI: release build pehli dafa TEST karein (login, room, DP, gift, YouTube, awaaz, purchase). Koi screen crash kare to logcat ki line bhejein. Band karna ho: isMinifyEnabled = false.
+
 ## NAYA — Server ka address native (.so) mein (Dec 2026)
 
 **App (voiceparty.zip)** — `cpp/appguard.c`, `AppGuardNative.kt`, `BackendClient.kt`, `scripts/appguard_gen.py`

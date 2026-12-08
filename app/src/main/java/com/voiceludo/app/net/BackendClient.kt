@@ -449,6 +449,12 @@ sealed class ServerMessage {
     // Server ki asli gift list + prices (app inhi ko dikhati hai)
     data class PartyGiftInfo(val id: String, val name: String, val price: Long, val coins: Boolean, val anim: String = "", val snd: String = "")
     data class PartyGifts(val gifts: List<PartyGiftInfo>, val tabSmallMax: Int = 999, val tabBigMin: Int = 6000) : ServerMessage()
+    // CDK (redeem code) ka jawab — server cdk.go. gifts = jo Backpack mein gaye.
+    data class CdkGiftLine(val id: String, val name: String, val count: Int)
+    data class CdkResult(val ok: Boolean, val message: String, val diamonds: Long, val gifts: List<CdkGiftLine>) : ServerMessage()
+    // Backpack: CDK se mile gifts (exp = sab se pehle khatam hone ka waqt, ms). days = kitne din rehte hain.
+    data class BagItem(val gift: String, val name: String, val price: Long, val count: Long, val exp: Long)
+    data class Bag(val items: List<BagItem>, val days: Int) : ServerMessage()
     // Room Themes (backend party_theme.go): price server se, owned = unlock ho chuki, canManage = owner (kharid / laga sakta hai)
     data class PartyThemeInfo(val id: String, val name: String, val price: Long, val image: String, val owned: Boolean)
     data class PartyThemes(val themes: List<PartyThemeInfo>, val current: String, val canManage: Boolean, val canSet: Boolean = canManage) : ServerMessage()
@@ -1189,6 +1195,20 @@ object BackendClient {
     // Server se gift list + asli prices mangao
     fun partyGifts(force: Boolean = false) {
         cachedRequest("party_gifts", force, shared = true) { JSONObject().put("type", "party_gifts") }
+    }
+    // CDK / Redeem code lagao -> ServerMessage.CdkResult (server cdk.go)
+    fun cdkRedeem(code: String) {
+        send(JSONObject().put("type", "cdk_redeem").put("text", code.trim()))
+    }
+    // Backpack (CDK se mile gifts) ki list -> ServerMessage.Bag
+    fun bagList() {
+        send(JSONObject().put("type", "bag_list"))
+    }
+    // Backpack se gift bhejo (diamonds nahi katte, bag se nikalta hai)
+    fun partyGiftBag(id: String, count: Int, toGameId: Long, all: Boolean = false) {
+        val o = JSONObject().put("type", "party_gift_bag").put("text", id).put("count", count).put("game_id", toGameId)
+        if (all) o.put("all", true)
+        send(o)
     }
     // Kisi user (Game ID) ko ab tak mile gifts mangao -> ServerMessage.PartyUserGifts
     // Room ko ooncha type (0..5) par le jao — us type ke diamonds katte hain (sirf room owner)
@@ -2117,6 +2137,24 @@ object BackendClient {
                         }
                     }
                     ServerMessage.PartyGifts(list, obj.optInt("tab_small_max", 999), obj.optInt("tab_big_min", 6000))
+                }
+                "cdk_result" -> {
+                    val arr = obj.optJSONArray("gifts")
+                    val list = ArrayList<ServerMessage.CdkGiftLine>()
+                    if (arr != null) for (i in 0 until arr.length()) {
+                        val g = arr.optJSONObject(i) ?: continue
+                        list.add(ServerMessage.CdkGiftLine(g.optString("id"), g.optString("name"), g.optInt("count", 1)))
+                    }
+                    ServerMessage.CdkResult(obj.optBoolean("ok"), obj.optString("message"), obj.optLong("diamonds", 0L), list)
+                }
+                "bag" -> {
+                    val arr = obj.optJSONArray("items")
+                    val list = ArrayList<ServerMessage.BagItem>()
+                    if (arr != null) for (i in 0 until arr.length()) {
+                        val g = arr.optJSONObject(i) ?: continue
+                        list.add(ServerMessage.BagItem(g.optString("gift"), g.optString("name"), g.optLong("price"), g.optLong("count"), g.optLong("exp")))
+                    }
+                    ServerMessage.Bag(list, obj.optInt("days", 15))
                 }
                 "party_lock" -> ServerMessage.PartyLock(
                     obj.optBoolean("can_manage"), obj.optLong("price"), obj.optInt("days", 30), obj.optBoolean("active"),

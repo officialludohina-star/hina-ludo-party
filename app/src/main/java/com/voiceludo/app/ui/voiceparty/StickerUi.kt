@@ -45,6 +45,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
@@ -122,6 +124,10 @@ val giftPrices = mutableStateMapOf<String, ServerMessage.PartyGiftInfo>()
 var giftTabSmallMax by mutableStateOf(999)
 var giftTabBigMin by mutableStateOf(6000)
 
+// Backpack (CDK se mile gifts) — server "bag" message se bharta hai (cdk.go). Gift sheet ka "Bag" tab yahi dikhata hai.
+val bagItems = mutableStateListOf<ServerMessage.BagItem>()
+var bagDays by mutableStateOf(15)
+
 fun stickerId(n: Int): String = "s" + n.toString().padStart(3, '0')
 fun stickerUrl(id: String): String = "file:///android_asset/stickers/$id.webp"
 
@@ -179,8 +185,9 @@ private fun CoinIcon(size: Dp) {
     AsyncImage(model = url, contentDescription = null, modifier = Modifier.size(size))
 }
 
+// internal: CDK ke Rewards screen (YallaHomeScreen) par bhi yahi ASLI diamond lagta hai
 @Composable
-private fun GemIcon(size: Dp) {
+internal fun GemIcon(size: Dp) {
     val url = AppConfigStore.element("gemPill").image
     if (url.isNotBlank()) {
         AsyncImage(model = url, contentDescription = null, modifier = Modifier.size(size))
@@ -298,12 +305,22 @@ private fun GiftCell(idx: Int, selected: Boolean, onClick: () -> Unit) {
 @Composable
 fun StickerSheet(
     recipients: List<GiftRecipient>, onSend: (String, Int, Long) -> Unit, onDismiss: () -> Unit, initialTo: Long = 0L,
-    everyoneCount: Int = 0   // room mein apne ilawa kitne log hain; 0 ho to "Everyone" option nahi dikhta
+    everyoneCount: Int = 0,   // room mein apne ilawa kitne log hain; 0 ho to "Everyone" option nahi dikhta
+    onSendBag: ((String, Int, Long) -> Unit)? = null // Backpack se bhejna (null = "Bag" tab nahi dikhta)
 ) {
     BackHandler { onDismiss() }
-    LaunchedEffect(Unit) { BackendClient.partyGifts() } // server se asli prices
+    LaunchedEffect(Unit) { BackendClient.partyGifts(); if (onSendBag != null) BackendClient.bagList() } // server se asli prices + bag
+    // Bag ki list server se aaye to yahan bharo (sheet khuli ho tab)
+    DisposableEffect(Unit) {
+        val l: com.voiceludo.app.net.ServerListener = { m ->
+            if (m is ServerMessage.Bag) { bagItems.clear(); bagItems.addAll(m.items); bagDays = m.days }
+        }
+        BackendClient.addListener(l)
+        onDispose { BackendClient.removeListener(l) }
+    }
     var sel by remember { mutableStateOf(-1) }
-    var tab by remember { mutableStateOf(0) } // 0 Small, 1 Popular, 2 Big
+    var selBag by remember { mutableStateOf("") } // Bag tab mein chuna hua gift id
+    var tab by remember { mutableStateOf(0) } // 0 Small, 1 Popular, 2 Big, 3 Bag
     var toId by remember { mutableStateOf(initialTo) }
     val to = when {
         toId == GIFT_EVERYONE && everyoneCount > 0 -> GIFT_EVERYONE
@@ -348,18 +365,31 @@ fun StickerSheet(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("Small", "Popular", "Big").forEachIndexed { t, label ->
+                (if (onSendBag != null) listOf("Small", "Popular", "Big", "\uD83C\uDF92 Bag") else listOf("Small", "Popular", "Big")).forEachIndexed { t, label ->
+                    val isBag = t == 3
                     Box(
                         Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(17.dp))
-                            .background(if (tab == t) Color(0xFFFFC21A) else Color(0x33FFFFFF))
-                            .clickable { SoundManager.playClick(); tab = t },
+                            .background(
+                                when {
+                                    tab == t && isBag -> Brush.horizontalGradient(listOf(Color(0xFFB06BFF), Color(0xFF7B3DFF)))
+                                    tab == t -> Brush.horizontalGradient(listOf(Color(0xFFFFC21A), Color(0xFFFFC21A)))
+                                    else -> Brush.horizontalGradient(listOf(Color(0x33FFFFFF), Color(0x33FFFFFF)))
+                                }
+                            )
+                            .clickable { SoundManager.playClick(); tab = t; if (isBag) BackendClient.bagList() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, color = if (tab == t) Color(0xFF3A2500) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                        Text(label, color = if (tab == t && !isBag) Color(0xFF3A2500) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                        // Bag mein gift hon to chhota laal nishan
+                        if (isBag && bagItems.isNotEmpty() && tab != 3) {
+                            Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 10.dp).size(8.dp).clip(CircleShape).background(Color(0xFFFF3B5C)))
+                        }
                     }
                 }
             }
-            key(tab) {
+            if (tab == 3) {
+                BagGrid(selBag, Modifier.weight(1f).fillMaxWidth()) { id -> SoundManager.playClick(); selBag = if (selBag == id) "" else id }
+            } else key(tab) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -445,7 +475,23 @@ fun StickerSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    if (sel < 0) {
+                    val bagSel = if (tab == 3) bagItems.firstOrNull { it.gift == selBag } else null
+                    if (tab == 3) {
+                        if (bagSel == null) {
+                            Text(if (bagItems.isEmpty()) "Bag is empty" else "Pick a gift", color = Color(0xFFBBC6E0), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Text(
+                                bagSel.name.ifBlank { bagSel.gift }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            val need = count.toLong() * (if (to == GIFT_EVERYONE) everyoneCount.coerceAtLeast(1) else 1)
+                            Text(
+                                if (need > bagSel.count) "Need $need \u00b7 have ${bagSel.count}" else "FREE \u00b7 ${bagSel.count} left",
+                                color = if (need > bagSel.count) Color(0xFFFF8A95) else Color(0xFFD7B8FF), fontSize = 12.sp, fontWeight = FontWeight.Black
+                            )
+                        }
+                    } else if (sel < 0) {
                         Text("--", color = Color(0xFFBBC6E0), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     } else {
                         val g = giftAt(sel)
@@ -469,20 +515,91 @@ fun StickerSheet(
                     Spacer(Modifier.width(6.dp))
                     Text("^", color = Color(0xFFBBC6E0), fontSize = 15.sp, fontWeight = FontWeight.Black)
                 }
+                // Bag tab: ek bande ko ya Everyone (har bande ko count) — bag mein utne gift hon
+                val bagNeed = count.toLong() * (if (to == GIFT_EVERYONE) everyoneCount.coerceAtLeast(1) else 1)
+                val bagOk = tab == 3 && onSendBag != null && to != 0L &&
+                    (bagItems.firstOrNull { it.gift == selBag }?.count ?: 0L) >= bagNeed
+                val canSend = if (tab == 3) bagOk else (sel >= 0 && to != 0L)
                 Box(
                     Modifier.height(46.dp).width(92.dp).clip(RoundedCornerShape(23.dp))
                         .background(
                             Brush.horizontalGradient(
-                                if (sel >= 0 && to != 0L) listOf(Color(0xFF1E90FF), Color(0xFF2563EB))
+                                if (canSend && tab == 3) listOf(Color(0xFFB06BFF), Color(0xFF7B3DFF))
+                                else if (canSend) listOf(Color(0xFF1E90FF), Color(0xFF2563EB))
                                 else listOf(Color(0x661E90FF), Color(0x662563EB))
                             )
                         )
-                        .clickable(enabled = sel >= 0 && to != 0L) {
+                        .clickable(enabled = canSend) {
                             SoundManager.playClick()
-                            onSend(stickerId(sel + 1), count, to)
+                            if (tab == 3) onSendBag?.invoke(selBag, count, to) else onSend(stickerId(sel + 1), count, to)
                         },
                     contentAlignment = Alignment.Center
                 ) { Text("Send", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black) }
+            }
+        }
+    }
+}
+
+// ---- Backpack grid: CDK se mile gifts — tasveer, naam, "xN", aur kitne din baqi ----
+@Composable
+private fun BagGrid(selected: String, modifier: Modifier, onPick: (String) -> Unit) {
+    if (bagItems.isEmpty()) {
+        Column(
+            modifier.padding(vertical = 34.dp, horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("\uD83C\uDF92", fontSize = 40.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("Your Backpack is empty", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Redeem a CDK code in Settings to get free gifts. Gifts stay here for $bagDays days.",
+                color = Color(0xFF9AA6C4), fontSize = 12.sp, textAlign = TextAlign.Center
+            )
+        }
+        return
+    }
+    val now = System.currentTimeMillis()
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+    ) {
+        items(bagItems.size) { k ->
+            val it = bagItems[k]
+            val on = it.gift == selected
+            val daysLeft = (((it.exp - now) / 86_400_000L) + 1).coerceAtLeast(0L)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (on) Color(0x337B3DFF) else Color(0x14FFFFFF))
+                    .border(1.5.dp, if (on) Color(0xFFB06BFF) else Color.Transparent, RoundedCornerShape(16.dp))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onPick(it.gift) }
+                    .padding(horizontal = 3.dp, vertical = 6.dp)
+            ) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                    AsyncImage(
+                        model = stickerUrl(it.gift), contentDescription = null, contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(8.dp)
+                    )
+                    Text(
+                        "x${it.count}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black,
+                        modifier = Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF7B3DFF)).padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+                Text(
+                    it.name.ifBlank { it.gift }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    if (daysLeft <= 1) "Last day" else "$daysLeft days left",
+                    color = if (daysLeft <= 2) Color(0xFFFF8A9B) else Color(0xFFB8C2E0), fontSize = 10.sp, fontWeight = FontWeight.Bold
+                )
             }
         }
     }

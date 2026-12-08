@@ -232,20 +232,23 @@ fun YallaHomeScreen(navController: NavController) {
 
 @Composable
 private fun SettingsDialog(onDismiss: () -> Unit, onLoggedOut: () -> Unit) {
-    // Naya asli design: game jaisa hara panel, upar "Settings" + game ka close, har row ke shuru mein game ka icon,
-    // asli switch (phisalta gola), account ki maloomat ek card mein, neeche laal 3D "Log out" — tap par pakka karne ka sawal.
+    // Asli apps jaisi Settings: poori screen, upar back + "Settings", neeche saaf list (group ke upar chhota naam,
+    // har row: icon + naam + daayein value / switch / ">"). CDK ek alag saaf row hai jis par "Redeem" button.
+    // App ka version JAAN BOOJH kar nahi dikhaya jata (modders ko madad na mile).
     val context = androidx.compose.ui.platform.LocalContext.current
     val session = AccountStore.getSession(context)
     val deviceName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
     val methodLabel = when (session?.first) {
-        "gmail" -> "Gmail"
+        "gmail" -> "Google"
         "mobile" -> "Mobile"
         "facebook" -> "Facebook"
-        else -> "Guest (not logged in)"
+        else -> "Guest"
     }
+    val gid = BackendClient.gameId
     var soundOn by remember { mutableStateOf(SoundManager.soundEnabled) }
     var musicOn by remember { mutableStateOf(SoundManager.musicEnabled) }
     var askLogout by remember { mutableStateOf(false) }
+    var showRedeem by remember { mutableStateOf(false) }
     val doLogout = {
         SoundManager.playClick()
         UserScope.wipe(context)
@@ -254,83 +257,88 @@ private fun SettingsDialog(onDismiss: () -> Unit, onLoggedOut: () -> Unit) {
         onLoggedOut()
     }
 
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        val shape = RoundedCornerShape(24.dp)
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Column(
-            Modifier.fillMaxWidth()
-                .shadow(18.dp, shape)
-                .clip(shape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF1B6B53), Color(0xFF114A3A), Color(0xFF0B3529))))
-                .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFF0B0), Color(0x66E0A100))), shape)
+            Modifier.fillMaxSize().background(Color(0xFF0E1324))
         ) {
-            // ---- Header ----
-            Box(
-                Modifier.fillMaxWidth().height(58.dp)
-                    .background(Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x00FFFFFF))))
-            ) {
-                Text(
-                    "Settings", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center),
-                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 2f), 4f))
-                )
-                GameCloseIcon(32.dp, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).clickable { SoundManager.playClick(); onDismiss() })
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp)
-                    .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0x88FFE27A), Color.Transparent))))
+            // ---- Top bar ----
+            Box(Modifier.fillMaxWidth().height(56.dp).background(Color(0xFF141A30))) {
+                Box(
+                    Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(44.dp).clip(CircleShape)
+                        .clickable { SoundManager.playClick(); onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) { Text("‹", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Light) }
+                Text("Settings", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
             }
-            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                SetSection("AUDIO")
-                SetCard {
-                    SetSwitchRow(if (soundOn) R.drawable.room_sound_on else R.drawable.room_sound_mute, "Sound", "Tap and game sounds", soundOn) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF232A45)))
+
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                ListHeader("Account")
+                ListGroup {
+                    ListValueRow("Account ID", if (gid > 0) gid.toString() else "—")
+                    ListDivider()
+                    ListValueRow("Login method", methodLabel)
+                    ListDivider()
+                    ListValueRow("Logged in as", session?.second ?: "—")
+                    ListDivider()
+                    ListValueRow("Device", deviceName)
+                }
+
+                ListHeader("Sound")
+                ListGroup {
+                    ListSwitchRow(if (soundOn) R.drawable.room_sound_on else R.drawable.room_sound_mute, "Sound effects", soundOn) {
                         soundOn = it
                         SoundManager.setSoundEnabled(context, it)
                         if (it) SoundManager.playClick()
                     }
-                    SetDivider()
-                    SetSwitchRow(R.drawable.yalla_room_music, "Music", "Lobby background music", musicOn) {
+                    ListDivider()
+                    ListSwitchRow(R.drawable.yalla_room_music, "Background music", musicOn) {
                         musicOn = it
                         SoundManager.setMusicEnabled(context, it)
                         SoundManager.playClick()
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                SetSection("ACCOUNT")
-                SetCard {
-                    SettingsInfoRow("Logged in ID", session?.second ?: "\u2014")
-                    SetDivider()
-                    SettingsInfoRow("Login method", methodLabel)
-                    SetDivider()
-                    SettingsInfoRow("Device", deviceName)
-                }
-                Spacer(Modifier.height(18.dp))
-                // ---- Log out: laal 3D button (neeche gehra kinara), dabane par andar dabta hai ----
-                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                val pressed by press.collectIsPressedAsState()
-                Box(
-                    Modifier.fillMaxWidth().height(52.dp)
-                        .clickable(interactionSource = press, indication = null) { SoundManager.playClick(); askLogout = true }
-                ) {
-                    Box(Modifier.fillMaxWidth().height(48.dp).align(Alignment.BottomCenter).clip(RoundedCornerShape(16.dp)).background(Color(0xFF7A1418)))
-                    Box(
-                        Modifier.fillMaxWidth().height(48.dp).offset(y = if (pressed) 4.dp else 0.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFFFF6B6B), Color(0xFFD62F35), Color(0xFFB11F25))))
-                            .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(16.dp))
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF)), endY = size.height * 0.5f))
-                            },
-                        contentAlignment = Alignment.Center
+
+                ListHeader("Gift code")
+                ListGroup {
+                    // CDK: ek saaf row, daayein "Redeem" button
+                    Row(
+                        Modifier.fillMaxWidth().clickable { SoundManager.playClick(); showRedeem = true }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.room_exit), null, Modifier.size(22.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Log out", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black,
-                                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x66000000), androidx.compose.ui.geometry.Offset(0f, 2f), 3f)))
+                        Box(
+                            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFFFF8A2B)),
+                            contentAlignment = Alignment.Center
+                        ) { Text("CDK", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black) }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("CDK code", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text("Redeem a code for diamonds and gifts", color = Color(0xFF8A93B5), fontSize = 12.sp)
                         }
+                        Box(
+                            Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFFF8A2B))
+                                .clickable { SoundManager.playClick(); showRedeem = true }
+                                .padding(horizontal = 16.dp, vertical = 7.dp)
+                        ) { Text("Redeem", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
+
+                Spacer(Modifier.height(28.dp))
+                ListGroup {
+                    Box(
+                        Modifier.fillMaxWidth().clickable { SoundManager.playClick(); askLogout = true }.padding(vertical = 15.dp),
+                        contentAlignment = Alignment.Center
+                    ) { Text("Log out", color = Color(0xFFFF5A67), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                }
+                Spacer(Modifier.height(30.dp))
             }
         }
     }
+    if (showRedeem) RedeemCodeDialog(onDismiss = { showRedeem = false })
     if (askLogout) AlertDialog(
         onDismissRequest = { askLogout = false },
         title = { Text("Log out?", fontWeight = FontWeight.Black) },
@@ -345,9 +353,190 @@ private fun SettingsDialog(onDismiss: () -> Unit, onLoggedOut: () -> Unit) {
 }
 
 @Composable
+private fun ListHeader(title: String) {
+    Text(title, color = Color(0xFF8A93B5), fontSize = 13.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 8.dp))
+}
+
+@Composable
+private fun ListGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF181F38)),
+        content = content
+    )
+}
+
+@Composable
+private fun ListDivider() {
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(Color(0xFF242C4A)))
+}
+
+@Composable
+private fun ListValueRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(value, color = Color(0xFF8A93B5), fontSize = 14.sp, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1.2f))
+    }
+}
+
+@Composable
+private fun ListSwitchRow(icon: Int, label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(icon), null, Modifier.size(28.dp), contentScale = ContentScale.Fit)
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(
+            checked = checked, onCheckedChange = onChange,
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF34C759),
+                uncheckedThumbColor = Color(0xFFDADDE8), uncheckedTrackColor = Color(0xFF3A4262), uncheckedBorderColor = Color.Transparent
+            )
+        )
+    }
+}
+
+// ---- CDK dialog: code likho -> server (cdk.go) -> inaam ke ASLI game stickers (x1, x2...) + "Collect" ----
+@Composable
+private fun RedeemCodeDialog(onDismiss: () -> Unit) {
+    var code by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<ServerMessage.CdkResult?>(null) }
+    var errText by remember { mutableStateOf("") }
+    DisposableEffect(Unit) {
+        val l: com.voiceludo.app.net.ServerListener = { m ->
+            if (m is ServerMessage.CdkResult && busy) {
+                busy = false
+                if (m.ok) { result = m; errText = ""; SoundManager.playClick() } else errText = m.message.ifBlank { "Invalid code" }
+            }
+        }
+        BackendClient.addListener(l)
+        onDispose { BackendClient.removeListener(l) }
+    }
+    androidx.compose.runtime.LaunchedEffect(busy) {
+        if (busy) {
+            kotlinx.coroutines.delay(15_000)
+            if (busy) { busy = false; errText = "No reply from server. Please try again." }
+        }
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { if (!busy && result == null) onDismiss() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val shape = RoundedCornerShape(22.dp)
+        val r = result
+        Column(
+            Modifier.fillMaxWidth(0.9f).clip(shape).background(Color(0xFF181F38)).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (r == null) {
+                Text("CDK code", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text("Enter your code to get rewards", color = Color(0xFF8A93B5), fontSize = 13.sp)
+                Spacer(Modifier.height(18.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = code,
+                    onValueChange = { v -> code = v.uppercase().filter { it.isLetterOrDigit() }.take(24); errText = "" },
+                    singleLine = true,
+                    enabled = !busy,
+                    placeholder = { Text("ABCD2345XY", color = Color(0x66FFFFFF), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, textAlign = TextAlign.Center),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFFFF8A2B), unfocusedBorderColor = Color(0xFF39426A),
+                        cursorColor = Color.White, focusedContainerColor = Color(0xFF0E1324), unfocusedContainerColor = Color(0xFF0E1324),
+                        disabledContainerColor = Color(0xFF0E1324), disabledBorderColor = Color(0xFF39426A), disabledTextColor = Color(0xAAFFFFFF)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (errText.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(errText, color = Color(0xFFFF6B78), fontSize = 13.sp, textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(20.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp)).background(Color(0xFF2A3256))
+                            .clickable(enabled = !busy) { SoundManager.playClick(); onDismiss() },
+                        contentAlignment = Alignment.Center
+                    ) { Text("Cancel", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                    val can = code.length >= 4 && !busy
+                    Box(
+                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp))
+                            .background(if (can) Color(0xFFFF8A2B) else Color(0x66FF8A2B))
+                            .clickable(enabled = can) { SoundManager.playClick(); errText = ""; busy = true; BackendClient.cdkRedeem(code) },
+                        contentAlignment = Alignment.Center
+                    ) { Text(if (busy) "Checking..." else "Redeem", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                }
+            } else {
+                // ---- Inaam: asli stickers, har ek par xN, upar diamonds ----
+                Text("Rewards", color = Color(0xFFFFC94D), fontSize = 21.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (r.gifts.isNotEmpty()) "Gifts go to your Backpack (Gifts → Bag)" else "Added to your wallet",
+                    color = Color(0xFF8A93B5), fontSize = 12.sp
+                )
+                Spacer(Modifier.height(14.dp))
+                val tiles = (if (r.diamonds > 0) listOf<ServerMessage.CdkGiftLine?>(null) else emptyList()) + r.gifts
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    tiles.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { g ->
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF232B4D))
+                                        .border(1.dp, Color(0xFF39426A), RoundedCornerShape(14.dp)).padding(6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                                        if (g == null) {
+                                            // App ka ASLI diamond (admin panel "gemPill" / game ka pf_diamond) — wahi jo wallet par lagta hai
+                                            Box(Modifier.align(Alignment.Center)) { GemIcon(46.dp) }
+                                        } else {
+                                            AsyncImage(model = stickerUrl(g.id), contentDescription = g.name, contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize().padding(4.dp))
+                                        }
+                                        Text(
+                                            if (g == null) "" else "x${g.count}",
+                                            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black,
+                                            modifier = Modifier.align(Alignment.TopEnd).then(
+                                                if (g == null) Modifier else Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFFFF8A2B)).padding(horizontal = 6.dp, vertical = 1.dp)
+                                            )
+                                        )
+                                    }
+                                    Text(
+                                        if (g == null) java.text.NumberFormat.getIntegerInstance().format(r.diamonds) else g.name,
+                                        color = if (g == null) Color(0xFF6FD4FF) else Color.White, fontSize = 11.sp,
+                                        fontWeight = if (g == null) FontWeight.Black else FontWeight.Medium,
+                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFFFF8A2B))
+                        .clickable { SoundManager.playClick(); BackendClient.bagList(); onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) { Text("Collect", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black) }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SetSection(title: String) {
-    Text(title, color = Color(0xFFFFE27A), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp,
-        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+    Text(title, color = Color(0xFF8E9BCB), fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp,
+        modifier = Modifier.padding(start = 6.dp, bottom = 7.dp))
 }
 
 @Composable
@@ -355,8 +544,8 @@ private fun SetCard(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color(0x10FFFFFF))))
-            .border(1.dp, Brush.verticalGradient(listOf(Color(0x55FFFFFF), Color(0x14FFFFFF))), shape),
+            .background(Color(0x14FFFFFF))
+            .border(1.dp, Color(0x1FFFFFFF), shape),
         content = content
     )
 }
@@ -380,7 +569,7 @@ private fun SetSwitchRow(icon: Int, label: String, sub: String, checked: Boolean
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
-            Text(sub, color = Color(0x99E6FFF5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(sub, color = Color(0xFF8E9BCB), fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
         SetToggle(checked, onChange)
     }
@@ -392,8 +581,8 @@ private fun SetToggle(on: Boolean, onChange: (Boolean) -> Unit) {
     val x by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f), label = "st")
     Box(
         Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(16.dp))
-            .background(Brush.horizontalGradient(if (on) listOf(Color(0xFF4BE3A8), Color(0xFF1FB37C)) else listOf(Color(0xFF5E6E68), Color(0xFF46544F))))
-            .border(1.dp, if (on) Color(0x88CFFFE9) else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+            .background(Brush.horizontalGradient(if (on) listOf(Color(0xFF6A7BFF), Color(0xFF8B5BFF)) else listOf(Color(0xFF3A4066), Color(0xFF2E3354))))
+            .border(1.dp, if (on) Color(0x88D7DDFF) else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
             .clickable { onChange(!on) }
             .padding(3.dp)
     ) {
@@ -407,7 +596,7 @@ private fun SetToggle(on: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 private fun SettingsInfoRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 13.sp, color = Color(0x99E6FFF5), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(label, fontSize = 13.sp, color = Color(0xFF8E9BCB), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         Text(value, fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Black, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1.4f))
     }
