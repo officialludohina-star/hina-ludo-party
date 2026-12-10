@@ -301,3 +301,35 @@ private fun ActivityEditor(onDone: () -> Unit, onCancel: () -> Unit) {
         }
     }
 }
+
+/**
+ * Chat ke andar Room Activity ka card (room mein aate hi / nayi activity lagte hi chat mein aata hai).
+ * Aam message ki tarah: naye message aayein to ye bhi upar khisakta jata hai. Tap = poori activity.
+ */
+@Composable
+fun RoomActivityChatCard(a: com.voiceludo.app.net.ServerMessage.RoomAct, onOpen: () -> Unit) {
+    Column(
+        Modifier.padding(vertical = 2.dp).fillMaxWidth(0.86f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xE62E1F63), Color(0xE6501F6E))))
+            .border(1.dp, ActGold.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
+            .clickable { onOpen() }
+            .padding(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ActivityTileIcon(Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("ROOM ACTIVITY", color = ActGold, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+            Text(leftText(a.exp), color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        if (a.image.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            AsyncImage(a.image, null, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(a.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (a.text.isNotBlank()) Text(a.text, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        Text("By ${a.by}  •  Tap to see", color = ActGold.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}

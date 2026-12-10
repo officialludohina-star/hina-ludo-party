@@ -290,10 +290,17 @@ internal fun AssetSvgAnim(path: String, modifier: Modifier, cover: Boolean = fal
 // repeatCount="1" fill="freeze" (aakhri frame par ruk jao). Chhoti jhatke wali (0.16s vibration) waisi hi chalti rahein.
 internal fun svgPlayOnce(ctx: android.content.Context, path: String, cover: Boolean): String? = try {
     var svg = ctx.assets.open(path).use { it.readBytes().toString(Charsets.UTF_8) }
-    svg = Regex("""dur="([0-9.]+)(ms|s)"(\s+)repeatCount="indefinite"""").replace(svg) { m ->
+    val durRx = Regex("""dur="([0-9.]+)(ms|s)"(\s+)repeatCount="indefinite"""")
+    fun secOf(m: MatchResult): Double {
         val v = m.groupValues[1].toDoubleOrNull() ?: 0.0
-        val sec = if (m.groupValues[2] == "ms") v / 1000.0 else v
-        if (sec >= 1.0) "dur=\"${m.groupValues[1]}${m.groupValues[2]}\"${m.groupValues[3]}repeatCount=\"1\" fill=\"freeze\"" else m.value
+        return if (m.groupValues[2] == "ms") v / 1000.0 else v
+    }
+    // Sirf ASAL (sab se lamba) chakkar ek baar: jaise 7 sec ki gaadi. Beech ke chhote chakkar (3.5s girti pattiyan,
+    // 1.75s chamak) chalte rahein — pehle >= 1 sec sab ruk jate the aur pattiyan aadhe raste mein ruk jati thin.
+    val maxSec = durRx.findAll(svg).maxOfOrNull { secOf(it) } ?: 0.0
+    val limit = maxOf(1.0, maxSec * 0.9)
+    svg = durRx.replace(svg) { m ->
+        if (secOf(m) >= limit) "dur=\"${m.groupValues[1]}${m.groupValues[2]}\"${m.groupValues[3]}repeatCount=\"1\" fill=\"freeze\"" else m.value
     }
     // XML header hatao aur <svg> ko dabbe ke hisaab se phailao (contain / cover)
     svg = svg.replace(Regex("""<\?xml[^>]*\?>"""), "")

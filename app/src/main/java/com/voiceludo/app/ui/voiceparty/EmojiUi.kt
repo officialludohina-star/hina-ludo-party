@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -191,6 +192,13 @@ fun EmojiSheet(onPick: (String) -> Unit, onDismiss: () -> Unit) {
 // DP ab gayab NAHI hoti (pehle emoji chalte waqt MicSeat DP hata deta tha); bas sticker ke peeche chhupi rehti hai.
 // Seat ke center par hi rehta hai (Box center alignment).
 val SEAT_EMOJI_SIZE = 66.dp
+
+// Har emoji GIF ka asal chehra / cheez alag size ki hai (kisi mein haath, sitare, khali jagah) — mic par koi bada koi chhota
+// dikhta tha. Ye zarb har GIF ko naap kar nikali hai (sab frames mein asal cheez ka median size, chhote sitare / confetti
+// nikaal kar) taake mic par sab barabar dikhein. Jo yahan nahi = 1.0.
+private val EMOJI_SEAT_SCALE: Map<String, Float> = mapOf(
+    "angry" to 0.91f, "blowkiss" to 0.98f, "broken_heart" to 1.06f, "celebrate" to 0.96f, "close_mouth" to 0.98f, "cold_face" to 1.06f, "cool_beats" to 1.02f, "cry" to 1.05f, "disco" to 0.88f, "dizzy" to 0.92f, "electric_shock" to 1.06f, "eye_rolling" to 0.91f, "feeling_great" to 1.09f, "flowering" to 0.98f, "gift_me" to 0.98f, "grin" to 0.91f, "heart" to 1.02f, "hug" to 0.96f, "like" to 1.04f, "lol" to 1.05f, "nervous" to 0.94f, "no" to 1.02f, "panic" to 1.06f, "party_popper" to 1.2f, "pleading" to 0.91f, "raise_hand" to 1.2f, "salute" to 1.02f, "shocked" to 0.94f, "simper" to 1.02f, "sleep" to 1.03f, "take_a_photo" to 1.03f, "thinking" to 0.98f, "tongue_out" to 0.98f, "whistle" to 1.05f, "wink" to 0.97f, "wow_burst" to 1.04f, "wow_stars_face" to 1.02f, "wow_text_face" to 1.05f, "yes" to 1.06f
+)
 @Composable
 fun SeatEmojiOverlay(event: PartyEmojiEvent, onDone: () -> Unit) {
     val item = EMOJI_BY_ID[event.emojiId]
@@ -209,6 +217,9 @@ fun SeatEmojiOverlay(event: PartyEmojiEvent, onDone: () -> Unit) {
     }
     AsyncImage(
         model = req, contentDescription = item.label, contentScale = ContentScale.Fit,
-        modifier = Modifier.requiredSize(SEAT_EMOJI_SIZE)
+        modifier = Modifier.requiredSize(SEAT_EMOJI_SIZE).graphicsLayer {
+            val k = EMOJI_SEAT_SCALE[item.id] ?: 1f
+            scaleX = k; scaleY = k
+        }
     )
 }

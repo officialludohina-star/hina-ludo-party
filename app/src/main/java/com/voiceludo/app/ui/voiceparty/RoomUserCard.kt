@@ -370,7 +370,8 @@ internal fun RoomUserCardSheet(
         // Panel ke baad, DP se pehle draw hota hai — DP aur frame card ke upar rehte hain.
         if (pcFile != null) {
             Box(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().aspectRatio(2f)
+                // 2.4:1 — pehle 2:1 (bahut upar tak), 3:1 (bahut crop). Beech wala: sher / cheete ke sar + taj poore, upar kam.
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().aspectRatio(2.4f)
                     .graphicsLayer { translationY = -size.height + (UcDpBox / 2 + 8.dp).toPx() }
             ) {
                 AssetSvgAnim("profilecard/$pcFile.svg", Modifier.fillMaxSize(), cover = true)

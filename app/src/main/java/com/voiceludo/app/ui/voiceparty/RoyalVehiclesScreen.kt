@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -67,15 +68,18 @@ import com.voiceludo.app.ui.common.safePop
 // ============================================================================
 
 // svga = true: gaadi assets/vehicle/<file>.svga (SVGA, 720 x 300, ~2.6 sec); false: <file>.svg (animated SVG, 1600 x 640, 6 sec) + <file>.webp
-private class VehicleItem(val file: String, val title: String, val sub: String, val svga: Boolean = false) {
+// tall = poori screen wali entry (SVG 1000x2000, khada) — jaise Fire Eagle: baaz poori chaurai mein, zoom screen ke andar
+// ar = SVG ki apni chaurai/oonchai (0 = purani 1600x640). Red Supercar 1536x1024.
+private class VehicleItem(val file: String, val title: String, val sub: String, val svga: Boolean = false, val tall: Boolean = false, val ar: Float = 0f) {
     val id: String get() = "veh_$file"
-    val aspect: Float get() = if (svga) 720f / 300f else 1600f / 640f
+    val aspect: Float get() = if (svga) 720f / 300f else if (tall) 1000f / 2000f else if (ar > 0f) ar else 1600f / 640f
 }
 
 private val VehicleList = listOf(
     VehicleItem("gold_supercar", "Gold Supercar", "Speeds in, hard brake with tyre smoke & sparks, headlight flash"),
     VehicleItem("flaming_supercar", "Flaming Supercar", "A flaming supercar roars in and arrives with a blaze", svga = true),
-    VehicleItem("fire_eagle", "Fire Eagle", "Royal 5 only — a blazing eagle swoops in with burning wings, a fire blast & a close-up of its eyes")
+    VehicleItem("fire_eagle", "Fire Eagle", "Royal 5 only — a blazing eagle swoops in with burning wings, a fire blast & a close-up of its eyes", tall = true),
+    VehicleItem("red_supercar", "Red Supercar", "Royal 3+ only — a red supercar drifts in with rose petals, headlight flash & speed trails", ar = 1536f / 1024f)
 )
 
 // Room mein gaadi kitni der screen par rahe (ms): SVGA ~2.6 sec ki hai, SVG 6 sec ki
@@ -121,6 +125,48 @@ private fun VehicleAnim(v: VehicleItem, modifier: Modifier) {
     else AssetSvgAnim("vehicle/${v.file}.svg", modifier, once = true)
 }
 
+// Poori screen ki SVG (ek baar) — Compose ke BAHAR, window ke upar ek View mein jo koi touch nahi leta
+// (dispatchTouchEvent = false): neeche room ke sab button / patti / mic seat chalte rahte hain. Compose ka AndroidView
+// poori screen par hota to 6 sec tak room mein kuch dab nahi sakta tha.
+@Composable
+internal fun PassThroughSvgOverlay(path: String) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    DisposableEffect(path) {
+        val root = view.rootView as? android.view.ViewGroup
+        val svg = svgPlayOnce(ctx, path, false)
+        if (root == null || svg == null) return@DisposableEffect onDispose { }
+        val html = "<!DOCTYPE html><html><head>" +
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\">" +
+            "<style>html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden}" +
+            "#s{position:fixed;left:0;top:0;right:0;bottom:0}#s svg{display:block;width:100%;height:100%}</style></head>" +
+            "<body><div id=\"s\">$svg</div></body></html>"
+        val wv = android.webkit.WebView(ctx).apply {
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = android.view.View.OVER_SCROLL_NEVER
+            isClickable = false
+            isFocusable = false
+            settings.javaScriptEnabled = false
+            settings.allowFileAccess = true
+            settings.setSupportZoom(false)
+            loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null)
+        }
+        val holder = object : android.widget.FrameLayout(ctx) {
+            override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean = false // har tap neeche chala jaye
+        }
+        holder.isClickable = false
+        holder.isFocusable = false
+        holder.addView(wv, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(holder, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+        onDispose {
+            root.removeView(holder)
+            try { wv.destroy() } catch (_: Throwable) { }
+        }
+    }
+}
+
 // Server ka vehicle id ("veh_gold_supercar") -> assets/vehicle ki file ("gold_supercar"); na mile to null
 internal fun vehicleFileOf(id: String): String? =
     if (id.startsWith("veh_")) VehicleList.firstOrNull { it.id == id }?.file else null
@@ -131,6 +177,31 @@ internal fun VehicleRoomEntry(file: String, name: String, modifier: Modifier = M
     // Sirf gaadi, EK baar (once = true: SVG ka 6 sec ka chakkar dohraya nahi jata). Neeche wali sunehri
     // "entered the room" patti ab nahi (user ne bola: jo entry lagayi hai bas wahi dikhe).
     val v = VehicleList.firstOrNull { it.file == file } ?: return
+    if (v.tall) {
+        // Poori screen par (baaz ke par aur zoom kahin kat-te nahi). Baaz ALAG parde (window ke upar) mein chalta hai jo
+        // koi tap nahi pakadta — room ke sab button, entry patti (tap = @naam) waghera chalte rahte hain.
+        // Baaz ke beech (jism) par tap = us ka @naam.
+        PassThroughSvgOverlay("vehicle/${v.file}.svg")
+        Box(Modifier.fillMaxSize()) {
+            if (onTap != null) Box(
+                Modifier.align(Alignment.Center).fillMaxWidth(0.7f).fillMaxHeight(0.3f).clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null
+                ) { onTap() }
+            )
+        }
+        return
+    }
+    if (!v.svga) {
+        // SVG gaadi bhi alag parde mein (koi tap nahi pakadta): gaadi ke neeche wali entry patti / mic / chat sab chalte rahte hain.
+        // Gaadi wali jagah par tap = @naam.
+        PassThroughSvgOverlay("vehicle/${v.file}.svg")
+        if (onTap != null) Box(
+            modifier.fillMaxWidth(0.8f).aspectRatio(v.aspect * 1.6f).clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null
+            ) { onTap() }
+        )
+        return
+    }
     Box(modifier.fillMaxWidth().aspectRatio(v.aspect)) {
         VehicleAnim(v, Modifier.fillMaxSize())
         // Entry par tap = us bande ka @naam chat box mein (jaise "entered the room" patti par). Upar parda — WebView tap na khaye.
@@ -192,7 +263,11 @@ private fun VehiclePreview(v: VehicleItem, onDismiss: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             StorePreviewBackdrop()
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            if (v.tall) {
+                // Poori screen wali entry: room jaisi hi poori screen par (tap neeche ke buttons tak jata hai)
+                key(replay) { PassThroughSvgOverlay("vehicle/${v.file}.svg") }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().let { if (v.tall) it.fillMaxHeight().padding(vertical = 40.dp) else it }, verticalArrangement = if (v.tall) Arrangement.SpaceBetween else Arrangement.Top) {
                 StorePreviewTitle(v.title, v.sub)
                 Spacer(Modifier.height(4.dp))
                 SoonItemButton(
@@ -200,13 +275,15 @@ private fun VehiclePreview(v: VehicleItem, onDismiss: () -> Unit) {
                     onUse = { BackendClient.soonUse(v.id) }, onOff = { BackendClient.soonUse("off:vehicle") }
                 )
                 Spacer(Modifier.height(30.dp))
-                key(replay) {
-                    // Room jaisa: gaadi ek baar guzarti hai (dobara dekhne ke liye Replay)
-                    Box(Modifier.fillMaxWidth().aspectRatio(v.aspect)) {
-                        VehicleAnim(v, Modifier.fillMaxSize())
+                if (!v.tall) {
+                    key(replay) {
+                        // Room jaisa: gaadi ek baar guzarti hai (dobara dekhne ke liye Replay)
+                        Box(Modifier.fillMaxWidth().aspectRatio(v.aspect)) {
+                            VehicleAnim(v, Modifier.fillMaxSize())
+                        }
                     }
+                    Spacer(Modifier.height(36.dp))
                 }
-                Spacer(Modifier.height(36.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     StoreReplayButton { replay++ }
                     GameCloseIcon(42.dp, Modifier.clickable { onDismiss() })

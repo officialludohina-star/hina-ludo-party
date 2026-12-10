@@ -548,3 +548,25 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
 - App: apni bari mein dice TAP karte hi ghoomne lagta hai (server ke jawab ka intezar nahi), kul waqt barabar.
 - Server ludo.go: turn khatam hone ke baad agle player ko dice 2.5 sec -> 1.4 sec (panel key turn_pass_delay_ms, 800-3000).
 - admin.html: dice roll ms default 420, max 800.
+
+## Fire Eagle poori screen + Profile card neeche (2026-12-10)
+- assets/vehicle/fire_eagle.svg: naya khada (1000x2000) — baaz poori chaurai mein, par / zoom kahin nahi katte; mask wale chaukor dabbe hata diye (Android par kharab dikhte the). Generator /eagle/gen5.py.
+- RoyalVehiclesScreen.kt: tall entry poori screen par (room + preview), tap sirf beech mein.
+- RoomUserCard.kt: Profile card 2:1 -> 2.4:1 (3:1 bahut crop tha) — panel ke upar kam jagah leta hai.
+
+## Red Supercar (Royal 3+) + entry par tap = naam + keyboard (2026-12-10)
+- assets/vehicle/red_supercar.svg (+ .webp list ki tasveer): user ki di hui gaadi, Android ke liye halki (1.9MB -> 430KB, mask wali chamak hatai).
+- RoyalVehiclesScreen.kt: "Red Supercar" (Royal 3+). Saari SVG gaadiyan / baaz ab alag parde mein (PassThroughSvgOverlay) jo tap nahi pakadta — entry ke dauraan room ke button, entry patti waghera chalte hain. Gaadi par tap = @naam.
+- EntryEffectsScreen.kt svgPlayOnce: sirf sab se lamba chakkar ek baar; chhote chakkar (girti pattiyan) chalte rahte hain.
+- PartyScreens.kt: entry patti / gaadi par tap = @naam chat box mein aur keyboard KHUD khulta hai.
+- Server soon_items.go: veh_red_supercar (10000, MinRoyal 3). admin.html: coming-soon list mein.
+
+## Room Activity chat ke andar (2026-12-10)
+- PartyScreens.kt + RoomActivity.kt: activity ab neeche popup nahi, CHAT ke andar card (photo + title + baat) — naye message aate hi baaqi chat ke saath upar khisakti hai. Tap = poori activity. Activity hatao to chat se bhi hat jati hai.
+
+## Mic emoji ek jaise size (2026-12-10)
+- EmojiUi.kt: har emoji GIF ka asal size naap kar zarb (EMOJI_SEAT_SCALE) — mic par sab emoji barabar (pehle kuch bade kuch chhote).
+
+## Deputy Owner room type se + room naam chalta hua (2026-12-10)
+- Server party_tier.go / party_deputy.go: Deputy Owner — Standard, Superior, Deluxe = 0 (nahi laga sakte), Premier (40,000) = 1, Suite = 3, Villa = 3.
+- App PartyScreens.kt: room ka lamba naam upar patti par chalta hai (marquee) taake poora padha jaye.

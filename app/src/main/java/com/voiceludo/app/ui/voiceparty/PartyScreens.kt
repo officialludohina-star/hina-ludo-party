@@ -1,4 +1,7 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.voiceludo.app.ui.voiceparty
+import androidx.compose.foundation.basicMarquee
 import kotlinx.coroutines.launch
 import androidx.compose.ui.composed
 import androidx.compose.runtime.rememberCoroutineScope
@@ -220,7 +223,9 @@ const val PARTY_WELCOME_TEXT = "Welcome to Voice Ludo Party. Please respect each
 data class PartyGsState(val phase: String, val dur: Int, val remaining: Int, val scores: Map<Long, Long>, val by: String, val atMs: Long, val gsId: Long = 0L, val ranking: List<ServerMessage.PkRank> = emptyList())
 data class PartyPkState(val phase: String, val host: Boolean, val dur: Int, val remaining: Int, val red: Long, val blue: Long, val scores: Map<Long, Long>, val winner: String, val by: String, val atMs: Long, val battleId: Long = 0L, val ranking: List<ServerMessage.PkRank> = emptyList())
 data class PartyClockState(val mode: String, val running: Boolean, val value: Int, val total: Int, val by: String, val atMs: Long)
-data class PartyChatLine(val name: String, val text: String, val mine: Boolean, val official: Boolean = false, val gift: PartyGiftLine? = null, val avatar: String = "", val royal: Int = 0, val vip: String = "", val image: String = "", val officialUser: Boolean = false, val replyName: String = "", val replyText: String = "", val gameId: Long = 0L, val replyGid: Long = 0L)
+data class PartyChatLine(val name: String, val text: String, val mine: Boolean, val official: Boolean = false, val gift: PartyGiftLine? = null, val avatar: String = "", val royal: Int = 0, val vip: String = "", val image: String = "", val officialUser: Boolean = false, val replyName: String = "", val replyText: String = "", val gameId: Long = 0L, val replyGid: Long = 0L,
+    // Room Activity (room_activity.go) chat ke andar card ki tarah — naye message aate hi baaqi chat ke saath upar khisakti hai
+    val act: ServerMessage.RoomAct? = null)
 // Chat mein khadi rehne wali gift line (room chhodne par chat ke saath saaf ho jati hai)
 data class PartyGiftLine(val giftId: String, val giftName: String, val count: Int, val toName: String, val fromGameId: Long, val toGameId: Long, val fromAvatar: String = "", val royal: Int = 0, val vip: String = "")
 // Koi room mein aaya -> chat ke upar 3 sec "entered the room" effect (DP + role + naam). seq har baar naya, taake wohi banda dobara aaye to bhi dikhe.
@@ -314,6 +319,12 @@ object PartyStore {
     // Room Activity (room_activity.go): lagi hui activity + kab card dikhana hai (nanoTime; 0 = nahi)
     var roomAct by mutableStateOf<ServerMessage.RoomAct?>(null)
     var roomActShow by mutableStateOf(0L)
+    private var pendingActLine: ServerMessage.RoomAct? = null
+    // Activity ka card chat mein (purana activity card hata kar naya, taake ek hi rahe)
+    private fun addActLine(a: ServerMessage.RoomAct) {
+        chat.removeAll { it.act != null }
+        chat.add(PartyChatLine(a.by, a.title, mine = false, gameId = a.byGid, act = a))
+    }
     // Owner/admin ka mic par bulaawa (dialog dikhane ke liye)
     var invite by mutableStateOf<ServerMessage.PartyInvite?>(null)
     // Owner/admin ki taraf se room ka member banne ki invitation (Set Role)
@@ -387,6 +398,8 @@ object PartyStore {
                 }
                 state = msg
                 closedReason = null
+                pendingActLine?.let { if (it.roomId == msg.roomId) addActLine(it) }
+                pendingActLine = null
                 RoyalFxStore.prefetchFor(msg.users.map { it.royal })
             }
             is ServerMessage.PartyChatClear -> chat.clear()
@@ -448,7 +461,12 @@ object PartyStore {
             }
             is ServerMessage.RoomAct -> {
                 roomAct = if (msg.none) null else msg
-                if (!msg.none && msg.show) roomActShow = System.nanoTime()
+                if (msg.none) chat.removeAll { it.act != null } // activity hata di gayi -> chat se bhi
+                else if (msg.show) {
+                    roomActShow = System.nanoTime()
+                    // Chat mein card: room ka state aa chuka ho to abhi, warna state aate hi (warna naya room chat saaf kar deta)
+                    if (state?.roomId == msg.roomId) addActLine(msg) else pendingActLine = msg
+                }
             }
             is ServerMessage.PartyJoin -> if (state != null) {
                 joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime(), msg.royal, msg.vip, msg.gameId, msg.officialUser)
@@ -1663,8 +1681,16 @@ fun PartyRoomScreen(navController: NavController) {
     var showUsers by remember { mutableStateOf(false) }             // user-count icon par tap -> users ki poori list
     val chatFocus = remember { FocusRequester() }                    // @mention ke baad chat box mein keyboard
     var mentionTick by remember { mutableStateOf(0) }
+    val mentionKb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(mentionTick) {
-        if (mentionTick > 0) { delay(200); try { chatFocus.requestFocus() } catch (_: Throwable) { } }
+        // Entry patti / gaadi / naam par tap: @naam chat box mein + keyboard KHUD khule (box pehle se focus ho tab bhi —
+        // pehle sirf focus hota tha, keyboard band ho chuka ho to dobara nahi khulta tha)
+        if (mentionTick > 0) {
+            delay(150)
+            try { chatFocus.requestFocus() } catch (_: Throwable) { }
+            delay(60)
+            try { mentionKb?.show() } catch (_: Throwable) { }
+        }
     }
     // @naam chat box mein + keyboard (user card ka "@" ya "entered the room" patti par tap)
     val mentionName: (String) -> Unit = { nm ->
@@ -2033,10 +2059,13 @@ fun PartyRoomScreen(navController: NavController) {
                         // Naam aur ID number: panel se font size, jagah, size, chhupana, animation
                         val nameCfg = AppConfigStore.element("rmRoomName")
                         val idCfg = AppConfigStore.element("rmRoomId")
+                        // Lamba naam: patti par chalta (marquee) — poora naam padha ja sake; chhota naam seedha khada rehta hai
                         if (nameCfg.visible) Text(
                             st?.name ?: "", color = Color.White, fontSize = (if (nameCfg.fontSize > 0) nameCfg.fontSize else 16).sp,
-                            fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.cfgElement("rmRoomName")
+                            fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+                            modifier = Modifier.cfgElement("rmRoomName").basicMarquee(
+                                iterations = Int.MAX_VALUE, delayMillis = 1500, initialDelayMillis = 1200, velocity = 40.dp
+                            )
                         )
                         if (idCfg.visible) GameIdLabel(
                             st?.ownerGameId ?: 0L, (if (idCfg.fontSize > 0) idCfg.fontSize else 13).sp, Color(0xFFE0DDFF),
@@ -2264,6 +2293,11 @@ fun PartyRoomScreen(navController: NavController) {
                 }
                 items(chat.size) { idx ->
                     val line = chat[idx]
+                    val actLine = line.act
+                    if (actLine != null) {
+                        RoomActivityChatCard(actLine) { SoundManager.playClick(); showActivity = true }
+                        return@items
+                    }
                     if (line.official) {
                         // Game ki taraf se "Official" message (jaise club join par welcome)
                         Text(
@@ -2920,7 +2954,7 @@ fun PartyRoomScreen(navController: NavController) {
             }
         }
         // Room Activity: room mein aate hi (ya nayi activity lagte hi) neeche photo wala card ~8 sec; tap = poori activity
-        RoomActivityEntryCard(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(roomInsets).padding(bottom = 64.dp)) { showActivity = true }
+        // (Neeche wala popup card band — activity ab chat ke andar card ki tarah aati hai: RoomActivityChatCard)
         // Admin panel ke aage / sabse upar wale items (icons, GIF, text, buttons)
         ConfigScreenElements("room", navController, "front")
         ConfigScreenElements("room", navController, "top")
