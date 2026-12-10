@@ -30,7 +30,7 @@ private const val EMAILJS_PUBLIC_KEY = "1mgEysCMhFFaok_Fb"
 private const val EMAILJS_URL = "https://api.emailjs.com/api/v1.0/email/send"
 
 object EmailService {
-    private val client = OkHttpClient.Builder()
+    private val client = OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()

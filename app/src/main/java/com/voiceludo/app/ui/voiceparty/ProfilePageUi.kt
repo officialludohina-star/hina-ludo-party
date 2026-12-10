@@ -79,7 +79,8 @@ fun ProfilePageBody(
     onEditName: () -> Unit,
     onEditFlag: () -> Unit,
     onEditGender: () -> Unit,
-    onEditBio: () -> Unit
+    onEditBio: () -> Unit,
+    onEditInfo: () -> Unit = onEditPhoto // pencil: naam / bio / gender / mulk / Royal dikhana (ek jagah)
 ) {
     LaunchedEffect(Unit) { BackendClient.myProfileStats(); com.voiceludo.app.net.LeagueStore.refresh(); BackendClient.shopGet() }
     // Apni profile par bhi OFFICIAL tag: server ke user_profile jawab se (official_user)
@@ -100,7 +101,7 @@ fun ProfilePageBody(
         PfRoyalTop(
             navController, profile, gameId, frameId, avatarModel, avatarIsDefault, idCopied, onCopyId,
             onEditPhoto, onEditName, onEditBio, isOfficial, royal,
-            onEditFlag = onEditFlag, onEditGender = onEditGender
+            onEditFlag = onEditFlag, onEditGender = onEditGender, onEditInfo = onEditInfo
         )
         RoyalProfileCard(royal) { PfLevelLine() }
         PfGameCard(royal)
@@ -116,7 +117,7 @@ private fun PfRoyalTop(
     navController: NavController, profile: UserProfile, gameId: Long, frameId: String, avatarModel: Any,
     avatarIsDefault: Boolean, idCopied: Boolean, onCopyId: () -> Unit, onEditPhoto: () -> Unit,
     onEditName: () -> Unit, onEditBio: () -> Unit, official: Boolean, royal: Int,
-    onEditFlag: () -> Unit = {}, onEditGender: () -> Unit = {}
+    onEditFlag: () -> Unit = {}, onEditGender: () -> Unit = {}, onEditInfo: () -> Unit = onEditPhoto
 ) {
     Box(Modifier.fillMaxWidth()) {
         // Banner: user ka laga hua Profile Card (chalta hua) — warna gehra hara pattern
@@ -197,9 +198,9 @@ private fun PfRoyalTop(
             PfBioText(profile.bio, editable = true, modifier = Modifier.padding(horizontal = 34.dp)) { SoundManager.playClick(); onEditBio() }
             Spacer(Modifier.height(6.dp))
         }
-        // Daayein: pencil (wahi purani photo + frame wali screen). Shirt wala button hata diya (Store se Profile Card / Frame / Skin).
+        // Daayein: pencil = "Edit Profile" (naam, bio, gender, mulk, Royal dikhana). Photo / frame ke liye DP par tap.
         Row(Modifier.fillMaxWidth().padding(top = 222.dp, start = 16.dp, end = 16.dp), horizontalArrangement = Arrangement.End) {
-            PfRoundIcon(shirt = false) { onEditPhoto() }
+            PfRoundIcon(shirt = false) { onEditInfo() }
         }
     }
 }
@@ -413,6 +414,8 @@ private fun PfRoyalBottomCards(royal: Int, gameId: Long, navController: NavContr
             if (royal > 0) PfGoldNum("Royal $royal") else Text("Royal 0", color = PfTitle, fontSize = 15.sp, fontWeight = FontWeight.Black)
         }
         PfDashH(Modifier.padding(horizontal = 14.dp))
+        // Royal Gallery: Royal 2 = 2 photos ... Royal 5 = 5 (RoyalGallery.kt)
+        RoyalGalleryRow(gameId, royal, editable = true) { PfDashH(Modifier.padding(horizontal = 14.dp)) }
         Row(
             Modifier.fillMaxWidth().clickable(enabled = gifts.isNotEmpty()) { SoundManager.playClick(); showWall = true }
                 .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
@@ -1096,6 +1099,8 @@ fun UserProfileScreen(navController: NavController, gameId: Long) {
                         if (lv > 0) PfGoldNum("Royal $lv") else Text("Royal 0", color = PfTitle, fontSize = 15.sp, fontWeight = FontWeight.Black)
                     }
                     PfDashH(Modifier.padding(horizontal = 14.dp))
+                    // Is user ki Royal Gallery (sirf dekhna; khali ho to kuch nahi dikhta)
+                    if (lv >= 2) RoyalGalleryRow(gameId, lv, editable = false) { PfDashH(Modifier.padding(horizontal = 14.dp)) }
                     Row(
                         Modifier.fillMaxWidth().clickable(enabled = gifts.isNotEmpty()) { SoundManager.playClick(); showGiftWall = true }
                             .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),

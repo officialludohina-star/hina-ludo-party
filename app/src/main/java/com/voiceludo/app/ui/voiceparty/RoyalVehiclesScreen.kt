@@ -74,7 +74,8 @@ private class VehicleItem(val file: String, val title: String, val sub: String, 
 
 private val VehicleList = listOf(
     VehicleItem("gold_supercar", "Gold Supercar", "Speeds in, hard brake with tyre smoke & sparks, headlight flash"),
-    VehicleItem("flaming_supercar", "Flaming Supercar", "A flaming supercar roars in and arrives with a blaze", svga = true)
+    VehicleItem("flaming_supercar", "Flaming Supercar", "A flaming supercar roars in and arrives with a blaze", svga = true),
+    VehicleItem("fire_eagle", "Fire Eagle", "Royal 5 only — a blazing eagle swoops in with burning wings, a fire blast & a close-up of its eyes")
 )
 
 // Room mein gaadi kitni der screen par rahe (ms): SVGA ~2.6 sec ki hai, SVG 6 sec ki
@@ -126,12 +127,18 @@ internal fun vehicleFileOf(id: String): String? =
 
 // Room mein aate waqt: gaadi poori chaurai mein + naam wali patti (preview jaisa). SVG khud 6 sec chalti hai.
 @Composable
-internal fun VehicleRoomEntry(file: String, name: String, modifier: Modifier = Modifier) {
+internal fun VehicleRoomEntry(file: String, name: String, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null) {
     // Sirf gaadi, EK baar (once = true: SVG ka 6 sec ka chakkar dohraya nahi jata). Neeche wali sunehri
     // "entered the room" patti ab nahi (user ne bola: jo entry lagayi hai bas wahi dikhe).
     val v = VehicleList.firstOrNull { it.file == file } ?: return
     Box(modifier.fillMaxWidth().aspectRatio(v.aspect)) {
         VehicleAnim(v, Modifier.fillMaxSize())
+        // Entry par tap = us bande ka @naam chat box mein (jaise "entered the room" patti par). Upar parda — WebView tap na khaye.
+        if (onTap != null) Box(
+            Modifier.fillMaxSize().clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null
+            ) { onTap() }
+        )
     }
 }
 

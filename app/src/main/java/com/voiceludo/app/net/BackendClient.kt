@@ -371,7 +371,7 @@ sealed class ServerMessage {
     // ---- Party voice room (5 mic seats) — backend party.go ----
     data class PartySeatInfo(val seat: Int, val taken: Boolean, val name: String, val avatar: String, val gameId: Long, val locked: Boolean = false, val muted: Boolean = false, val music: Boolean = false, val ownerLocked: Boolean = false, val royal: Int = 0, val vip: String = "", val officialUser: Boolean = false)
     // Room mein maujood banda (upar ki DP list + DP tap card). role: owner | admin | member | guest
-    data class PartyUser(val gameId: Long, val name: String, val avatar: String, val role: String, val banned: Boolean, val royal: Int = 0, val vip: String = "", val officialUser: Boolean = false)
+    data class PartyUser(val gameId: Long, val name: String, val avatar: String, val role: String, val banned: Boolean, val royal: Int = 0, val vip: String = "", val officialUser: Boolean = false, val deputy: Boolean = false)
     data class PartyState(
         val roomId: String, val name: String, val ownerGameId: Long, val members: Int,
         val mySeat: Int, val seats: List<PartySeatInfo>, val ownerAvatar: String = "",
@@ -393,7 +393,9 @@ sealed class ServerMessage {
         // Room ka OWNER Official hai (backend owner_official) — room ki DP par OFFICIAL tag, owner room mein ho ya na ho
         val ownerOfficial: Boolean = false,
         // Room ki lagi hui theme ki photo ka link (backend room_theme); khali = default background
-        val roomTheme: String = ""
+        val roomTheme: String = "",
+        // YouTube chala sakta hoon? (owner / deputy owner / Official — backend can_yt; aam admin nahi)
+        val canYt: Boolean = false
     ) : ServerMessage()
     // Owner/admin ne mujhe mic par bulaya (backend party_invite)
     data class PartyInvite(val seat: Int, val name: String) : ServerMessage()
@@ -416,7 +418,7 @@ sealed class ServerMessage {
     // Koi room mein aaya — neeche 2-3 sec ki patti ke liye
     data class PartyJoin(val name: String, val gameId: Long, val avatar: String, val role: String = "guest", val royal: Int = 0, val vip: String = "", val officialUser: Boolean = false) : ServerMessage()
     // Room panel (Profile / Members / Moments) + Settings — backend party.go "party_info"
-    data class PartyMember(val gameId: Long, val name: String, val avatar: String, val role: String, val joinedDays: Int, val inactiveDays: Int, val online: Boolean)
+    data class PartyMember(val gameId: Long, val name: String, val avatar: String, val role: String, val joinedDays: Int, val inactiveDays: Int, val online: Boolean, val deputy: Boolean = false)
     // kind: "kick" | "ban"; until = kick ki miyaad ka end (ms), 0 = hamesha
     data class PartyBlockedUser(val gameId: Long, val name: String, val avatar: String, val kind: String = "kick", val until: Long = 0L)
     data class PartyOp(val at: Long, val text: String)
@@ -452,9 +454,28 @@ sealed class ServerMessage {
     // CDK (redeem code) ka jawab — server cdk.go. gifts = jo Backpack mein gaye.
     data class CdkGiftLine(val id: String, val name: String, val count: Int)
     data class CdkResult(val ok: Boolean, val message: String, val diamonds: Long, val gifts: List<CdkGiftLine>) : ServerMessage()
+    // ---- Settings: Mailbox / Privacy (server mailbox.go, privacy.go) ----
+    // Room Activity (server room_activity.go): none = koi activity nahi; show = abhi card dikhao
+    data class RoomAct(val roomId: String, val title: String, val text: String, val image: String, val by: String,
+                       val byGid: Long, val at: Long, val exp: Long, val show: Boolean, val none: Boolean) : ServerMessage()
+    data class MailGift(val id: String, val name: String, val count: Int, val price: Long)
+    data class MailItem(
+        val id: String, val kind: String, val royal: Int, val title: String, val body: String,
+        val diamonds: Long, val gifts: List<MailGift>, val code: String, val claimed: Boolean, val read: Boolean,
+        val at: Long, val exp: Long
+    )
+    data class MailList(val items: List<MailItem>, val unread: Int) : ServerMessage()
+    data class MailClaimed(val ok: Boolean, val message: String, val id: String, val diamonds: Long, val gifts: List<MailGift>) : ServerMessage()
+    data class MailBadge(val unread: Int) : ServerMessage()
+    data class Privacy(val noSpectate: Boolean, val noFollow: Boolean) : ServerMessage()
+    data class SettingsInfo(val noSpectate: Boolean, val noFollow: Boolean, val mailUnread: Int, val shareLink: String) : ServerMessage()
     // Backpack: CDK se mile gifts (exp = sab se pehle khatam hone ka waqt, ms). days = kitne din rehte hain.
     data class BagItem(val gift: String, val name: String, val price: Long, val count: Long, val exp: Long)
     data class Bag(val items: List<BagItem>, val days: Int) : ServerMessage()
+    // Royal Gallery (server royal_gallery.go): kisi ki photos + kitni lag sakti hain (Royal 2 = 2 ... Royal 5 = 5)
+    data class Gallery(val gameId: Long, val items: List<String>, val max: Int) : ServerMessage()
+    // Royal dikhao / chhupao (server royal_show.go): value -1 = asli, 0 = chhupa, 1..level = itna dikhta hai
+    data class RoyalShow(val value: Int, val level: Int) : ServerMessage()
     // Room Themes (backend party_theme.go): price server se, owned = unlock ho chuki, canManage = owner (kharid / laga sakta hai)
     data class PartyThemeInfo(val id: String, val name: String, val price: Long, val image: String, val owned: Boolean)
     data class PartyThemes(val themes: List<PartyThemeInfo>, val current: String, val canManage: Boolean, val canSet: Boolean = canManage) : ServerMessage()
@@ -551,6 +572,7 @@ object BackendClient {
     // pingInterval: server ko har 6 sec mein ping; pong na aaye to socket ~6-12 sec mein dead -> onFailure ->
     // foran auto-reconnect. connectTimeout: bekar attempt 5 sec se zyada nahi atakta.
     private val client = OkHttpClient.Builder()
+        .proxy(java.net.Proxy.NO_PROXY) // phone par proxy (Charles / Fiddler capture) laga ho to bhi seedha server — traffic us se nahi guzarti
         .pingInterval(6, TimeUnit.SECONDS)
         .connectTimeout(5, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
@@ -688,7 +710,12 @@ object BackendClient {
     @Volatile private var partyRoomId: String? = null
     @Volatile private var partyWantedSeat = -1
     // Auto-rejoin (net/background ke baad) par UI ko batata hai — PartyStore mic foran MUTE karta hai.
-    @Volatile var onPartyRejoin: (() -> Unit)? = null
+    // Rejoin ke baad UI ko batao: true = chhota sa net ka jhatka tha (mic jaisa tha waisa rakho),
+    // false = der tak bahar raha / app dobara khuli (privacy ke liye mic band).
+    @Volatile var onPartyRejoin: ((Boolean) -> Unit)? = null
+    // Pichhli baar connection kitni der toota raha (onOpen par naapte hain)
+    @Volatile private var lastDownMs = 0L
+    private const val MIC_KEEP_MAX_DOWN_MS = 90_000L
     val partyRejoin: Boolean get() = partyRoomId != null
     private val partyGiveUpTask = Runnable {
         if (partyRoomId != null && !inParty) abandonParty("Could not rejoin the room")
@@ -722,12 +749,15 @@ object BackendClient {
         if (inGame) return
         // rejoin=true: net/background ki wajah se wapas judna hai — server baaki sab ko dobara "entered the room" nahi dikhata
         send(JSONObject().put("type", "party_join").put("room_id", rid).put("rejoin", true))
+        // Chhota jhatka (background / net 90 sec se kam toota): mic jaisa tha WAISA hi — pehle yahan HAMESHA mute hota tha,
+        // is liye bolte bolte (app background gayi, net hila) awaaz "apne aap" band ho jati thi.
+        // Der tak bahar raha ho tab hi mute (privacy: user ko pata na ho aur mic khula reh jaye).
+        val shortBlip = lastDownMs in 0 until MIC_KEEP_MAX_DOWN_MS
         if (partyWantedSeat >= 0) {
             send(JSONObject().put("type", "party_seat").put("seat", partyWantedSeat))
-            // Wapas judne par mera mic HAMESHA mute (baqi sab ko bhi mute icon dikhe) — user khud ON karega
-            send(JSONObject().put("type", "party_mic").put("flag", false))
+            if (!shortBlip) send(JSONObject().put("type", "party_mic").put("flag", false))
         }
-        mainHandler.post { onPartyRejoin?.invoke() }
+        mainHandler.post { onPartyRejoin?.invoke(shortBlip) }
         mainHandler.removeCallbacks(partyGiveUpTask)
         mainHandler.postDelayed(partyGiveUpTask, 6000)
     }
@@ -745,6 +775,28 @@ object BackendClient {
     // main thread par switch kar dete hain, taake sab listeners hamesha safe
     // rahen aur unhe khud is baat ka khayal na rakhna pade.
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    // ---- Heartbeat (data keep-alive) ----
+    // Kuch ISP / mobile network (khaaskar door ke mulk) chup connection ~2 minute mein kaat dete hain, aur kuch beech wale
+    // proxy sirf WebSocket "ping" control frame ko asal traffic nahi maante. Is liye har HEARTBEAT_MS par ek chhota
+    // {"type":"ping"} DATA message (server foran {"type":"pong"} lautata hai; server khud bhi chup ho to {"type":"hb"} bhejta hai).
+    // Itni der (HEARTBEAT_DEAD_MS) server se kuch bhi na aaye = raasta mar chuka magar socket "zinda" dikhta hai -> naya connection.
+    private const val HEARTBEAT_MS = 12_000L
+    private const val HEARTBEAT_DEAD_MS = 40_000L
+    private val heartbeatTask = object : Runnable {
+        override fun run() {
+            val ws = synchronized(socketLock) { socket }
+            if (ws == null || _state.value != ConnState.CONNECTED) return
+            val now = System.currentTimeMillis()
+            if (lastRxAt > 0L && now - lastRxAt > HEARTBEAT_DEAD_MS) {
+                Log.w("BackendClient", "heartbeat: ${now - lastRxAt} ms se server chup — naya connection")
+                try { reconnect() } catch (e: Throwable) { Log.e("BackendClient", "heartbeat reconnect", e) }
+                return
+            }
+            try { ws.send("{\"type\":\"ping\"}") } catch (_: Throwable) {}
+            mainHandler.postDelayed(this, HEARTBEAT_MS)
+        }
+    }
 
     private fun notify(msg: ServerMessage) {
         if (msg is ServerMessage.OpponentProfile) {
@@ -786,15 +838,20 @@ object BackendClient {
         // race-window kabhi na khule.
         authed = false
         // App ki pehchaan (version + APK signature) — server purani / modded app ko yahin rok deta hai (AppGate.kt)
-        val request = Request.Builder().url(WS_URL).apply { AppGate.headers().forEach { (k, v) -> header(k, v) } }.build()
+        val request = Request.Builder().url(WS_URL).apply { AppGate.headers("/ws").forEach { (k, v) -> header(k, v) } }.build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (gen != socketGen) { webSocket.cancel(); return }
+                AppGate.noteServerDate(response.header("Date")) // signed token ke liye server ka waqt
                 if (AppGate.block?.kind != "tampered") AppGate.block = null // jud gaye = koi rok nahi (badli hui app ki rok nahi hat-ti)
                 retryAttempt = 0
+                lastDownMs = if (downSince > 0L) System.currentTimeMillis() - downSince else 0L
                 downSince = 0L
                 mainHandler.removeCallbacks(retryTask)
                 _state.value = ConnState.CONNECTED
+                lastRxAt = System.currentTimeMillis()
+                mainHandler.removeCallbacks(heartbeatTask)
+                mainHandler.postDelayed(heartbeatTask, HEARTBEAT_MS)
                 authed = false
                 // Har (re)connection par bekend ek NAYA connection object samajhta hai —
                 // is par khud-b-khud authenticated nahi hota, chahe hamare paas pehle se
@@ -823,6 +880,7 @@ object BackendClient {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (gen != socketGen) return
                 lastRxAt = System.currentTimeMillis()
+                if (text.length < 40 && text.contains("\"pong\"")) onPong()
                 parse(text)?.let { notify(it) }
             }
 
@@ -833,6 +891,9 @@ object BackendClient {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 Log.e("BackendClient", "ws failure: ${t.message}")
+                // Phone ka waqt ghalat tha (token purana / aage ka): server ka waqt le lo — agli koshish theek token ke saath
+                response?.header("X-Server-Time")?.toLongOrNull()?.let { AppGate.noteServerTimeMs(it) }
+                    ?: AppGate.noteServerDate(response?.header("Date"))
                 // Server ne app hi rok di (purani app / modded APK): dialog dikhao, baar baar jodne ki koshish mat karo
                 if (response != null && AppGate.onHandshakeFail(
                         response.code, response.header("X-App-Block"), response.header("X-App-Block-Msg"), response.header("X-App-Block-Url")
@@ -1200,6 +1261,56 @@ object BackendClient {
     fun cdkRedeem(code: String) {
         send(JSONObject().put("type", "cdk_redeem").put("text", code.trim()))
     }
+    // Royal doosron ko kitna dikhe: -1 asli, 0 chhupao, 1..asli -> ServerMessage.RoyalShow
+    fun royalShow(value: Int) {
+        send(JSONObject().put("type", "royal_show").put("value", value))
+    }
+    fun royalShowGet() {
+        send(JSONObject().put("type", "royal_show_get"))
+    }
+    // Royal Gallery: kisi ki photos mango (0 = apni) -> ServerMessage.Gallery
+    fun galleryGet(gameId: Long) {
+        send(JSONObject().put("type", "gallery_get").put("game_id", gameId))
+    }
+    // Apni gallery save (tarteeb bhi yahi); photos pehle uploadAvatar(kind = "gallery") se
+    fun gallerySet(items: List<String>) {
+        val arr = org.json.JSONArray()
+        items.forEach { arr.put(it) }
+        send(JSONObject().put("type", "gallery_set").put("words", arr))
+    }
+    // ---- Room Activity ----
+    fun roomActSet(title: String, text: String, image: String, hours: Int) =
+        send(JSONObject().put("type", "room_act_set").put("name", title).put("text", text).put("avatar", image).put("value", hours))
+    fun roomActDel() = send(JSONObject().put("type", "room_act_del"))
+    fun roomActGet() = send(JSONObject().put("type", "room_act_get"))
+
+    // ---- Settings popup ----
+    fun settingsInfo() = send(JSONObject().put("type", "settings_info"))
+    fun privacySet(key: String, on: Boolean) = send(JSONObject().put("type", "privacy_set").put("text", key).put("flag", on))
+    fun mailList() = send(JSONObject().put("type", "mail_list"))
+    fun mailClaim(id: String) = send(JSONObject().put("type", "mail_claim").put("text", id))
+    fun mailRead(id: String) = send(JSONObject().put("type", "mail_read").put("text", id))
+    // Mail ki unread ginti (Settings ke Mail par laal nishan) — server mail_badge / settings_info se
+    var mailUnread by androidx.compose.runtime.mutableStateOf(0)
+
+    // Network Test: server tak ka asal waqt (ms) — {"type":"ping"} bhej kar {"type":"pong"} ka intezaar. -1 = jawab nahi aaya.
+    private val pongWaiters = java.util.concurrent.CopyOnWriteArrayList<(Long) -> Unit>()
+    @Volatile private var pingSentAt = 0L
+    fun measurePing(cb: (Long) -> Unit) {
+        val ws = synchronized(socketLock) { socket }
+        if (ws == null || _state.value != ConnState.CONNECTED) { cb(-1L); return }
+        pongWaiters.add(cb)
+        pingSentAt = android.os.SystemClock.elapsedRealtime()
+        ws.send("{\"type\":\"ping\"}")
+        mainHandler.postDelayed({ if (pongWaiters.remove(cb)) cb(-1L) }, 5000L)
+    }
+    private fun onPong() {
+        if (pongWaiters.isEmpty()) return
+        val ms = android.os.SystemClock.elapsedRealtime() - pingSentAt
+        val list = ArrayList(pongWaiters); pongWaiters.clear()
+        mainHandler.post { list.forEach { runCatching { it(ms) } } }
+    }
+
     // Backpack (CDK se mile gifts) ki list -> ServerMessage.Bag
     fun bagList() {
         send(JSONObject().put("type", "bag_list"))
@@ -1634,7 +1745,9 @@ object BackendClient {
         }
         val url = "$HTTP_BASE/avatar?token=$token" + (if (kind.isNotEmpty()) "&kind=$kind" else "")
         val body = bytes.toRequestBody(mimeType.toMediaTypeOrNull())
-        val request = Request.Builder().url(url).post(body).header("Content-Type", mimeType).build()
+        // har koshish par naya signed token (ek token sirf ek dafa chalta hai — app_token.go)
+        fun request() = Request.Builder().url(url).post(body).header("Content-Type", mimeType)
+            .apply { AppGate.headers("/avatar").forEach { (k, v) -> header(k, v) } }.build()
         // Photo: server 50 second ke andar jawab de deta hai (storage.go) — app 60s intezar karti hai.
         // Video DP mein server ko convert karne ka waqt chahiye — us ka timeout lamba.
         val isVideoUp = mimeType.startsWith("video/")
@@ -1647,7 +1760,7 @@ object BackendClient {
         // user ko "server busy" tab hi dikhta hai jab teeno fail hon. 4xx (GIF Royal 3 se, photo bari) par dobara nahi.
         val waits = longArrayOf(1500L, 4000L)
         fun attempt(n: Int) {
-            uploadClient.newCall(request).enqueue(object : okhttp3.Callback {
+            uploadClient.newCall(request()).enqueue(object : okhttp3.Callback {
                 override fun onFailure(call: okhttp3.Call, e: IOException) {
                     // Timeout (server ne waqt par jawab nahi diya): dobara bhejna bekar — pehle isi se DP minton tak "upload" par ruki rehti thi
                     val timedOut = e is java.io.InterruptedIOException
@@ -1660,6 +1773,7 @@ object BackendClient {
 
                 override fun onResponse(call: okhttp3.Call, response: Response) {
                     response.use { resp ->
+                        AppGate.noteServerDate(resp.header("Date"))
                         val text = resp.body?.string()
                         if (!resp.isSuccessful || text == null) {
                             if (resp.code >= 500 && n < waits.size) { mainHandler.postDelayed({ attempt(n + 1) }, waits[n]); return }
@@ -1689,7 +1803,8 @@ object BackendClient {
         }
         val request = Request.Builder().url("$HTTP_BASE/voice?token=" + android.net.Uri.encode(token))
             .post(bytes.toRequestBody("audio/mp4".toMediaTypeOrNull()))
-            .header("Content-Type", "audio/mp4").build()
+            .header("Content-Type", "audio/mp4")
+            .apply { AppGate.headers("/voice").forEach { (k, v) -> header(k, v) } }.build() // signed token (app_token.go)
         val uploadClient = client.newBuilder()
             .writeTimeout(60, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
@@ -1791,8 +1906,10 @@ object BackendClient {
                 color = color.ifBlank { null },
                 value = e.optInt("value"),
                 tokenIndex = e.optInt("tokenIndex"),
-                from = e.optInt("from", -1),
-                to = e.optInt("to", -1),
+                // BUG FIX: purana server 0 (start khana) nahi bhejta tha (omitempty) — "move" mein from/to na ho = 0.
+                // Pehle -1 (yard) maan lete the: start khane se chalne wala token animation ke bagair seedha jump karta tha.
+                from = e.optInt("from", if (e.optString("type") == "move") 0 else -1),
+                to = e.optInt("to", if (e.optString("type") == "move") 0 else -1),
                 captured = jsonArrayToStringList(e.optJSONArray("captured")),
                 arrowJumped = e.optBoolean("arrowJumped"),
                 arrowAt = e.optInt("arrowAt"),
@@ -1813,6 +1930,15 @@ object BackendClient {
     }
 
     // replay = true: yeh ClientCache ka purana jawab hai (server se naya nahi) — dobara cache / invalidate nahi hota.
+    private fun parseMailGifts(arr: org.json.JSONArray?): List<ServerMessage.MailGift> {
+        val out = ArrayList<ServerMessage.MailGift>()
+        if (arr != null) for (i in 0 until arr.length()) {
+            val g = arr.optJSONObject(i) ?: continue
+            out.add(ServerMessage.MailGift(g.optString("id"), g.optString("name"), g.optInt("count", 1), g.optLong("price")))
+        }
+        return out
+    }
+
     private fun parse(text: String, replay: Boolean = false): ServerMessage? {
         return try {
             val obj = JSONObject(text)
@@ -2012,7 +2138,8 @@ object BackendClient {
                         val o = usersArr!!.getJSONObject(i)
                         ServerMessage.PartyUser(
                             o.optLong("game_id"), o.optString("name"), o.optString("avatar"),
-                            o.optString("role", "guest"), o.optBoolean("banned"), o.optInt("royal"), o.optString("vip"), o.optBoolean("official_user", false)
+                            o.optString("role", "guest"), o.optBoolean("banned"), o.optInt("royal"), o.optString("vip"), o.optBoolean("official_user", false),
+                            o.optBoolean("deputy", false)
                         )
                     }
                     val mySeat = obj.optInt("my_seat", -1)
@@ -2042,7 +2169,8 @@ object BackendClient {
                         roomAvatar = obj.optString("room_avatar"),
                         roomTheme = obj.optString("room_theme"),
                         isOfficial = obj.optBoolean("is_official", false),
-                        ownerOfficial = obj.optBoolean("owner_official", false)
+                        ownerOfficial = obj.optBoolean("owner_official", false),
+                        canYt = obj.optBoolean("can_yt", false)
                     )
                 }
                 "party_invite" -> ServerMessage.PartyInvite(obj.optInt("seat", -1), obj.optString("name"))
@@ -2099,7 +2227,7 @@ object BackendClient {
                         members = arrOf("members") { o ->
                             ServerMessage.PartyMember(
                                 o.optLong("game_id"), o.optString("name"), o.optString("avatar"), o.optString("role", "member"),
-                                o.optInt("joined_days"), o.optInt("inactive_days"), o.optBoolean("online")
+                                o.optInt("joined_days"), o.optInt("inactive_days"), o.optBoolean("online"), o.optBoolean("deputy", false)
                             )
                         },
                         blocked = arrOf("blocked") { o ->
@@ -2138,6 +2266,37 @@ object BackendClient {
                     }
                     ServerMessage.PartyGifts(list, obj.optInt("tab_small_max", 999), obj.optInt("tab_big_min", 6000))
                 }
+                "mail" -> {
+                    val arr = obj.optJSONArray("items")
+                    val list = ArrayList<ServerMessage.MailItem>()
+                    if (arr != null) for (i in 0 until arr.length()) {
+                        val m = arr.optJSONObject(i) ?: continue
+                        list.add(ServerMessage.MailItem(
+                            m.optString("id"), m.optString("kind"), m.optInt("royal"), m.optString("title"), m.optString("body"),
+                            m.optLong("diamonds"), parseMailGifts(m.optJSONArray("gifts")), m.optString("code"),
+                            m.optBoolean("claimed"), m.optBoolean("read"), m.optLong("at"), m.optLong("exp")
+                        ))
+                    }
+                    val un = obj.optInt("unread")
+                    mainHandler.post { mailUnread = un }
+                    ServerMessage.MailList(list, un)
+                }
+                "room_act" -> ServerMessage.RoomAct(obj.optString("room_id"), obj.optString("title"), obj.optString("text"),
+                    obj.optString("image"), obj.optString("by"), obj.optLong("by_gid"), obj.optLong("at"), obj.optLong("exp"),
+                    obj.optBoolean("show"), obj.optBoolean("none"))
+                "mail_claimed" -> ServerMessage.MailClaimed(obj.optBoolean("ok"), obj.optString("message"), obj.optString("text"),
+                    obj.optLong("diamonds"), parseMailGifts(obj.optJSONArray("gifts")))
+                "mail_badge" -> {
+                    val un = obj.optInt("value")
+                    mainHandler.post { mailUnread = un }
+                    ServerMessage.MailBadge(un)
+                }
+                "privacy" -> ServerMessage.Privacy(obj.optBoolean("no_spectate"), obj.optBoolean("no_follow"))
+                "settings_info" -> {
+                    val un = obj.optInt("mail_unread")
+                    mainHandler.post { mailUnread = un }
+                    ServerMessage.SettingsInfo(obj.optBoolean("no_spectate"), obj.optBoolean("no_follow"), un, obj.optString("share_link"))
+                }
                 "cdk_result" -> {
                     val arr = obj.optJSONArray("gifts")
                     val list = ArrayList<ServerMessage.CdkGiftLine>()
@@ -2146,6 +2305,13 @@ object BackendClient {
                         list.add(ServerMessage.CdkGiftLine(g.optString("id"), g.optString("name"), g.optInt("count", 1)))
                     }
                     ServerMessage.CdkResult(obj.optBoolean("ok"), obj.optString("message"), obj.optLong("diamonds", 0L), list)
+                }
+                "royal_show" -> ServerMessage.RoyalShow(obj.optInt("value", -1), obj.optInt("level", 0))
+                "gallery" -> {
+                    val arr = obj.optJSONArray("words")
+                    val list = ArrayList<String>()
+                    if (arr != null) for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let { list.add(it) }
+                    ServerMessage.Gallery(obj.optLong("game_id"), list, obj.optInt("amount", 0))
                 }
                 "bag" -> {
                     val arr = obj.optJSONArray("items")

@@ -36,8 +36,61 @@ object AppGate {
         // code == 0 -> native mein kuch set nahi (khali), code == 1 -> asli: dono surat mein block nahi
     }
 
-    // WebSocket request ke saath jane wale headers
-    fun headers(): Map<String, String> {
+    // ---- Signed token + network capture ki rok (server: app_token.go) ----
+    // Server ke waqt se farq (phone ki ghari aage / peeche ho to token "waqt ghalat" na ho)
+    @Volatile private var timeOffsetMs = 0L
+
+    fun noteServerTimeMs(ms: Long) {
+        if (ms > 1_600_000_000_000L) timeOffsetMs = ms - System.currentTimeMillis()
+    }
+
+    // HTTP "Date" header (har server jawab mein) se waqt ka farq
+    fun noteServerDate(date: String?) {
+        if (date.isNullOrBlank()) return
+        runCatching {
+            val f = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US)
+            f.timeZone = java.util.TimeZone.getTimeZone("GMT")
+            f.parse(date)?.time?.let { noteServerTimeMs(it) }
+        }
+    }
+
+    // 1 VPN · 2 proxy · 4 root · 8 hook tool · 16 user ka CA certificate (4 / 8 native se)
+    private fun netFlags(ctx: Context): Int {
+        var f = 0
+        runCatching {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            if (caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) f = f or 1
+            val lp = cm.getLinkProperties(cm.activeNetwork)
+            if (lp?.httpProxy != null && !lp.httpProxy?.host.isNullOrBlank()) f = f or 2
+        }
+        if (!System.getProperty("http.proxyHost").isNullOrBlank() || !System.getProperty("https.proxyHost").isNullOrBlank()) f = f or 2
+        runCatching {
+            val ks = java.security.KeyStore.getInstance("AndroidCAStore")
+            ks.load(null)
+            val e = ks.aliases()
+            while (e.hasMoreElements()) if (e.nextElement().startsWith("user:")) { f = f or 16; break }
+        }
+        if (AppGuardNative.loaded) f = f or runCatching { AppGuardNative.nativeFlags() }.getOrDefault(0)
+        return f
+    }
+
+    private val rnd = java.security.SecureRandom()
+
+    private fun signed(ctx: Context, base: Map<String, String>, path: String): Map<String, String> {
+        if (!AppGuardNative.loaded) return emptyMap()
+        val ts = (System.currentTimeMillis() + timeOffsetMs).toString()
+        val nb = ByteArray(16).also { rnd.nextBytes(it) }
+        val nonce = nb.joinToString("") { "%02x".format(it) }
+        val flags = netFlags(ctx).toString()
+        val msg = "v1|$ts|$nonce|${base["X-App-Version"].orEmpty()}|$path|$flags|${base["X-App-Pkg"].orEmpty()}"
+        val sig = runCatching { AppGuardNative.signReq(ctx, msg) }.getOrDefault("")
+        if (sig.length != 64) return emptyMap()
+        return mapOf("X-App-Ts" to ts, "X-App-Nonce" to nonce, "X-App-Flags" to flags, "X-App-Token" to sig)
+    }
+
+    // Server request ke saath jane wale headers (path = "/ws", "/avatar", "/voice" — token usi ke liye banta hai)
+    fun headers(path: String = "/ws"): Map<String, String> {
         val base = cached ?: run {
             val ctx = ClientCache.appContext() ?: return emptyMap()
             val m = runCatching {
@@ -51,8 +104,11 @@ object AppGate {
             if (m.isNotEmpty()) cached = m
             m
         }
-        val pass = ClientCache.appContext()?.let { prefs(it).getString("ipass", null) }.orEmpty()
-        return if (pass.isNotEmpty()) base + ("X-Integrity-Pass" to pass) else base
+        val ctx = ClientCache.appContext()
+        val pass = ctx?.let { prefs(it).getString("ipass", null) }.orEmpty()
+        val withPass = if (pass.isNotEmpty()) base + ("X-Integrity-Pass" to pass) else base
+        if (ctx == null || base.isEmpty()) return withPass
+        return withPass + signed(ctx, base, path) // har dafa naya token (ek dafa hi chalta hai)
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("vp_gate", Context.MODE_PRIVATE)

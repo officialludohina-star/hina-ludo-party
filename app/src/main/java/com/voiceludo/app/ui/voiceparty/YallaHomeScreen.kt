@@ -220,7 +220,7 @@ fun YallaHomeScreen(navController: NavController) {
     }
 
     if (showSettingsDialog) {
-        SettingsDialog(
+        SettingsPopup( // naya hara Settings popup (SettingsPopup.kt)
             onDismiss = { showSettingsDialog = false },
             onLoggedOut = {
                 showSettingsDialog = false
@@ -401,7 +401,7 @@ private fun ListSwitchRow(icon: Int, label: String, checked: Boolean, onChange: 
 
 // ---- CDK dialog: code likho -> server (cdk.go) -> inaam ke ASLI game stickers (x1, x2...) + "Collect" ----
 @Composable
-private fun RedeemCodeDialog(onDismiss: () -> Unit) {
+internal fun RedeemCodeDialog(onDismiss: () -> Unit) {
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<ServerMessage.CdkResult?>(null) }

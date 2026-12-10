@@ -26,7 +26,16 @@ def main():
     ap.add_argument("--cert", help="SHA-256 signature hex (colon ya bina colon, Play Console se copy)")
     ap.add_argument("--pkg", help="Expected applicationId, jaise com.voiceludo.app")
     ap.add_argument("--url", help="Server ka WS address, jaise wss://<host>/ws")
+    ap.add_argument("--secret", help="Naya token secret banao (koi value nahi chahiye: --secret new) — Railway APP_TOKEN_SECRET + appguard.c", nargs="?", const="new")
     args = ap.parse_args()
+    if args.secret:
+        import secrets
+        sec = secrets.token_bytes(32) if args.secret == "new" else bytes.fromhex(args.secret)
+        o = [sec[i] ^ XKEY[i % len(XKEY)] ^ ((i * 29 + 7) & 0xff) for i in range(len(sec))]
+        print("// Railway variable APP_TOKEN_SECRET =", sec.hex())
+        print("// appguard.c mein TOKEN_SECRET_OBF ki jagah:")
+        print("static const unsigned char TOKEN_SECRET_OBF[] = %s;" % c_array(o))
+        return
     if not args.cert and not args.pkg and not args.url:
         ap.print_help(); sys.exit(1)
     if args.url:

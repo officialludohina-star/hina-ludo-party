@@ -172,7 +172,7 @@ fun DmStickerSheet(onPick: (String) -> Unit, onDismiss: () -> Unit) {
 
 const val DM_GIFT_MIN = 9L      // diamond
 const val DM_GIFT_MAX = 500L    // diamond (isse zyada DM mein nahi dikhte)
-private val DM_REMOVED_GIFTS = setOf("s077", "s079", "s104", "s107", "s116", "s140", "s142")
+private val DM_REMOVED_GIFTS = setOf("s077", "s079", "s104", "s107", "s116", "s118", "s140", "s142")
 
 private data class DmGiftRow(val id: String, val name: String, val price: Long)
 

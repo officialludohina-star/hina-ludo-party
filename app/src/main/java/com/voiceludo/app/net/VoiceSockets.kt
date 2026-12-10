@@ -18,8 +18,13 @@ import java.util.concurrent.TimeUnit
 // Format: "wss://<voice-host>" (aakhir mein / nahi, /ws bhi nahi).
 private const val VOICE_WS_BASE = "wss://voiceservergame-production.up.railway.app"
 object VoiceSockets {
-    private val client = OkHttpClient.Builder()
-        .pingInterval(4, TimeUnit.SECONDS)      // pong na aaye to ~4-8 sec mein socket dead -> foran reconnect
+    // Network Test (Settings) ke liye: voice server ka https pata
+    val HTTP_BASE: String get() = VOICE_WS_BASE.trimEnd('/').replaceFirst("wss://", "https://").replaceFirst("ws://", "http://")
+    private val client = OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
+        // 4 sec bohat kam tha: door ke mulkon (Iraq / Europe) se Singapore tak net ke jhatkon mein pong 4 sec se late aata
+        // to socket baar baar tootta (har baar awaaz ruk-ti). 10 sec: asli mara hua socket phir bhi ~10-20 sec mein pakda jata hai,
+        // aur bolne wala atka socket ReconnectingSocket.send ka 3 sec watchdog pakadta hai.
+        .pingInterval(10, TimeUnit.SECONDS)
         .connectTimeout(5, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -35,8 +40,8 @@ object VoiceSockets {
     }
 
     // Server se aane wala binary = [1 byte: seat][payload] — wahi format jo VoiceEngine.onIncoming leta hai.
-    private val listen = ReconnectingSocket("VoiceListen", client, { url("listen") }, onBinary = { VoiceEngine.onIncoming(it) })
-    private val speak = ReconnectingSocket("VoiceSpeak", client, { url("speak") })
+    private val listen = ReconnectingSocket("VoiceListen", client, { url("listen") }, onBinary = { VoiceEngine.onIncoming(it) }, authRetryMs = 4000L)
+    private val speak = ReconnectingSocket("VoiceSpeak", client, { url("speak") }, authRetryMs = 4000L)
 
     // party_state aane par (BackendClient.parse se): room mein ho to sunna chalu; seat ho to bolna bhi.
     @Synchronized

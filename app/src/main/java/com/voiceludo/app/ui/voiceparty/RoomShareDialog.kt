@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -31,7 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.voiceludo.app.audio.SoundManager
+import com.voiceludo.app.net.BackendClient
 import com.voiceludo.app.net.RoomLink
+import com.voiceludo.app.net.ServerMessage
 
 // ============================================================================
 // Room share — room ke "..." menu > Share: Game Friends ki list khulti hai, dost ke saamne "Send" dabane par
@@ -87,7 +92,19 @@ fun RoomCardBubble(card: RoomCardData, fromMe: Boolean) {
 fun RoomShareDialog(roomId: String, roomName: String, roomAvatar: String, ownerGameId: Long, onDismiss: () -> Unit) {
     val context = LocalContext.current
     FriendsStore.ensure(context)
-    val friends = FriendsStore.friends
+    LaunchedEffect(Unit) { BackendClient.requestFriendList(force = true) } // online / offline taza
+    // Tarteeb: 1) online + jin se baat hui  2) baaki online  3) jin se baat hui (offline)  4) baaki — har hisse mein naya pehle
+    val friends = FriendsStore.friends.sortedWith(
+        compareByDescending<ServerMessage.FriendItem> { f ->
+            val chatted = FriendsStore.lastChatAt(f) > 0L
+            when {
+                f.online && chatted -> 3
+                f.online -> 2
+                chatted -> 1
+                else -> 0
+            }
+        }.thenByDescending { FriendsStore.lastChatAt(it) }.thenBy { it.name.lowercase() }
+    )
     val sent = remember { mutableStateListOf<Long>() }
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -106,11 +123,20 @@ fun RoomShareDialog(roomId: String, roomName: String, roomAvatar: String, ownerG
                     friends.forEach { f ->
                         val done = f.gameId in sent
                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AvatarImage(f.avatar, 42.dp)
+                            Box {
+                                AvatarImage(f.avatar, 42.dp)
+                                if (f.online) Box( // hara nuqta = abhi online
+                                    Modifier.align(Alignment.BottomEnd).size(12.dp).clip(CircleShape)
+                                        .background(Color(0xFF14574C)).padding(2.dp).clip(CircleShape).background(Color(0xFF3DFF8A))
+                                )
+                            }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(f.name.ifBlank { "ID:${f.gameId}" }, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                GameIdLabel(f.gameId, 12.sp, Color(0xFFBFF3E1), FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    GameIdLabel(f.gameId, 12.sp, Color(0xFFBFF3E1), FontWeight.Bold)
+                                    if (f.online) Text("  • Online", color = Color(0xFF3DFF8A), fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                }
                             }
                             Box(
                                 Modifier.clip(RoundedCornerShape(14.dp))

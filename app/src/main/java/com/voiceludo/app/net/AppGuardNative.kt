@@ -15,6 +15,13 @@ object AppGuardNative {
     // Server ka WS address, native (.so) mein XOR-obfuscated. Khali = native mein set nahi (Kotlin fallback).
     @JvmStatic external fun serverWsUrl(): String
 
+    // Har server connection ka signed token (appguard.c: HMAC-SHA256, secret .so mein chhupa, APK signature
+    // C ke andar PackageManager se). Khali = library / function nahi (purana .so).
+    @JvmStatic external fun signReq(ctx: android.content.Context, msg: String): String
+
+    // Phone ki halat native se: 4 = root, 8 = Frida / Xposed jaisa hook tool
+    @JvmStatic external fun nativeFlags(): Int
+
     // Native se server URL (library load ho aur set ho to), warna fallback. BackendClient yahi use karta hai.
     fun wsUrlOr(fallback: String): String {
         if (!loaded) return fallback

@@ -82,6 +82,17 @@ private val UcLine = Color(0x33FFFFFF)
 private val UcTile = Color(0xFF173A5E)
 private val UcTileLine = Color(0xFF2C6AA3)
 
+@Composable
+private fun UcPill(text: String, modifier: Modifier = Modifier, gold: Boolean = false, onClick: () -> Unit) {
+    Box(
+        modifier.height(38.dp).clip(RoundedCornerShape(19.dp))
+            .background(if (gold) Brush.horizontalGradient(listOf(Color(0xFFFFE08A), Color(0xFFF2A922))) else Brush.horizontalGradient(listOf(UcTile, UcTile)))
+            .border(1.dp, if (gold) Color(0x00000000) else UcTileLine, RoundedCornerShape(19.dp))
+            .clickable { SoundManager.playClick(); onClick() },
+        contentAlignment = Alignment.Center
+    ) { Text(text, color = if (gold) Color(0xFF3A2400) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1) }
+}
+
 private fun roleLabel(role: String): String = when (role) {
     "owner" -> "Owner"
     "admin" -> "Admin"
@@ -335,6 +346,18 @@ internal fun RoomUserCardSheet(
                     }
                     UcTileBtn(R.drawable.uc_ic_remove, "Remove from Room", Modifier.weight(1f)) { showKickChoice = true }
                 }
+                // Owner (aur Official): Admin / Deputy Owner banao. Deputy Owner hi (owner ke ilawa) YouTube chala sakta hai.
+                if ((iAmOwner || iAmOfficial) && (user.role == "member" || user.role == "admin")) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        UcPill(if (user.role == "admin") "Remove Admin" else "Make Admin", Modifier.weight(1f)) {
+                            confirm = if (user.role == "admin") "admin_remove" else "admin_add"
+                        }
+                        UcPill(if (user.deputy) "Remove Deputy Owner" else "Make Deputy Owner", Modifier.weight(1f), gold = true) {
+                            confirm = if (user.deputy) "deputy_remove" else "deputy_add"
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(18.dp))
@@ -418,6 +441,14 @@ internal fun RoomUserCardSheet(
             "Make Admin", "Make ${user.name} an admin of this room?", "Yes",
             { confirm = "" }
         ) { BackendClient.partyAdminGame("admin_add", user.gameId); confirm = ""; onDismiss() }
+        "deputy_add" -> RoomConfirmDialog(
+            "Deputy Owner", "Make ${user.name} the deputy owner? They will be an admin and can also play YouTube in this room.", "Yes",
+            { confirm = "" }
+        ) { BackendClient.partyAdminGame("deputy_add", user.gameId); confirm = ""; onDismiss() }
+        "deputy_remove" -> RoomConfirmDialog(
+            "Remove Deputy Owner", "${user.name} will stay an admin but can no longer play YouTube.", "Remove",
+            { confirm = "" }
+        ) { BackendClient.partyAdminGame("deputy_remove", user.gameId); confirm = ""; onDismiss() }
         "admin_remove" -> RoomConfirmDialog(
             "Remove Admin", "Remove ${user.name} from admins?", "Remove",
             { confirm = "" }

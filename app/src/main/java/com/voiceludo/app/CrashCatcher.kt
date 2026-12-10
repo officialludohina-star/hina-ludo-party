@@ -159,7 +159,7 @@ object CrashCatcher {
     }
 
     private val http by lazy {
-        okhttp3.OkHttpClient.Builder()
+        okhttp3.OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
             .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
             .writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)

@@ -245,7 +245,7 @@ class YouTubeSyncController(context: Context) {
     fun onServerError(message: String): Boolean {
         if (System.currentTimeMillis() - lastLocalSentAt > REJECT_WINDOW_MS) return false
         lastLocalSentAt = 0L
-        statusText = message.ifBlank { "Only the room owner and admins can control the video" }
+        statusText = message.ifBlank { "Only the room owner and deputy owner can control the video" }
         rollback?.let { r -> applyRemote(r.videoId, r.position, r.playing, r.videoId != videoId) }
         rollback = null
         return true

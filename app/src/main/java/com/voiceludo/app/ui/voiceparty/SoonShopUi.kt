@@ -70,11 +70,15 @@ internal fun SoonItemButton(
     val info = SoonStore.item(id)
     var ask by remember { mutableStateOf(false) }
     val owned = info?.owned == true
-    val canBuy = !owned && info != null && info.sale && SoonGate.open()
+    // Royal wala item (jaise Lion vs Tiger = sirf Royal 5): Royal kam ho to na khareed sakte, na laga sakte
+    val needRoyal = info?.royal ?: 0
+    val royalShort = needRoyal > 0 && RoyalStore.state.level < needRoyal
+    val canBuy = !owned && info != null && info.sale && !royalShort && (SoonGate.open() || needRoyal > 0)
     val label: String
     val bg: Brush
     val onClick: (() -> Unit)?
     when {
+        royalShort && !(owned && inUse) -> { label = "\uD83D\uDC51 Royal $needRoyal only"; bg = SoonGold; onClick = null }
         owned && inUse -> {
             label = "In use"; bg = SoonGold
             onClick = onOff?.let { off -> { off(); Toast.makeText(context, "Removed", Toast.LENGTH_SHORT).show() } }

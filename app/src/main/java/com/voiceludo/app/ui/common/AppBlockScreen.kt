@@ -49,16 +49,19 @@ fun AppBlockScreen(
     val badge = when (kind) {
         "update" -> "⬆️"       // up arrow
         "tampered" -> "🚫"     // no entry
+        "capture" -> "🛡️"      // VPN / capture app chal rahi (app_token.go)
         else -> "📶"           // signal
     }
     val heading = when (kind) {
         "update" -> "Update Available"
         "tampered" -> "App Not Genuine"
+        "capture" -> "Secure Connection Blocked"
         else -> "Connection Lost"
     }
     val sub = when (kind) {
         "update" -> "A newer version is required to continue."
         "tampered" -> "This copy was modified."
+        "capture" -> "Turn off VPN / capture apps, then tap Retry."
         else -> "Please check your internet."
     }
 

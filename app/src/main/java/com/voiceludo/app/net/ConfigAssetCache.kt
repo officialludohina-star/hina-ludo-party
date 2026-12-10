@@ -29,7 +29,7 @@ object ConfigAssetCache {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newFixedThreadPool(2)
     // Hamare server ki 404 (asset nahi mila) 5 min yaad rakhta hai — dobara maangne se server par Firestore lookup hota hai
-    private val http = OkHttpClient.Builder().addInterceptor(AssetNegativeCache.interceptor).build()
+    private val http = OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY).addInterceptor(AssetNegativeCache.interceptor).build()
     private val started = ConcurrentHashMap.newKeySet<String>()
     // Jin raster images (png/webp/jpg/gif) ka load khatam ho chuka (memory/disk cache mein aa gayi ya error) — splash inka intezar karta hai
     private val loaded = ConcurrentHashMap.newKeySet<String>()

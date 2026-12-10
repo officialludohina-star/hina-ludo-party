@@ -19,13 +19,19 @@ object GameTuning {
     private fun num(key: String): Int? = AppConfigStore.setting(key, "").trim().toIntOrNull()
     private fun v(key: String, def: Int, min: Int, max: Int): Int = (num(key) ?: def).coerceIn(min, max)
 
-    val diceRollMs: Int get() = v("t_dice_roll_ms", 620, 100, 3000)     // dice ghoomne ka waqt (video: ~620ms tumble)
+    // Dice ghoomne ka waqt: pehle 620ms (dheema lagta tha) -> ab 420ms. Panel se badal sakte hain, lekin 800ms se upar nahi
+    // (zyada dheema game ka maza kharab karta hai).
+    val diceRollMs: Int get() = v("t_dice_roll_ms", 420, 100, 800)
     val diceAfterMs: Int get() = v("t_dice_after_ms", 0, 0, 2000)       // dice ruknay ke baad pause (video: number foran dikhta hai)
     // Token ki chaal ab admin panel se control nahi hoti — app mein fixed hai (pehle se thori tez, barabar speed).
     // Token ki chaal: KHANA-BA-KHANA, aaram se (koi chhalaang nahi). Har khane par 260 ms: 215 ms mein naram
     // slide (shuru mein halka tez, khane par pahunch kar naram ruk) + chhota sa thehraav, phir agla khana.
-    val tokenStepMs: Int get() = 260                                    // token ek cell chalne ka waqt
-    val tokenGlideMs: Int get() = 215                                   // ek khane ki slide (baqi waqt khane par thehraav)
+    // NAYA (thora tez): har khane par 185 ms — 150 ms ki slide + chhota thehraav, khana-ba-khana saaf nazar aata hai.
+    val tokenStepMs: Int get() = 185                                    // token ek cell chalne ka waqt
+    val tokenGlideMs: Int get() = 150                                   // ek khane ki slide (baqi waqt khane par thehraav)
+    // Arrow: token arrow ki TAIL par poora pohanch kar itni der ruke (saaf dikhe ke arrow par aaya), phir gayab ho kar aage nikle
+    val arrowTailPauseMs: Int get() = v("t_arrow_tail_pause_ms", 260, 0, 1500)
+    val arrowVanishMs: Int get() = 200                                  // tail par chhota hoke gayab hone ka waqt
     val tokenOutMs: Int get() = v("t_token_out_ms", 420, 60, 1000)      // yard se nikalna (smooth glide, poora waqt)
     val arrowMs: Int get() = v("t_arrow_ms", 480, 100, 2000)            // arrow jump
     val killMs: Int get() = v("t_kill_ms", 1200, 200, 4000)             // kill flash

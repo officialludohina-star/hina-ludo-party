@@ -497,3 +497,54 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
 ## NAYA (4 Dec 2026 — subah 9:35): Profile Card par hamari roshni nahi
 - ProfilePageUi.kt (apni + doosre ki profile): Profile Card laga ho to upar banner par hamari StageFx kirnein / zarre (RoyalBannerFx)
   nahi — sirf card ki apni animation / roshni. Card na ho (hara pattern) to pehle jaisi halki roshni.
+
+## Network capture ki rok + native signed token (server: app_token.go)
+- `app/src/main/cpp/appguard.c`: har server connection (/ws) aur upload (/avatar, /voice) par signed token — HMAC-SHA256, secret .so mein chhupa, APK signature C ke andar PackageManager se. Badli hui APK ka token khud ghalat. Har token ek dafa, 5 minute.
+- Native jaanch: root (su / Magisk) aur hook tools (Frida / Xposed / LSPosed / Substrate).
+- Kotlin: VPN, proxy, user CA certificate ki jaanch — flags token mein signed (badle nahi ja sakte). Server setting se band.
+- Sab OkHttp clients `Proxy.NO_PROXY`: phone par proxy (Charles / Fiddler) laga ho to bhi traffic us se nahi guzarti.
+- `res/xml/network_security_config.xml`: sirf system certificates — HttpCanary jaise tool ka user certificate nahi mana jata.
+- Server ne roka to poori screen: "Secure Connection Blocked — Turn off VPN / capture apps" + Retry.
+- Secret badalna ho: `python3 scripts/appguard_gen.py --secret new` (Railway APP_TOKEN_SECRET bhi wahi).
+
+## Profile card, room share, mention, chat DP, Royal Gallery
+- Naya Profile Card "Lion vs Tiger Royale" (assets/profilecard/lionroyal.svg + .webp) — Store > Profile Cards. Laga ho to profile ke upar aur room user card ke peeche chalta hai.
+- Room share (Share to friends): pehle online + jin se baat hui, phir online, phir jin se baat hui, phir baaki. Hara nuqta + "Online".
+- "entered the room" patti par tap = us ka @naam chat box mein + keyboard.
+- Room chat mein kisi ki DP par tap = us ka user card (Profile / Message / Gift / @).
+- RoyalGallery.kt: profile ke Achievements mein Royal Level ke neeche Gallery (Royal 2 = 2 ... Royal 5 = 5 photos). Ghoomti sunehri kinari, guzarti roshni, chamakte sitaare. "+" = phone se photo, tap = poori photo, lamba dabao = hatao. Doosre ki profile par bhi dikhti hai.
+- lionroyal.svg: neeche ki gehri navy patti hata di, tasveer card mein poori bhar kar aati hai.
+- Room user card pehle jaisa (card DP ke neeche thora sa, baaki cards jaisa). lionroyal.svg ki neeche ki kaali patti hata di + kone roshan — card mein koi kaali jagah nahi.
+- Lion vs Tiger card sirf Royal 5 (15,000 diamonds): Royal 5 se kam par button "👑 Royal 5 only" (SoonShopUi.kt, SoonStore.kt).
+- Naye account ki default DP (/defdp/dp_N.webp, N 1..12) app apni copy (assets/avatars/defaultPhoto_N.webp) se dikhati hai — BundledAssets.kt.
+
+## Room Timer
+- Timer ke jaldi buttons: seconds (10s, 20s, 30s, 45s, 60s) aur minutes (5m, 10m, 15m, 20m, 30m). Koi bhi aur waqt khud likho (jaise 0 : 34 = 34 seconds).
+- Waqt khatam: patti wahin khadi, LAAL aur dhadakti, "Time up! Tap to restart". Owner / admin patti par tap kare = jitna waqt set tha (jaise 30 sec) wahin se dobara shuru. Tap tak ruki rehti hai. (▶ aur ✕ bhi pehle jaise.)
+- Patti ko ungli se upar / neeche / left / right kheench sakte hain (pehle jaisa).
+- Clock screen par khatam timer ka button "Restart".
+
+## Edit Profile (pencil)
+- Profile ka pencil ab POORI screen "Edit Profile" kholta hai: upar DP + naam + crown ka live preview, "Basic Info" card (Name, Bio, Gender, Country) aur "Royal Badge" card — profile jaise sunehre cards. Photo / frame ke liye DP par tap (pehle jaisa).
+- "Royal Badge": game ke ASLI chalte crowns (svga_royal) — Hide (be-rang crown + laal lakeer) / Royal 1 ... apna asli Royal. Fayde wahi rehte hain, sirf doosron ko dikhne wala badge badalta hai.
+
+## Gift panel + Activity + YouTube Deputy Owner + mute music + DM toast (2026-12-10)
+- App StickerUi.kt / DmPickers.kt: gift panel naya (gehra jamni, sunehri chuni hui cell, ✓ wala recipient, sunehra Send). Pichla chuna banda + gift + tab yaad — dobara kholo to wahi selected. Bhejne ke baad panel band nahi hota (dobara Send = wahi banda).
+- App PartyScreens.kt: Royal "shining name" wale ka naam mic seat par bhi chamakta hai (SeatShiningName).
+- NAYA Room Activity: server room_activity.go (m_room_act, 1h-3 din), hub.go room_act_set/del/get, party.go room mein aate hi bhejta hai, main.go /avatar?kind=activity. App RoomActivity.kt: Fun Center > Activity (photo + title + baat), room mein aane wale ko neeche ~8 sec photo card, tap = poori activity.
+- NAYA Deputy Owner: server party_deputy.go + party.go (deputies Firestore/Mongo mein, party_admin deputy_add/deputy_remove sirf owner/Official, can_yt flag). youtube.go: YouTube sirf Owner + Deputy Owner + Official (aam admin NAHI).
+- App: RoomUserCard.kt "Make Deputy Owner" / "Make Admin", RoomPanelScreens.kt Admins list mein "Deputy" button, BackendClient.kt can_yt / deputy.
+- App YouTubeRoomPanel.kt: naya saaf design (Now playing card, progress, bade buttons, owner ke liye "Stop for everyone", na chala sakne walon ko saaf samjhana, 1-2-3 hint).
+- App VoiceEngine.kt: mic MUTE ho to gaana room tak NAHI jata (sirf apne phone par). Mute par music player mein peela note. Server party.go: mute par seat ka music nishan bhi nahi.
+- App FriendsStore.kt: DM aane par neeche kaala toast ("Naam: message") band — sirf unread ginti.
+
+## Room Settings naya look (2026-12-10)
+- RoomPanelScreens.kt: screenshot jaisa — section titles aur icons hataye, bayen DP + pencil | khadi dash lakeer | naam / announcement, hare bhare teer, value hare text mein, bade rows, cards ke beech zyada jagah.
+
+## Ludo: arrow par step-by-step, token aur dice tez (2026-12-10)
+- BUG FIX (asal wajah "seedha jump"): server ludo.go mein move ka from/to 0 hone par JSON mein nahi jata tha (omitempty). App use -1 (yard) samajh kar chaal skip kar deti thi, token seedha aakhri jagah par aa jata tha. Ab server hamesha from/to bhejta hai, aur app (BackendClient.kt) bhi khali from/to ko 0 maanti hai.
+- App LudoGameState.kt: arrow par token 1-2-3-4 khana-ba-khana TAIL tak jata hai, wahan ~0.26 sec rukta hai, phir chhota hoke gayab aur arrow ke aage nikalta hai (panel t_arrow_tail_pause_ms).
+- App GameTuning.kt: token har khana 260ms -> 185ms (tez, phir bhi step-by-step). Dice ghoomna 620ms -> 420ms (panel se max 800).
+- App: apni bari mein dice TAP karte hi ghoomne lagta hai (server ke jawab ka intezar nahi), kul waqt barabar.
+- Server ludo.go: turn khatam hone ke baad agle player ko dice 2.5 sec -> 1.4 sec (panel key turn_pass_delay_ms, 800-3000).
+- admin.html: dice roll ms default 420, max 800.

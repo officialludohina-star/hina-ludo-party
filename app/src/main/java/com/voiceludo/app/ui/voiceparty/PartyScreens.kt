@@ -299,8 +299,11 @@ object PartyStore {
         com.voiceludo.app.audio.VoiceEngine.setMic(false)
     }
     init {
-        // BackendClient jab bhi net/background ke baad room mein auto-rejoin kare -> mic MUTE
-        BackendClient.onPartyRejoin = { forceMicOff() }
+        // Net/background ke baad auto-rejoin: chhota jhatka -> mic jaisa tha waisa (server ko bhi wahi batao);
+        // der tak bahar raha -> mic MUTE.
+        BackendClient.onPartyRejoin = { shortBlip ->
+            if (shortBlip) BackendClient.partyMic(userMicOn) else forceMicOff()
+        }
     }
     // Room panel / settings ka data (server "party_info") — panel khulte hi BackendClient.partyInfo() se aata hai.
     var info by mutableStateOf<ServerMessage.PartyInfo?>(null)
@@ -308,6 +311,9 @@ object PartyStore {
     // Room ke andar server se aaya notice/error (toast ke liye) — room screen dikha kar null kar deti hai.
     var notice by mutableStateOf<String?>(null)
     var joinBanner by mutableStateOf<PartyJoinBanner?>(null)
+    // Room Activity (room_activity.go): lagi hui activity + kab card dikhana hai (nanoTime; 0 = nahi)
+    var roomAct by mutableStateOf<ServerMessage.RoomAct?>(null)
+    var roomActShow by mutableStateOf(0L)
     // Owner/admin ka mic par bulaawa (dialog dikhane ke liye)
     var invite by mutableStateOf<ServerMessage.PartyInvite?>(null)
     // Owner/admin ki taraf se room ka member banne ki invitation (Set Role)
@@ -342,6 +348,8 @@ object PartyStore {
                 val prevState = state
                 // Room mein naye sire se aaye (pehla snapshot) -> mic band; user khud seat par baithe tab hi ON
                 if (prevState == null || prevState.roomId != msg.roomId) forceMicOff()
+                // Doosre room ki Activity yahan na dikhe
+                if (roomAct != null && roomAct?.roomId != msg.roomId) { roomAct = null; roomActShow = 0L }
                 // Ek room se doosre room mein gaye (Keep karke ya seedha): purane room ka local music bhi band — naye room mein na chale
                 if (prevState != null && prevState.roomId != msg.roomId) {
                     runCatching { com.voiceludo.app.audio.RoomMusicPlayer.stop() }
@@ -437,6 +445,10 @@ object PartyStore {
                 msg.gifts.forEach { giftPrices[it.id] = it }
                 giftTabSmallMax = msg.tabSmallMax
                 giftTabBigMin = msg.tabBigMin
+            }
+            is ServerMessage.RoomAct -> {
+                roomAct = if (msg.none) null else msg
+                if (!msg.none && msg.show) roomActShow = System.nanoTime()
             }
             is ServerMessage.PartyJoin -> if (state != null) {
                 joinBanner = PartyJoinBanner(msg.name, msg.avatar, msg.role, System.nanoTime(), msg.royal, msg.vip, msg.gameId, msg.officialUser)
@@ -1654,6 +1666,20 @@ fun PartyRoomScreen(navController: NavController) {
     LaunchedEffect(mentionTick) {
         if (mentionTick > 0) { delay(200); try { chatFocus.requestFocus() } catch (_: Throwable) { } }
     }
+    // @naam chat box mein + keyboard (user card ka "@" ya "entered the room" patti par tap)
+    val mentionName: (String) -> Unit = { nm ->
+        if (nm.isNotBlank()) {
+            val tag = "@$nm "
+            val cur = draftV.text
+            if (!cur.contains(tag.trim())) {
+                val next = if (cur.isBlank()) tag else cur.trimEnd() + " " + tag
+                val fin = if (fitsChat(next, ROOM_CHAT_MAX, ROOM_CHAT_RAW_MAX)) next else cur // jagah na ho to purana hi (face token kat-ta nahi)
+                // cursor hamesha naam ke BAAD (end) mein, taake likhna naam ke aage se shuru ho
+                draftV = androidx.compose.ui.text.input.TextFieldValue(fin, androidx.compose.ui.text.TextRange(fin.length))
+            }
+            mentionTick++
+        }
+    }
     var showUpgrade by remember { mutableStateOf(false) }   // Crown icon / "..." menu -> Upgrade Room
     var showThemes by remember { mutableStateOf(false) }    // "..." menu -> Theme (Room Themes)
     var showPanel by remember { mutableStateOf(false) }     // DP tap -> Profile / Members / Moments
@@ -1678,6 +1704,7 @@ fun PartyRoomScreen(navController: NavController) {
     var pkResultClosedId by remember { mutableStateOf(0L) }   // jis battle ka result screen band kar diya (dobara na khule)
     var showGames by remember { mutableStateOf(false) }     // Gamepad icon -> Fun Center (Yalla-style games, pics copied, code apna)
     var showYt by remember { mutableStateOf(false) }        // YouTube icon -> co-watch panel (room sync)
+    var showActivity by remember { mutableStateOf(false) }  // Fun Center > Activity (RoomActivity.kt)
     // YouTube player room ke saath jeeta hai (panel band hone par bhi chalta rehta hai); video 10 mic ke neeche dikhti hai
     val ytHost = rememberYouTubeRoomHost(st?.roomId)
     // Isi screen par room badle (jaise invite se) to purane room ka YouTube panel khula na reh jaye
@@ -1878,7 +1905,7 @@ fun PartyRoomScreen(navController: NavController) {
             if (vf == null || chosenFx.isNotBlank()) {
                 stripBanner = joinBanner
                 stripOn = true
-                delay(3000)
+                delay(5000) // 5 sec: aaram se tap kar ke @naam likh sakein
                 stripOn = false
             }
         }
@@ -1955,7 +1982,19 @@ fun PartyRoomScreen(navController: NavController) {
             }
         }
 
-        Column(Modifier.fillMaxSize().windowInsetsPadding(roomInsets)) {
+        // 15 mic par keyboard khule to upar ka hissa (naam + mic seats) itna lamba tha ke "Say something" patti keyboard ke
+        // NEECHE chali jati thi (likha hua nazar hi nahi aata tha). Ab likhte waqt upar ka hissa bachi jagah tak simat jata hai
+        // (andar scroll ho sakta hai) — likhne wali patti + thodi chat HAMESHA keyboard ke upar.
+        var roomColH by remember { mutableStateOf(0) }
+        val topScroll = rememberScrollState()
+        val roomDensity = androidx.compose.ui.platform.LocalDensity.current
+        LaunchedEffect(imeUp) { if (!imeUp) topScroll.scrollTo(0) }
+        Column(Modifier.fillMaxSize().windowInsetsPadding(roomInsets).onSizeChanged { roomColH = it.height }) {
+            val topMax = with(roomDensity) { roomColH.toDp() } - 190.dp // 190 = likhne wali patti + reply + kam se kam 2-3 chat lines
+            Column(
+                if (imeUp && roomColH > 0) Modifier.fillMaxWidth().heightIn(max = topMax.coerceAtLeast(60.dp)).verticalScroll(topScroll)
+                else Modifier.fillMaxWidth()
+            ) {
             // ---- Top: room name + user ID, ... , power ----
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
@@ -2094,7 +2133,7 @@ fun PartyRoomScreen(navController: NavController) {
                             taken = seat?.taken == true, mine = isMe, speaking = isSpeaking,
                             muted = isMe && !userMicOn, locked = locked, // doosron ka mute icon nahi dikhta (sirf apna)
                             // Music-notes sirf jab gaana sach mein chal raha ho: band / pause karte hi ruk jate hain
-                            music = if (isMe) ((seat?.music == true) || VoiceEngine.musicOn) &&
+                            music = if (isMe) userMicOn && ((seat?.music == true) || VoiceEngine.musicOn) &&
                                 !(com.voiceludo.app.audio.RoomMusicPlayer.current != null && !com.voiceludo.app.audio.RoomMusicPlayer.playing)
                             else seat?.music == true,
                             royal = seat?.royal ?: 0, vip = seat?.vip ?: "", official = seat?.officialUser ?: false,
@@ -2174,7 +2213,7 @@ fun PartyRoomScreen(navController: NavController) {
             // ---- YouTube video screen: 10 mic ke neeche (video chalne par hi dikhti hai) ----
             YouTubeInlinePlayer(
                 host = ytHost,
-                canControl = st?.isOwner == true || st?.isAdmin == true,   // controls: owner/admin (server bhi yahi check karta hai)
+                canControl = st?.canYt == true,                             // controls: owner / deputy owner / Official (server bhi yahi check karta hai)
                 isOwner = st?.isOwner == true,                              // Close (X): owner
                 isOfficial = st?.isOfficial == true,                        // Close (X): Official ID bhi (kisi bhi room mein)
                 onPickVideo = { showYt = true },                            // Next ki list khatam -> YouTube chunne wala panel
@@ -2187,6 +2226,7 @@ fun PartyRoomScreen(navController: NavController) {
 
             // ---- Lucky Draw: mic ke neeche, room ke SAB ko dikhta hai (server ka draw) ----
             PartyStore.lucky?.let { LuckyInlinePanel(it, canClose = st?.isOwner == true || st?.isAdmin == true) }
+            } // upar ka hissa (keyboard par simatne wala)
 
             // ---- Welcome + chat ----
             Spacer(Modifier.height(14.dp))
@@ -2249,13 +2289,21 @@ fun PartyRoomScreen(navController: NavController) {
                         )
                         return@items
                     }
+                    // Chat mein kisi ki DP par tap = us ka card (Profile / Message / Gift / @) foran
+                    val openLineUser: () -> Unit = {
+                        if (line.gameId != 0L) {
+                            SoundManager.playClick()
+                            cardUser = st?.users?.firstOrNull { it.gameId == line.gameId }
+                                ?: ServerMessage.PartyUser(line.gameId, line.name, line.avatar, "guest", false, line.royal, line.vip, line.officialUser)
+                        }
+                    }
                     if (line.image.isNotBlank()) {
                         // Baron VIP ki bheji hui photo: naam ke neeche chhoti si photo
                         Column(
                             Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                AvatarImage(line.avatar, 24.dp)
+                                Box(Modifier.clip(CircleShape).clickable { openLineUser() }) { AvatarImage(line.avatar, 24.dp) }
                                 Spacer(Modifier.width(4.dp))
                                 if (line.vip.lowercase() == "baron") { VipTag("baron", 22.dp); Spacer(Modifier.width(2.dp)) }
                                 Text(line.name + ":", color = if (line.mine) Color(0xFFFFD84A) else Color(0xFF8FD8FF), fontSize = 13.sp, fontWeight = FontWeight.Black)
@@ -2275,7 +2323,7 @@ fun PartyRoomScreen(navController: NavController) {
                     var multi by remember(idx) { mutableStateOf(false) }
                     val vipLower = line.vip.lowercase()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        AvatarImage(line.avatar, 36.dp, line.gameId)
+                        Box(Modifier.clip(CircleShape).clickable { openLineUser() }) { AvatarImage(line.avatar, 36.dp, line.gameId) }
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2312,7 +2360,12 @@ fun PartyRoomScreen(navController: NavController) {
                 enter = slideInHorizontally { it } + fadeIn(),
                 exit = slideOutHorizontally { -it } + fadeOut()
             ) {
-                stripBanner?.let { JoinEnterEffect(it) }
+                // Patti par tap = us ka @naam foran chat box mein, keyboard khul jata hai (khud likhna nahi padta)
+                stripBanner?.let { b ->
+                    Box(Modifier.clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null
+                    ) { SoundManager.playClick(); mentionName(b.name) }) { JoinEnterEffect(b) }
+                }
             }
             // Room Clock (Stopwatch/Timer): owner/admin chalate hain, room ke sab ko dikhta hai
             PartyStore.clock?.let { RoomClockBanner(it, Modifier.align(Alignment.TopCenter).padding(top = 4.dp)) }
@@ -2599,7 +2652,8 @@ fun PartyRoomScreen(navController: NavController) {
         if (showYt && st != null && ytController != null) {
             YouTubeRoomPanel(
                 controller = ytController,
-                canControl = st.isOwner || st.isAdmin,   // ek room = ek YouTube: sirf owner/admin chunte aur chalate hain
+                canControl = st.canYt,   // ek room = ek YouTube: sirf owner / deputy owner (aur Official) chunte aur chalate hain
+                isOwner = st.isOwner,
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(roomInsets),
                 onClose = { showYt = false }
             )
@@ -2709,15 +2763,7 @@ fun PartyRoomScreen(navController: NavController) {
                 onMessage = { gid -> dmWith = gid },
                 onSendGift = { gid -> giftTo = gid; showGifts = true },
                 onOpenProfile = { pu -> navController.openUserProfile(pu.gameId, pu.name, pu.avatar, pu.royal, pu.vip) },
-                onMention = { mu ->
-                    // @naam chat box mein: jis ka naam mention karna ho (draft 300 se lamba na ho)
-                    val tag = "@${mu.name} "
-                    val next = if (draft.isBlank()) tag else draft.trimEnd() + " " + tag
-                    val fin = if (fitsChat(next, ROOM_CHAT_MAX, ROOM_CHAT_RAW_MAX)) next else draft // jagah na ho to purana hi (face token kat-ta nahi)
-                    // cursor hamesha naam ke BAAD (end) mein, taake likhna naam ke aage se shuru ho
-                    draftV = androidx.compose.ui.text.input.TextFieldValue(fin, androidx.compose.ui.text.TextRange(fin.length))
-                    mentionTick++
-                }
+                onMention = { mu -> mentionName(mu.name) } // @naam chat box mein (draft 300 se lamba na ho)
             )
         }
         if (showUsers) {
@@ -2818,10 +2864,10 @@ fun PartyRoomScreen(navController: NavController) {
                             val me = BackendClient.gameId
                             val targets = ((s?.seats ?: emptyList()).filter { it.taken }.map { it.gameId } + (s?.users ?: emptyList()).map { it.gameId })
                                 .filter { it != 0L && it != me && !isRoomBotId(it) }.distinct()
-                            giftToEveryone(context, id, n, targets) { showGifts = false; giftTo = 0L }
+                            giftToEveryone(context, id, n, targets) { giftTo = 0L } // sheet khula rehta hai: dobara Send = wahi banda
                         } else {
                             BackendClient.partyGift(id, n, to)
-                            giftReplyWatch(context) { showGifts = false; giftTo = 0L }
+                            giftReplyWatch(context) { giftTo = 0L } // sheet khula rehta hai: dobara Send = wahi banda
                         }
                     }
                 },
@@ -2835,17 +2881,18 @@ fun PartyRoomScreen(navController: NavController) {
                             val me = BackendClient.gameId
                             val targets = ((s?.seats ?: emptyList()).filter { it.taken }.map { it.gameId } + (s?.users ?: emptyList()).map { it.gameId })
                                 .filter { it != 0L && it != me && !isRoomBotId(it) }.distinct()
-                            giftToEveryone(context, id, n, targets, fromBag = true) { showGifts = false; giftTo = 0L }
+                            giftToEveryone(context, id, n, targets, fromBag = true) { giftTo = 0L }
                         } else {
                             BackendClient.partyGiftBag(id, n, to)
-                            giftReplyWatch(context) { showGifts = false; giftTo = 0L }
+                            giftReplyWatch(context) { giftTo = 0L } // sheet khula rehta hai: dobara Send = wahi banda
                         }
                     }
                 }
             )
         }
         if (showTrophy) TrophyDialog(onDismiss = { showTrophy = false })
-        if (showGames) FunCenterDialog(canControl = st?.isOwner == true || st?.isAdmin == true, onPkBattle = { showGames = false; showPk = true }, onGiftScoring = { showGames = false; showGs = true }, onYouTube = { showGames = false; ytHost.ensure(); showYt = true }, onDismiss = { showGames = false })
+        if (showGames) FunCenterDialog(canControl = st?.isOwner == true || st?.isAdmin == true, onPkBattle = { showGames = false; showPk = true }, onGiftScoring = { showGames = false; showGs = true }, onYouTube = { showGames = false; ytHost.ensure(); showYt = true }, onActivity = { showGames = false; showActivity = true }, onDismiss = { showGames = false })
+        if (showActivity) RoomActivitySheet(canEdit = st?.isOwner == true || st?.isAdmin == true || st?.isOfficial == true, onDismiss = { showActivity = false })
         if (showGs) GsSheet(canControl = st?.isOwner == true || st?.isAdmin == true, onDismiss = { showGs = false })
         if (showPk) PkBattleSheet(canControl = st?.isOwner == true || st?.isAdmin == true, onDismiss = { showPk = false })
         // Gift Scoring ka time khatam: sab se zyada points wala "NO.1" (DP + naam + points), neeche 2, 3 ... ; X se band (har baar ek hi baar)
@@ -2861,7 +2908,9 @@ fun PartyRoomScreen(navController: NavController) {
         // Royal Vehicle ki entry: screen ke beech poori chaurai mein gaadi + naam (~6.5 sec, phir khud hat jati hai)
         if (vehicleOn.isNotBlank()) {
             key(vehicleSeq) {
-                VehicleRoomEntry(vehicleOn, vehicleName, Modifier.align(Alignment.Center))
+                VehicleRoomEntry(vehicleOn, vehicleName, Modifier.align(Alignment.Center)) {
+                    SoundManager.playClick(); mentionName(vehicleName) // gaadi / baaz wali entry par tap = @naam
+                }
             }
             LaunchedEffect(vehicleSeq) {
                 // Gaadi ab sirf EK baar chalti hai (SVG once mode, aakhir mein ruk jati hai) — dobara screen par nahi aati.
@@ -2870,6 +2919,8 @@ fun PartyRoomScreen(navController: NavController) {
                 vehicleOn = ""
             }
         }
+        // Room Activity: room mein aate hi (ya nayi activity lagte hi) neeche photo wala card ~8 sec; tap = poori activity
+        RoomActivityEntryCard(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(roomInsets).padding(bottom = 64.dp)) { showActivity = true }
         // Admin panel ke aage / sabse upar wale items (icons, GIF, text, buttons)
         ConfigScreenElements("room", navController, "front")
         ConfigScreenElements("room", navController, "top")
@@ -3406,7 +3457,10 @@ private fun MicSeat(
         // (zero-width / direction badalne wale) akshar naam ko ek taraf dhakel dete the, (2) lamba naam 54dp mein kat kar
         // ek taraf chala jata tha, (3) crown naam ke upar aa jata tha. Ab: naam saaf (seatDisplayName), thodi zyada chaurai
         // (seat ki jagah nahi hilti — requiredWidth), beech mein, lamba ho to aakhir mein "...".
-        Text(
+        // Royal "Shining Nickname" wala banda mic par: naam yahan bhi chamakta (chat jaisa) — pehle seat par saada safed tha
+        if (taken && RoyalStore.levelHas(royal, "shining")) {
+            SeatShiningName(seatDisplayName(name), royal, Modifier.requiredWidth(MIC_SEAT_W + 14.dp))
+        } else Text(
             if (taken) seatDisplayName(name) else if (locked) "Locked" else "${index + 1}",
             color = if (mine) Color(0xFFFFD84A) else Color.White,
             fontSize = if (taken) 11.sp else if (locked) 12.sp else 15.sp, fontWeight = FontWeight.Black,
@@ -3418,6 +3472,38 @@ private fun MicSeat(
             modifier = Modifier.requiredWidth(MIC_SEAT_W + 14.dp)
         )
     }
+}
+
+// Mic seat ka chamakta naam: sunehra (R5) / chandi-neela (R4 se kam) dhaat jaisa rang + guzarti safed chamak + halki roshni
+@Composable
+private fun SeatShiningName(text: String, royal: Int, modifier: Modifier) {
+    val gold = royal >= 5
+    val fill = if (gold) listOf(Color(0xFFFFFBE0), Color(0xFFFFDF6E), Color(0xFFF2A818)) else listOf(Color.White, Color(0xFFE2EBFF), Color(0xFF9FBAFF))
+    val glow = if (gold) Color(0xFFFF9800) else Color(0xFF5C8DFF)
+    val anim = rememberInfiniteTransition(label = "seatShine")
+    val t by anim.animateFloat(-0.3f, 1.3f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "x")
+    Text(
+        text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+        style = androidx.compose.ui.text.TextStyle(
+            fontSize = 11.sp, fontWeight = FontWeight.Black, brush = Brush.verticalGradient(fill),
+            textDirection = androidx.compose.ui.text.style.TextDirection.Ltr,
+            shadow = androidx.compose.ui.graphics.Shadow(glow, Offset(0f, 0f), 9f)
+        ),
+        modifier = modifier
+            .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                val x = size.width * t
+                val band = size.height * 1.2f
+                drawRect(
+                    Brush.linearGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.9f), Color.Transparent),
+                        start = Offset(x - band, 0f), end = Offset(x + band, size.height)
+                    ),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
+                )
+            }
+    )
 }
 
 @Composable
@@ -3667,7 +3753,7 @@ private fun TrophyDialog(onDismiss: () -> Unit) {
 // ---- Fun Center (room games) ----
 // Games: Gift Scoring, PK Battle, Lucky Draw, Clock (timer), YouTube. Baaki sab icons hata diye.
 @Composable
-private fun FunCenterDialog(canControl: Boolean, onPkBattle: () -> Unit, onGiftScoring: () -> Unit, onYouTube: () -> Unit, onDismiss: () -> Unit) {
+private fun FunCenterDialog(canControl: Boolean, onPkBattle: () -> Unit, onGiftScoring: () -> Unit, onYouTube: () -> Unit, onActivity: () -> Unit = {}, onDismiss: () -> Unit) {
     var page by remember { mutableStateOf(0) } // 0 = games grid, 1 = Lucky Draw, 4 = Gift Scoring, 5 = Clock (PK Battle ab alag "Battle in Room" screen)
     var clockMode by remember { mutableStateOf(0) } // 0 = Stopwatch/Timer chunav, 1 = Stopwatch, 2 = Timer
     Box(
@@ -3706,18 +3792,23 @@ private fun FunCenterDialog(canControl: Boolean, onPkBattle: () -> Unit, onGiftS
                         Triple(R.drawable.yalla_game_pk, "PK Battle", 3),
                         Triple(R.drawable.yalla_game_lucky_draw, "Lucky Draw", 1),
                         Triple(R.drawable.yalla_game_clock, "Clock", 5),
-                        Triple(R.drawable.yt_logo, "YouTube", 6)
+                        Triple(R.drawable.yt_logo, "YouTube", 6),
+                        Triple(0, "Activity", 7)   // Room Activity (RoomActivity.kt) — icon khud banta hai
                     )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        games.forEach { (icon, name, target) ->
+                    // 6 tiles: 3-3 ki do lines (ek line mein 6 bahut chhote lagte)
+                    games.chunked(3).forEach { rowGames ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowGames.forEach { (icon, name, target) ->
                             Column(
                                 Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                                     .background(Color(0x22FFFFFF))
-                                    .clickable { SoundManager.playClick(); if (target == 3) { onPkBattle() } else if (target == 4) { onGiftScoring() } else if (target == 6) { onYouTube() } else { if (target == 5) clockMode = when (PartyStore.clock?.mode) { "stopwatch" -> 1; "timer" -> 2; else -> 0 }; page = target } }
+                                    .clickable { SoundManager.playClick(); if (target == 3) { onPkBattle() } else if (target == 4) { onGiftScoring() } else if (target == 6) { onYouTube() } else if (target == 7) { onActivity() } else { if (target == 5) clockMode = when (PartyStore.clock?.mode) { "stopwatch" -> 1; "timer" -> 2; else -> 0 }; page = target } }
                                     .padding(vertical = 10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                if (target == 6) {
+                                if (target == 7) {
+                                    ActivityTileIcon(Modifier.size(52.dp))
+                                } else if (target == 6) {
                                     // YouTube ka logo chauda hai: safed gol-kone tile par
                                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).padding(5.dp), contentAlignment = Alignment.Center) {
                                         Image(painterResource(icon), name, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
@@ -3727,6 +3818,8 @@ private fun FunCenterDialog(canControl: Boolean, onPkBattle: () -> Unit, onGiftS
                                 Text(name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
+                        repeat(3 - rowGames.size) { Spacer(Modifier.weight(1f)) }
+                    }
                     }
                 }
                 1 -> LuckyDrawGame(canControl) { onDismiss() }
@@ -3758,6 +3851,19 @@ private fun clockText(sec: Int): String =
 private var clockBannerOffsetY by mutableStateOf(0f) // patti ki apni jagah (px), kheenchne par yaad rehti hai
 private var clockBannerOffsetX by mutableStateOf(0f) // beech se left (-) / right (+) ka farq (px)
 
+// Time up par patti ki dhadkan (0..1)
+@Composable
+private fun clockPulse(on: Boolean): Float {
+    if (!on) return 0f
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "clockPulse")
+    val v by tr.animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(600), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "p"
+    )
+    return v
+}
+
 @Composable
 private fun RoomClockBanner(c: PartyClockState, modifier: Modifier = Modifier) {
     val sec = clockSeconds(c)
@@ -3784,16 +3890,22 @@ private fun RoomClockBanner(c: PartyClockState, modifier: Modifier = Modifier) {
                     clockBannerOffsetY = (clockBannerOffsetY + drag.y).coerceIn(0f, maxYNow.value)
                 }
             }
-            .clip(RoundedCornerShape(20.dp)).background(Color(0xB3000000))
+            // Waqt khatam: patti laal (dhadakti) aur wahin khadi rehti hai. Owner/admin patti par kahin bhi tap kare =
+            // jitna waqt set kiya tha (jaise 30 sec) wahin se dobara shuru. Jab tak tap na ho, ruki rehti hai.
+            .pointerInput(done, canControl, c.total) {
+                if (done && canControl) detectTapGestures { SoundManager.playClick(); BackendClient.partyClockSet("timer", c.total, c.total, true) }
+            }
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (done) Color(0xFFD32F2F).copy(alpha = 0.55f + 0.4f * clockPulse(done)) else Color(0xB3000000))
             .padding(start = 12.dp, end = if (done && canControl) 6.dp else 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(painterResource(if (c.mode == "timer") R.drawable.clock_timer else R.drawable.clock_stopwatch), null, Modifier.size(22.dp), contentScale = ContentScale.Fit)
         Spacer(Modifier.width(6.dp))
         Text(
-            if (done) "Time up!" else clockText(sec),
-            color = if (done || (c.mode == "timer" && sec <= 10)) Color(0xFFFF5252) else Color(0xFFFFD93B),
-            fontSize = 16.sp, fontWeight = FontWeight.Black
+            if (done) (if (canControl) "Time up! Tap to restart" else "Time up!") else clockText(sec),
+            color = if (done) Color.White else if (c.mode == "timer" && sec <= 10) Color(0xFFFF5252) else Color(0xFFFFD93B),
+            fontSize = if (done && canControl) 14.sp else 16.sp, fontWeight = FontWeight.Black
         )
         // Waqt khatam: patti wahin rehti hai. Owner/admin ▶ dabaye to jitna waqt set kiya tha wahin se phir shuru; ✕ = band.
         if (done && canControl) {
@@ -3932,16 +4044,27 @@ private fun CountdownTimerView() {
                 ClockField(secText, "Seconds", 59) { secText = it }
             }
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1, 5, 10, 40).forEach { m ->
-                    Box(
-                        Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0x22FFFFFF))
-                            .clickable { minText = m.toString(); secText = "0" }
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text("${m}m", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                }
+            // Jaldi chunav: seconds (10s, 20s, 30s ...) aur minutes (5m, 10m ...). Koi bhi aur waqt upar khud likho (jaise 0 : 34).
+            val pick: (Int) -> Unit = { total -> minText = (total / 60).toString(); secText = (total % 60).toString() }
+            val curTotal = (minText.toIntOrNull() ?: 0) * 60 + (secText.toIntOrNull() ?: 0)
+            @Composable fun chip(label: String, total: Int) {
+                val sel = curTotal == total
+                Box(
+                    Modifier.clip(RoundedCornerShape(20.dp)).background(if (sel) Color(0xFFFFB300) else Color(0x22FFFFFF))
+                        .clickable { SoundManager.playClick(); pick(total) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(label, color = if (sel) Color(0xFF2A1A00) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(10, 20, 30, 45, 60).forEach { chip("${it}s", it) }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(5, 10, 15, 20, 30).forEach { chip("${it}m", it * 60) }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Ya upar khud likho: jaise 0 : 34 = 34 seconds", color = Color(0xFFB8B8D8), fontSize = 12.sp)
             Spacer(Modifier.height(20.dp))
             ClockButton("Start", Color(0xFF2EC4A0)) {
                 val t = (minText.toIntOrNull() ?: 0) * 60 + (secText.toIntOrNull() ?: 0)
@@ -3959,7 +4082,7 @@ private fun CountdownTimerView() {
             )
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ClockButton(if (running) "Pause" else "Resume", if (running) Color(0xFFE53935) else Color(0xFF2EC4A0)) {
+                ClockButton(if (running) "Pause" else if (sec <= 0) "Restart" else "Resume", if (running) Color(0xFFE53935) else Color(0xFF2EC4A0)) {
                     if (running) BackendClient.partyClockSet("timer", sec, c.total, false)
                     else BackendClient.partyClockSet("timer", if (sec <= 0) c.total else sec, c.total, true)
                 }

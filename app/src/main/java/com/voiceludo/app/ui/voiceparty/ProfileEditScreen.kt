@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -22,7 +23,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -142,6 +145,7 @@ fun ProfileEditScreen(navController: NavController) {
     var showBioDialog by remember { mutableStateOf(false) }
     var showGenderDialog by remember { mutableStateOf(false) }
     var showFlagDialog by remember { mutableStateOf(false) }
+    var showEditInfo by remember { mutableStateOf(false) } // pencil: naam / bio / gender / mulk / Royal dikhana
     // Photo upload: HTML wala Loading -> Tick popup (overlay, layout ko nahi hilata)
     var avatarPopup by remember { mutableStateOf<com.voiceludo.app.ui.common.PopupMode?>(null) }
     var avatarError by remember { mutableStateOf<String?>(null) }
@@ -282,7 +286,8 @@ fun ProfileEditScreen(navController: NavController) {
             onEditName = { showNameDialog = true },
             onEditFlag = { showFlagDialog = true },
             onEditGender = { showGenderDialog = true },
-            onEditBio = { showBioDialog = true }
+            onEditBio = { showBioDialog = true },
+            onEditInfo = { showEditInfo = true }
         )
         // Panel ke items jo "Icons ke AAGE" set hain
         ConfigScreenElements("profile", navController, "front")
@@ -341,6 +346,22 @@ fun ProfileEditScreen(navController: NavController) {
         }
     }
 
+
+    // ---- Edit Profile (pencil): sab ek jagah. Naam / Bio / Mulk par tap = unka apna khana (upar khulta hai) ----
+    if (showEditInfo) {
+        EditInfoDialog(
+            profile = profile,
+            onClose = { showEditInfo = false },
+            onName = { showNameDialog = true },
+            onBio = { showBioDialog = true },
+            onFlag = { showFlagDialog = true },
+            onGender = { value ->
+                ProfileStore.saveGender(context, value)
+                profile = ProfileStore.get(context)
+                pushProfileToBackend(profile)
+            }
+        )
+    }
 
     // ---- Name modal ----
     if (showNameDialog) {
@@ -676,5 +697,241 @@ private fun FlagPickerDialog(onDismiss: () -> Unit, onSelect: (icon: String, nam
         }
         Spacer(Modifier.height(14.dp))
         PeActionButton("Confirm", enabled = picked != null) { picked?.let { onSelect(it.first, it.second) } }
+    }
+}
+
+
+// ---------------- Edit Profile (pencil) — POORI screen ----------------
+// Upar: hara banner + DP + naam + abhi doosron ko dikhne wala crown (live preview).
+// "Basic Info" card: Name / Bio / Gender / Country. "Royal Badge" card: game ke ASLI chalte crowns (svga_royal) mein se
+// chuno — Hide, Royal 1 ... apna asli Royal. Fayde asli Royal ke hi (server royal_show.go), sirf badge badalta hai.
+private val EiTitle = Color(0xFF4B8070)
+private val EiText = Color(0xFF3B6F61)
+private val EiSub = Color(0xFF8FB5A9)
+
+@Composable
+private fun EditInfoDialog(
+    profile: UserProfile,
+    onClose: () -> Unit,
+    onName: () -> Unit,
+    onBio: () -> Unit,
+    onFlag: () -> Unit,
+    onGender: (String) -> Unit
+) {
+    val realRoyal = RoyalStore.state.level.coerceIn(0, 5)
+    var shown by remember { mutableStateOf(-1) } // -1 = asli
+    var saving by remember { mutableStateOf(-2) } // jis option ka jawab aa raha hai
+    DisposableEffect(Unit) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val l: (com.voiceludo.app.net.ServerMessage) -> Unit = { m ->
+            if (m is com.voiceludo.app.net.ServerMessage.RoyalShow) main.post { shown = m.value; saving = -2 }
+            else if (m is com.voiceludo.app.net.ServerMessage.Err) main.post { saving = -2 }
+        }
+        BackendClient.addListener(l)
+        BackendClient.royalShowGet()
+        onDispose { BackendClient.removeListener(l) }
+    }
+    val cur = if (shown < 0 || shown > realRoyal) realRoyal else shown // doosron ko abhi yeh dikhta hai
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color(0xFFDDF0EA)).verticalScroll(rememberScrollState())) {
+            // ---- Upar ka banner + live preview ----
+            Box(Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier.fillMaxWidth().height(150.dp).background(
+                        Brush.verticalGradient(listOf(Color(0xFF0B4A33), Color(0xFF128556), Color(0xFF1FB574)))
+                    )
+                ) {
+                    Row(
+                        Modifier.statusBarsPadding().padding(start = 6.dp, top = 6.dp, end = 12.dp).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(42.dp).clip(CircleShape).clickable { SoundManager.playClick(); onClose() },
+                            contentAlignment = Alignment.Center
+                        ) { Text("‹", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black) }
+                        Text("Edit Profile", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                    }
+                }
+                Column(Modifier.fillMaxWidth().padding(top = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val av = profile.avatarUri.takeIf { it.startsWith("http") } ?: BackendClient.myAvatar
+                    Box(
+                        Modifier.size(96.dp).clip(CircleShape).background(Color(0xFF0D2818))
+                            .border(3.dp, Brush.linearGradient(royalSkinOf(cur).metal), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        coil.compose.AsyncImage(
+                            model = av.ifBlank { DEFAULT_AVATAR }, contentDescription = "avatar",
+                            contentScale = ContentScale.Crop, modifier = Modifier.size(90.dp).clip(CircleShape)
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    RoyalNameText(profile.name.ifBlank { "Your Name" }, cur, Color(0xFF2E6B5A), 21.sp, Modifier.padding(horizontal = 40.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (cur in 1..5) {
+                            RoyalCrownLive(cur, 30.dp)
+                            Box(Modifier.padding(horizontal = 6.dp).width(1.5.dp).height(16.dp).background(Color(0xFF9CC9BD)))
+                        }
+                        Text(profile.flagIcon.ifBlank { "🌐" }, fontSize = 22.sp)
+                        Spacer(Modifier.width(6.dp))
+                        GenderIcon(profile.gender, 22.dp)
+                    }
+                    Text("Preview — this is how others see you", color = EiSub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+
+            // ---- Basic Info ----
+            RoyalProfileCard(realRoyal, "Basic Info") {
+                EiRow("Name", onName) {
+                    Text(profile.name.ifBlank { "Tap to set" }, color = EiText, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                }
+                EiDash()
+                EiRow("Bio", onBio) {
+                    Text(profile.bio.ifBlank { "Tap to write your bio" }, color = if (profile.bio.isBlank()) EiSub else EiText, fontSize = 14.sp,
+                        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                }
+                EiDash()
+                EiRow("Gender", null) {
+                    Spacer(Modifier.weight(1f))
+                    listOf("male" to "Male", "female" to "Female").forEach { (v, lab) ->
+                        val sel = profile.gender == v
+                        Row(
+                            Modifier.padding(start = 8.dp).clip(RoundedCornerShape(20.dp))
+                                .background(
+                                    if (sel) Brush.horizontalGradient(if (v == "male") listOf(Color(0xFF4FA8FF), Color(0xFF2B6FE0)) else listOf(Color(0xFFFF8FC8), Color(0xFFE04C9B)))
+                                    else Brush.horizontalGradient(listOf(Color(0xFFEFFFF9), Color(0xFFEFFFF9)))
+                                )
+                                .border(1.dp, if (sel) Color.Transparent else Color(0xFFB5D8D1), RoundedCornerShape(20.dp))
+                                .clickable { SoundManager.playClick(); if (!sel) onGender(v) }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            GenderIcon(v, 18.dp)
+                            Spacer(Modifier.width(4.dp))
+                            Text(lab, color = if (sel) Color.White else EiText, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+                EiDash()
+                EiRow("Country", onFlag) {
+                    Spacer(Modifier.weight(1f))
+                    Text(profile.flagIcon.ifBlank { "🌐" }, fontSize = 24.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(profile.flagName.ifBlank { "Choose" }, color = EiText, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
+
+            // ---- Royal Badge (game ke asli crowns) ----
+            if (realRoyal >= 1) {
+                RoyalProfileCard(realRoyal, "Royal Badge") {
+                    Text(
+                        "Choose which Royal others see. Your benefits stay Royal $realRoyal.",
+                        color = EiTitle, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 16.dp, end = 14.dp, top = 10.dp)
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        (listOf(0) + (1..realRoyal).toList()).forEach { k ->
+                            EiCrownOption(k, selected = cur == k, busy = saving == k, modifier = Modifier.weight(1f)) {
+                                if (cur != k && saving == -2) { saving = k; BackendClient.royalShow(if (k == realRoyal) -1 else k) }
+                            }
+                        }
+                        repeat(5 - realRoyal) { Spacer(Modifier.weight(1f)) } // jagah barabar (6 khane)
+                    }
+                    Text(
+                        when { cur == 0 -> "Hidden — others won't see your Royal crown."; cur < realRoyal -> "Others see Royal $cur."; else -> "Others see your real Royal $realRoyal." },
+                        color = Color(0xFFB8860B), fontSize = 13.sp, fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(start = 16.dp, end = 14.dp, bottom = 12.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+// Card ke andar ek line: label (baayein) + value (daayein) + teer
+@Composable
+private fun EiRow(label: String, onClick: (() -> Unit)?, value: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .then(if (onClick != null) Modifier.clickable { SoundManager.playClick(); onClick() } else Modifier)
+            .padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = EiTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(84.dp))
+        value()
+        if (onClick != null) {
+            Spacer(Modifier.width(6.dp))
+            Text("›", color = Color(0xFF79B8A5), fontSize = 26.sp, fontWeight = FontWeight.Black)
+        }
+    }
+}
+
+@Composable
+private fun EiDash() {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.5.dp)) {
+        drawLine(
+            Color(0xFF9CC9BD), androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f),
+            strokeWidth = size.height, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 9f))
+        )
+    }
+}
+
+// Ek crown ka khana: game ka asli chalta crown (Hide = wahi crown halka / be-rang + laal kraas). Chuna hua = sunehri chamakti kinari + ✓
+@Composable
+private fun EiCrownOption(level: Int, selected: Boolean, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "ei")
+    val glow by tr.animateFloat(
+        0.45f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "g"
+    )
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).clickable { SoundManager.playClick(); onClick() }.padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                .background(if (selected) Color(0xFFFFF4D2) else Color(0xFFF4FBF8))
+                .border(
+                    if (selected) 2.5.dp else 1.dp,
+                    if (selected) Color(0xFFD4A017).copy(alpha = glow) else Color(0xFFCFE5DD),
+                    RoundedCornerShape(12.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (level == 0) {
+                coil.compose.AsyncImage(
+                    model = "file:///android_asset/royal/crown_1.png", contentDescription = "Hide",
+                    modifier = Modifier.fillMaxSize(0.72f).alpha(0.45f),
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                        androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
+                    )
+                )
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize(0.62f)) {
+                    drawLine(Color(0xFFE53935), androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width, 0f), strokeWidth = 5f)
+                }
+            } else {
+                RoyalCrownLive(level, 40.dp) // game ka asli chalta crown
+            }
+            if (selected) Box(
+                Modifier.align(Alignment.TopEnd).padding(2.dp).size(16.dp).clip(CircleShape).background(Color(0xFF2FBF95)),
+                contentAlignment = Alignment.Center
+            ) { Text("✓", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black) }
+            if (busy) Box(Modifier.matchParentSize().background(Color(0x55FFFFFF)), contentAlignment = Alignment.Center) { Text("⏳", fontSize = 14.sp) }
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            if (level == 0) "Hide" else "Royal $level",
+            color = if (selected) Color(0xFFB8860B) else EiTitle, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1
+        )
     }
 }

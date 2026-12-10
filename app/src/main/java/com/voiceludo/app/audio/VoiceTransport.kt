@@ -46,7 +46,7 @@ object VoiceTransport {
     private const val MAX_BACKOFF_MS = 8_000L
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)          // websocket: read timeout nahi
             .pingInterval(15, TimeUnit.SECONDS)             // dead connection jaldi pakadne ke liye

@@ -794,7 +794,8 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                                 // Har player apna alag stored dice-value dikhata hai (HTML jaisa) —
                                 // rolling-gif sirf usi color ke box mein chalti hai jiski abhi turn hai.
                                 diceValue = state.diceByColor[color] ?: 1,
-                                rolling = state.isRolling.value,
+                                // Apni bari mein tap karte hi dice ghoomna shuru (server ke jawab ka intezar nahi)
+                                rolling = state.isRolling.value || (isSelf && color == state.currentColor && state.rollRequested.value),
                                 golden = state.goldenRollColor.value == color,
                                 resultSeq = state.diceSeq[color] ?: 0,
                                 isClickable = isSelf,

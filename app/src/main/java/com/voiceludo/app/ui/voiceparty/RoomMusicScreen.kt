@@ -529,6 +529,13 @@ fun RoomMusicMini(modifier: Modifier = Modifier, onClose: () -> Unit, onOpenList
                 contentAlignment = Alignment.Center
             ) { MiniPowerIcon(28.dp, PlayerCyan) }
         }
+        // Mic mute ho to gaana room tak nahi jata (VoiceEngine) — user ko saaf batao
+        if (!com.voiceludo.app.audio.VoiceEngine.micOn) {
+            Text(
+                "\uD83D\uDD07 Mic is muted \u2014 only you hear this song. Unmute to play it for the room.",
+                color = Color(0xFFFFC94D), fontSize = 12.sp, fontWeight = FontWeight.Bold
+            )
+        }
         Spacer(Modifier.height(4.dp))
         // ---- chalne ki patti ----
         Slider(

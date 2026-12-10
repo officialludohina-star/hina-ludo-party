@@ -869,7 +869,7 @@ fun LudoBoardCanvas(
                     // Arrow jump: tail cell par chhota hoke gayab (vanish), wapsi par foran (0ms) normal — pop-in alag chalta hai
                     val vanish by animateFloatAsState(
                         targetValue = if (state.arrowVanishToken.value == id) 0f else 1f,
-                        animationSpec = tween(if (state.arrowVanishToken.value == id) 140 else 0, easing = FastOutSlowInEasing),
+                        animationSpec = tween(if (state.arrowVanishToken.value == id) GameTuning.arrowVanishMs else 0, easing = FastOutSlowInEasing),
                         label = "arrowVanish"
                     )
                     BoxTokenWithGlow(

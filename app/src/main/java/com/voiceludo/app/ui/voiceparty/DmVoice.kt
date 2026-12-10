@@ -191,7 +191,7 @@ internal object DmVoicePlayer {
     private var call: Call? = null
     private val main = Handler(Looper.getMainLooper())
     private val http by lazy {
-        OkHttpClient.Builder()
+        OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)

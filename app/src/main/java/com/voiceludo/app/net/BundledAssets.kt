@@ -73,10 +73,21 @@ object BundledAssets {
         return if (n in 2..11) "file:///android_asset/avatars/defaultPhoto_$n.webp" else null
     }
 
+    // Naye account ki default DP: /defdp/dp_N.webp (N = 1..12) = assets/avatars/defaultPhoto_N.webp (server defdp.go)
+    private val DEF_DP_RE = Regex("dp_(\\d+)\\.webp")
+    private fun defDpUri(q: String): String? {
+        val i = q.indexOf("/defdp/")
+        if (i < 0) return null
+        val m = DEF_DP_RE.matchEntire(q.substring(i + 7)) ?: return null
+        val n = m.groupValues[1].toInt()
+        return if (n in 1..12) "file:///android_asset/avatars/defaultPhoto_$n.webp" else null
+    }
+
     fun localUriOf(url: String): String? {
         nameOf(url)?.let { return assetUri(it) }
         val q = url.substringBefore('?')
         botDpUri(q)?.let { return it }
+        defDpUri(q)?.let { return it }
         if (q.startsWith(HTTP_BASE)) {
             val path = q.removePrefix(HTTP_BASE)
             when {

@@ -37,7 +37,11 @@ class ReconnectingSocket(
     private val client: OkHttpClient,
     private val urlProvider: () -> String?,
     private val onBinary: (ByteArray) -> Unit = {},
-    private val onText: (String) -> Unit = {}
+    private val onText: (String) -> Unit = {},
+    // >0: 401/403 par bhi HAAR nahi maanni — itne ms baad (badhta hua, max 15 sec) dobara koshish.
+    // Door ke mulkon (Iraq waghera) mein socket baar baar tootta hai; kabhi ek reconnect par server ka verify atak kar
+    // 401/403 de deta tha aur awaaz HAMESHA ke liye band ho jati thi ("2 minute baad awaaz gayab"). 0 = purana tareeqa.
+    private val authRetryMs: Long = 0L
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val lock = Any()
@@ -51,6 +55,7 @@ class ReconnectingSocket(
         private set
 
     private val retryTask = Runnable { connectNow() }
+    @Volatile private var stallSince = 0L
 
     fun start() {
         synchronized(lock) {
@@ -92,7 +97,15 @@ class ReconnectingSocket(
     fun send(data: ByteArray, maxBacklogBytes: Long = Long.MAX_VALUE): Boolean {
         val s = ws
         if (!connected || s == null) return false
-        if (s.queueSize() > maxBacklogBytes) return true
+        if (s.queueSize() > maxBacklogBytes) {
+            // Line 3 second se zyada atki hui hai = net ka raasta mar gaya magar socket abhi "zinda" lagta hai
+            // (door ke mulkon mein aisa hota hai) -> naya socket, warna awaaz chup-chaap jati hi nahi.
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (stallSince == 0L) stallSince = now
+            else if (now - stallSince > 3000L) { stallSince = 0L; handler.post { kick() } }
+            return true
+        }
+        stallSince = 0L
         return s.send(data.toByteString())
     }
 
@@ -165,8 +178,13 @@ class ReconnectingSocket(
             ws = null
             if (!wanted) return
             // 401 token ghalat / 403 blocked: retry bekar — kick() ya naya start() hi dobara try karega.
-            if (httpCode == 401 || httpCode == 403) return
-            delay = if (httpCode == 404) 5000L else reconnectDelayMs(attempt++)
+            if (httpCode == 401 || httpCode == 403) {
+                if (authRetryMs <= 0L) return
+                delay = minOf(authRetryMs * (attempt + 1), 15000L)
+                attempt++
+            } else {
+                delay = if (httpCode == 404) 5000L else reconnectDelayMs(attempt++)
+            }
         }
         retryLater(g, delay)
     }

@@ -126,6 +126,11 @@ var giftTabBigMin by mutableStateOf(6000)
 
 // Backpack (CDK se mile gifts) — server "bag" message se bharta hai (cdk.go). Gift sheet ka "Bag" tab yahi dikhata hai.
 val bagItems = mutableStateListOf<ServerMessage.BagItem>()
+// Gift sheet ki yaad (app chalne tak): pichli dafa jis ko bheja / jo gift / jo tab — dobara kholo to wahi chuna hua
+// (har dafa banda dhoondna na pade).
+@Volatile var lastGiftTo = 0L
+@Volatile var lastGiftSel = -1
+@Volatile var lastGiftTab = 0
 var bagDays by mutableStateOf(15)
 
 fun stickerId(n: Int): String = "s" + n.toString().padStart(3, '0')
@@ -135,7 +140,7 @@ fun stickerUrl(id: String): String = "file:///android_asset/stickers/$id.webp"
 private data class Gift(val name: String, val price: Int, val coin: Boolean = false)
 
 // Hataye gaye gifts (list mein nahi dikhte)
-private val REMOVED_GIFTS = setOf("s077", "s079", "s104", "s107", "s116", "s140", "s142")
+private val REMOVED_GIFTS = setOf("s077", "s079", "s104", "s107", "s116", "s118", "s140", "s142")
 
 private val GIFTS = listOf(
     Gift("Balloons", 1000, true), Gift("Racing Hearts", 5999), Gift("Sleepy Lamb", 1299), Gift("Evening Date", 2999), Gift("Avocado", 9), Gift("Honey Jar", 19), Gift("Candle Dinner", 5999), Gift("Cheeky Rooster", 29),
@@ -268,7 +273,7 @@ private fun GiftCell(idx: Int, selected: Boolean, onClick: () -> Unit) {
     if (selected) {
         val t = rememberInfiniteTransition(label = "giftSel")
         val s by t.animateFloat(
-            1f, 1.14f, infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse"
+            1f, 1.08f, infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse"
         )
         val a by t.animateFloat(
             0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "ring"
@@ -276,12 +281,20 @@ private fun GiftCell(idx: Int, selected: Boolean, onClick: () -> Unit) {
         pulse = s
         angle = a
     }
-    val glow = ((pulse - 1f) / 0.14f).coerceIn(0f, 1f)
+    @Suppress("UNUSED_VARIABLE") val glow = ((pulse - 1f) / 0.08f).coerceIn(0f, 1f)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .then(if (selected) Modifier.background(Color(0x224FA3FF)).selectedRing(angle, glow) else Modifier)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (selected) Brush.verticalGradient(listOf(Color(0x40FFC93C), Color(0x14FFC93C)))
+                else Brush.verticalGradient(listOf(Color(0x14FFFFFF), Color(0x08FFFFFF)))
+            )
+            .border(
+                if (selected) 1.6.dp else 1.dp,
+                if (selected) Brush.verticalGradient(listOf(Color(0xFFFFE27A), Color(0xFFE0A400))) else Brush.verticalGradient(listOf(Color(0x22FFFFFF), Color(0x0AFFFFFF))),
+                RoundedCornerShape(14.dp)
+            )
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
             .padding(horizontal = 3.dp, vertical = 6.dp)
     ) {
@@ -318,10 +331,13 @@ fun StickerSheet(
         BackendClient.addListener(l)
         onDispose { BackendClient.removeListener(l) }
     }
-    var sel by remember { mutableStateOf(-1) }
+    var sel by remember { mutableStateOf(lastGiftSel) }
     var selBag by remember { mutableStateOf("") } // Bag tab mein chuna hua gift id
-    var tab by remember { mutableStateOf(0) } // 0 Small, 1 Popular, 2 Big, 3 Bag
-    var toId by remember { mutableStateOf(initialTo) }
+    var tab by remember { mutableStateOf(if (lastGiftTab == 3 && onSendBag == null) 0 else lastGiftTab) } // 0 Small, 1 Popular, 2 Big, 3 Bag
+    // Pehle se chuna banda: return-gift / user card se aaya ho to wo, warna PICHLI DAFA wala (lastGiftTo)
+    var toId by remember { mutableStateOf(if (initialTo != 0L) initialTo else lastGiftTo) }
+    LaunchedEffect(toId) { if (toId != 0L) lastGiftTo = toId }
+    LaunchedEffect(sel, tab) { lastGiftSel = sel; lastGiftTab = tab }
     val to = when {
         toId == GIFT_EVERYONE && everyoneCount > 0 -> GIFT_EVERYONE
         recipients.any { it.gameId == toId } -> toId
@@ -338,11 +354,13 @@ fun StickerSheet(
         )
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.6f)
-                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF16213E), Color(0xFF0B1226))))
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF2A1F55), Color(0xFF1A1438), Color(0xFF110D26))))
+                .border(1.dp, Brush.verticalGradient(listOf(Color(0x66B9A6FF), Color(0x00B9A6FF))), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                 .pointerInput(Unit) { detectTapGestures { } } // sheet par tap piche wale tak na jaye
                 .navigationBarsPadding()
         ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 7.dp).size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF)))
             Row(
                 Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -368,18 +386,17 @@ fun StickerSheet(
                 (if (onSendBag != null) listOf("Small", "Popular", "Big", "\uD83C\uDF92 Bag") else listOf("Small", "Popular", "Big")).forEachIndexed { t, label ->
                     val isBag = t == 3
                     Box(
-                        Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(17.dp))
-                            .background(
-                                when {
-                                    tab == t && isBag -> Brush.horizontalGradient(listOf(Color(0xFFB06BFF), Color(0xFF7B3DFF)))
-                                    tab == t -> Brush.horizontalGradient(listOf(Color(0xFFFFC21A), Color(0xFFFFC21A)))
-                                    else -> Brush.horizontalGradient(listOf(Color(0x33FFFFFF), Color(0x33FFFFFF)))
-                                }
-                            )
-                            .clickable { SoundManager.playClick(); tab = t; if (isBag) BackendClient.bagList() },
+                        Modifier.weight(1f).height(36.dp)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { SoundManager.playClick(); tab = t; if (isBag) BackendClient.bagList() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, color = if (tab == t && !isBag) Color(0xFF3A2500) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                        Text(label, color = if (tab == t) (if (isBag) Color(0xFFD9B8FF) else Color(0xFFFFD54A)) else Color(0xFF9C95C2),
+                            fontSize = if (tab == t) 15.sp else 14.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                        // chuna hua tab: neeche chamakti lakeer
+                        if (tab == t) Box(
+                            Modifier.align(Alignment.BottomCenter).size(26.dp, 3.dp).clip(RoundedCornerShape(2.dp))
+                                .background(Brush.horizontalGradient(if (isBag) listOf(Color(0xFFB06BFF), Color(0xFF7B3DFF)) else listOf(Color(0xFFFFE27A), Color(0xFFFFA000))))
+                        )
                         // Bag mein gift hon to chhota laal nishan
                         if (isBag && bagItems.isNotEmpty() && tab != 3) {
                             Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 10.dp).size(8.dp).clip(CircleShape).background(Color(0xFFFF3B5C)))
@@ -429,9 +446,9 @@ fun StickerSheet(
                                 ) { SoundManager.playClick(); toId = GIFT_EVERYONE }
                             ) {
                                 Box(
-                                    Modifier.size(40.dp).clip(CircleShape)
-                                        .background(Color(0xFF2A3A63))
-                                        .border(2.dp, if (on) Color(0xFF2F9BFF) else Color.Transparent, CircleShape),
+                                    Modifier.size(42.dp).clip(CircleShape)
+                                        .background(Color(0xFF2E2560))
+                                        .border(2.dp, if (on) Color(0xFFFFC21A) else Color(0x33FFFFFF), CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) { SvgaAssetBadge("svga/room_member_group_icon.svga", 34.dp) } // game ka "sab log" icon
                                 Text(
@@ -449,10 +466,17 @@ fun StickerSheet(
                                     interactionSource = remember { MutableInteractionSource() }, indication = null
                                 ) { SoundManager.playClick(); toId = u.gameId }
                             ) {
-                                Box(
-                                    Modifier.size(40.dp).clip(CircleShape)
-                                        .border(2.dp, if (on) Color(0xFF2F9BFF) else Color.Transparent, CircleShape)
-                                ) { AvatarImage(u.avatar, 40.dp) }
+                                Box(Modifier.size(44.dp)) {
+                                    Box(
+                                        Modifier.align(Alignment.Center).size(42.dp).clip(CircleShape)
+                                            .border(2.dp, if (on) Brush.verticalGradient(listOf(Color(0xFFFFE27A), Color(0xFFE0A400))) else Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x33FFFFFF))), CircleShape)
+                                            .padding(2.dp).clip(CircleShape)
+                                    ) { AvatarImage(u.avatar, 38.dp) }
+                                    if (on) Box(
+                                        Modifier.align(Alignment.BottomEnd).size(15.dp).clip(CircleShape).background(Color(0xFFFFC21A)).border(1.dp, Color(0xFF1A1438), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) { Text("\u2713", color = Color(0xFF3A2500), fontSize = 9.sp, fontWeight = FontWeight.Black) }
+                                }
                                 Text(
                                     u.name, color = if (on) Color.White else Color(0xFFBBC6E0), fontSize = 10.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
@@ -470,7 +494,7 @@ fun StickerSheet(
             ) {
                 Row(
                     Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp))
-                        .border(1.5.dp, Color(0xFF2F6FD6), RoundedCornerShape(23.dp))
+                        .background(Color(0x1AFFFFFF)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(23.dp))
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
@@ -506,7 +530,7 @@ fun StickerSheet(
                 }
                 Row(
                     Modifier.height(46.dp).clip(RoundedCornerShape(23.dp))
-                        .border(1.5.dp, Color(0xFF2F6FD6), RoundedCornerShape(23.dp))
+                        .background(Color(0x1AFFFFFF)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(23.dp))
                         .clickable { SoundManager.playClick(); countIdx = (countIdx + 1) % GIFT_COUNTS.size }
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -525,8 +549,8 @@ fun StickerSheet(
                         .background(
                             Brush.horizontalGradient(
                                 if (canSend && tab == 3) listOf(Color(0xFFB06BFF), Color(0xFF7B3DFF))
-                                else if (canSend) listOf(Color(0xFF1E90FF), Color(0xFF2563EB))
-                                else listOf(Color(0x661E90FF), Color(0x662563EB))
+                                else if (canSend) listOf(Color(0xFFFFD54A), Color(0xFFFFA000))
+                                else listOf(Color(0x55FFD54A), Color(0x55FFA000))
                             )
                         )
                         .clickable(enabled = canSend) {
@@ -534,7 +558,7 @@ fun StickerSheet(
                             if (tab == 3) onSendBag?.invoke(selBag, count, to) else onSend(stickerId(sel + 1), count, to)
                         },
                     contentAlignment = Alignment.Center
-                ) { Text("Send", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black) }
+                ) { Text("Send", color = if (tab == 3) Color.White else Color(0xFF4A2C00), fontSize = 17.sp, fontWeight = FontWeight.Black) }
             }
         }
     }

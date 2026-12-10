@@ -131,7 +131,7 @@ object AppConfigStore {
         private set
 
     private val main = Handler(Looper.getMainLooper())
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .build()

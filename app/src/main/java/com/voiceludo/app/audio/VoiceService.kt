@@ -47,6 +47,7 @@ class VoiceService : Service() {
     @Volatile private var musicRunning = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var wifiLockBg: WifiManager.WifiLock? = null
     private val main = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -203,6 +204,17 @@ class VoiceService : Service() {
             }
             if (!wl.isHeld) wl.acquire()
         } catch (_: Exception) {}
+        // LOW_LATENCY lock sirf app saamne (foreground) hone par asar karta hai; app background mein jaye to WiFi power-save
+        // mein chala jata aur packet der se aate (socket "toota" lagta, awaaz rukti). HIGH_PERF lock background mein bhi.
+        if (Build.VERSION.SDK_INT >= 29) try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            val wl2 = wifiLockBg ?: wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "voiceludo:voice-wifi-bg").also {
+                it.setReferenceCounted(false)
+                wifiLockBg = it
+            }
+            if (!wl2.isHeld) wl2.acquire()
+        } catch (_: Exception) {}
         main.removeCallbacks(refreshLocks)
         main.postDelayed(refreshLocks, 3 * 60 * 60 * 1000L)
     }
@@ -213,6 +225,8 @@ class VoiceService : Service() {
         wakeLock = null
         try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Exception) {}
         wifiLock = null
+        try { if (wifiLockBg?.isHeld == true) wifiLockBg?.release() } catch (_: Exception) {}
+        wifiLockBg = null
     }
 
     // ---------------- phone music capture ----------------

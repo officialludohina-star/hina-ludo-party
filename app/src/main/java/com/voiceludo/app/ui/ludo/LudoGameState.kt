@@ -336,10 +336,14 @@ class LudoGameState(
                     // Apni tap wali roll ki awaz tap par hi baj chuki hoti hai (rollDice()/buyExtraRoll()),
                     // taake server round-trip ka intezar na karna pade. Lekin DUSRE player ki roll (ya
                     // meri auto/timeout roll, jisme tap hua hi nahi) par koi awaz nahi aati thi — yahan bajti hai.
-                    if (c != myColor || android.os.SystemClock.elapsedRealtime() - lastLocalRollSoundAt > 3000L) {
+                    val sinceTap = android.os.SystemClock.elapsedRealtime() - lastLocalRollSoundAt
+                    if (c != myColor || sinceTap > 3000L) {
                         SoundManager.playDiceRoll()
                     }
-                    delay(GameTuning.diceRollMs.toLong())
+                    // Apni roll: dice tap karte hi ghoomna shuru ho jata hai (LudoGameScreen rollRequested) — server ke
+                    // jawab tak jitna waqt guzra utna kam ghoomta hai (kul waqt barabar, intezar mehsoos nahi hota).
+                    val rollMs = GameTuning.diceRollMs.toLong()
+                    delay(if (c == myColor && sinceTap in 0L..3000L) (rollMs - sinceTap).coerceAtLeast(160L) else rollMs)
                     isRolling.value = false
                     diceByColor[c] = e.value
                     diceSeq[c] = (diceSeq[c] ?: 0) + 1
@@ -430,12 +434,15 @@ class LudoGameState(
     // arrowPopToken set hota hai: canvas sirf destination cell par scale/alpha
     // pop karta hai, token ki position ko haath nahi lagata.
     private suspend fun arrowTeleport(key: String, to: Int, setPos: (Int) -> Unit) {
+        // NAYA: token TAIL par poora pohanch kar thori der rukta hai (saaf nazar aaye ke arrow par aaya),
+        // phir wahin chhota ho kar gayab, aur arrow ke aage (head / ghar ki line) par nikal aata hai.
+        delay(GameTuning.arrowTailPauseMs.toLong())
         arrowGlidingToken.value = key          // position tween band: token seedha (snap) apni nayi jagah par jata hai
         try {
-            delay(50)                           // pichli step ki tween poori ho jaye (token tail cell par poora aa jaye)
+            delay(30)
             SoundManager.playFirework()         // firework.mp3 — jump shuru hone par
             arrowVanishToken.value = key        // tail cell par chhota hoke gayab
-            delay(150)
+            delay(GameTuning.arrowVanishMs.toLong() + 20)
             setPos(to)                          // gayab hone ke dauran nayi cell par (nazar nahi aata)
             delay(60)
             arrowPopToken.value = key           // destination cell par pop-in (sirf scale/alpha, yard-glide nahi)
@@ -750,6 +757,11 @@ class LudoGameState(
         lastLocalRollSoundAt = android.os.SystemClock.elapsedRealtime()
         SoundManager.playDiceRoll()
         BackendClient.roll()
+        // Dice tap par hi ghoomne lagta hai; server ka jawab 5 sec tak na aaye (net gaya) to ghoomna band, button wapis
+        scope.launch {
+            delay(5000)
+            if (rollRequested.value) rollRequested.value = false
+        }
     }
 
     // ---- UI se call hota hai jab self kisi movable token par tap kare ----

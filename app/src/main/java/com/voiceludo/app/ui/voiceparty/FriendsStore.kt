@@ -166,6 +166,9 @@ object FriendsStore {
 
     fun lastText(gameId: Long): String = RoomCard.preview(thread(gameId).lastOrNull()?.text ?: "")
 
+    // Aakhri baat-cheet kab hui (phone ki chat ya server ka "at") — room share list mein jin se baat hui wo upar
+    fun lastChatAt(f: ServerMessage.FriendItem): Long = maxOf(thread(f.gameId).lastOrNull()?.at ?: 0L, f.at)
+
     // ---- DM chat screen ----
     fun openChat(gameId: Long) {
         openChatId = gameId
@@ -247,7 +250,7 @@ object FriendsStore {
                 saveThreads()
                 if (openChatId != msg.gameId) {
                     unread[msg.gameId] = unreadOf(msg.gameId) + 1
-                    toast("${msg.name}: ${RoomCard.preview(msg.text)}")
+                    // Neeche kaala toast ("Naam: message") ab NAHI — sirf Messages par unread ginti badhti hai
                 } else {
                     // Chat khuli hai: server ne +1 kiya tha, wapis 0 karwao
                     BackendClient.dmRead(msg.gameId)

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Network capture ki rok: app SIRF phone ke system certificates par bharosa karti hai.
+  HttpCanary / Packet Capture / Charles jaise tool apna "user" certificate install karwa kar HTTPS padhte hain —
+  wo certificate yahan bilkul nahi mana jata, is liye un ko game ki traffic khuli nahi milti.
+  (cleartext pehle jaisa: kuch purane http asset links ke liye.)
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

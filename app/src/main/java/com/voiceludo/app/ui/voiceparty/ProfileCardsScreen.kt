@@ -66,7 +66,8 @@ private class ProfileCardItem(val file: String, val title: String, val sub: Stri
 private val ProfileCardList = listOf(
     ProfileCardItem("starry", "Starry Promise", "Romantic night bridge — stars, floating hearts, glowing heart"),
     ProfileCardItem("cars", "Red Carpet Royale", "Red carpet supercars — rose petals, headlights, camera flashes"),
-    ProfileCardItem("butterfly", "Golden Butterfly", "Glowing butterfly — fluttering wings, fireflies, golden flowers")
+    ProfileCardItem("butterfly", "Golden Butterfly", "Glowing butterfly — fluttering wings, fireflies, golden flowers"),
+    ProfileCardItem("lionroyal", "Lion vs Tiger Royale", "Royal 5 only — fire lion & ice tiger roar at each other, flames, lightning, golden frame")
 )
 
 // Server ka card id ("card_starry") -> assets/profilecard ki file ("starry"); na mile to null

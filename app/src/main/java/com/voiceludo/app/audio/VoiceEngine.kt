@@ -367,7 +367,7 @@ object VoiceEngine {
     fun startMusic() {
         musicQueue.clear()
         musicOn = true
-        startCapture() // mic mute ho tab bhi frames bhejne wala loop chalna chahiye
+        startCapture() // loop chalta rahe (mic mute ho to music ke frames phenke jate hain — room tak nahi jate)
     }
 
     fun stopMusic() {
@@ -432,9 +432,10 @@ object VoiceEngine {
                         recording = false
                     }
                     if (musicOn) {
-                        // Mic band hai par music chal raha hai: sirf music frames (music ki apni ghadi se).
-                        val m = try { musicQueue.poll(40, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { break }
-                        if (m != null) enc.encode(m)?.let { sendOut(it) }
+                        // NAYA: mic MUTE hai to song room mein NAHI jata (sirf apne phone par bajta hai).
+                        // Music ke frames phenk dete hain — taake mic khulte hi purana jama hua gaana ek saath na nikle.
+                        musicQueue.clear()
+                        try { Thread.sleep(40) } catch (_: InterruptedException) { break }
                         continue
                     }
                     try { Thread.sleep(60) } catch (_: InterruptedException) { break }

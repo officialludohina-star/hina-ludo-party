@@ -814,6 +814,11 @@ private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Un
                             BackendClient.partyAdminGame(if (m.role == "admin") "admin_remove" else "admin_add", m.gameId)
                             pick = null
                         }) { Text(if (m.role == "admin") "Remove admin" else "Make admin") }
+                        // Deputy Owner: YouTube chala sakta hai (aam admin nahi) — party_deputy.go
+                        TextButton(onClick = {
+                            BackendClient.partyAdminGame(if (m.deputy) "deputy_remove" else "deputy_add", m.gameId)
+                            pick = null
+                        }) { Text(if (m.deputy) "Remove deputy owner" else "Make deputy owner") }
                     }
                     TextButton(onClick = { BackendClient.partyAdminGame("remove_member", m.gameId); pick = null }) { Text("Remove from club") }
                     TextButton(onClick = { BackendClient.partyAdminGame("block_member", m.gameId); pick = null }) { Text("Block from room") }
@@ -934,9 +939,11 @@ private fun StIconTile(res: Int) {
 // Saaf teer (Canvas) — "▶" akshar ki jagah
 @Composable
 private fun StChevron() {
-    Canvas(Modifier.size(9.dp, 14.dp)) {
-        val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); lineTo(size.width, size.height / 2f); lineTo(0f, size.height) }
-        drawPath(p, StAccent, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    // Bhara hua hara teer (screenshot jaisa), kone halke gol
+    Canvas(Modifier.size(13.dp, 17.dp)) {
+        val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); lineTo(size.width, size.height / 2f); lineTo(0f, size.height); close() }
+        drawPath(p, StAccent)
+        drawPath(p, StAccent, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
     }
 }
 
@@ -972,7 +979,7 @@ private fun StRow(title: String, hint: String? = null, value: String? = null, ar
     Row(
         rowBase.graphicsLayer { scaleX = sc; scaleY = sc }
             .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current) { SoundManager.playClick(); onClick() }
-            .let { m -> if (key != null) m.cfgOverride(key) else m }.padding(horizontal = 14.dp, vertical = 11.dp),
+            .let { m -> if (key != null) m.cfgOverride(key) else m }.padding(horizontal = 18.dp, vertical = 17.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon.isNotBlank()) {
@@ -983,16 +990,15 @@ private fun StRow(title: String, hint: String? = null, value: String? = null, ar
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(label, color = StText, fontSize = fs.sp, fontWeight = FontWeight.Black)
-            if (hint != null) Text(hint, color = StHint, fontSize = 12.sp, fontWeight = FontWeight.Bold, lineHeight = 14.sp)
+            Text(label, color = StText, fontSize = (fs + 1).sp, fontWeight = FontWeight.Black)
+            if (hint != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(hint, color = StHint, fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 17.sp)
+            }
         }
         if (value != null) {
-            Text(
-                value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF5ED8AE), Color(0xFF2FB386))))
-                    .padding(horizontal = 10.dp, vertical = 3.dp)
-            )
-            Spacer(Modifier.width(8.dp))
+            Text(value, color = StAccent, fontSize = 16.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.width(14.dp))
         }
         if (arrow) StChevron()
     }
@@ -1110,122 +1116,112 @@ fun RoomSettingsOverlay(navController: androidx.navigation.NavController, modifi
                     "ops" -> StOpsPage(info)
                     "keywords" -> StKeywordsPage(info)
                     else -> Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(22.dp)
                     ) {
-                        // ---- Room card: DP + name + announcement ----
-                        StSection("ROOM INFO")
+                        // ---- Room card (screenshot jaisa): baayen DP + pencil | khadi dash lakeer | naam ▶ / dash / announcement ▶ ----
                         StCard {
-                            Box(Modifier.fillMaxWidth()) {
-                            // peeche room ki apni photo (halki) + upar se roshni — card zinda lagta hai
-                            if (info.avatar.isNotBlank()) com.voiceludo.app.ui.common.AsyncImage(
-                                model = absAvatarUrl(info.avatar), contentDescription = null,
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                modifier = Modifier.matchParentSize().alpha(0.14f)
-                            )
-                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x00FFFFFF), Color(0xCCFFFFFF)))))
-                            Row(Modifier.fillMaxWidth().padding(14.dp)) {
-                                Box(Modifier.clickable { SoundManager.playClick(); onEditPhoto() }) {
-                                    // DP par sunehri kinari + saaya
-                                    Box(
-                                        Modifier.shadow(6.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
-                                            .border(2.5.dp, Brush.linearGradient(listOf(Color(0xFFFFF3B0), Color(0xFFE0A100), Color(0xFFFFE27A))), RoundedCornerShape(14.dp))
-                                            .padding(2.5.dp)
-                                    ) { RoomDpImage(info.avatar, 84.dp, 12.dp) }
+                            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(start = 18.dp, top = 16.dp, bottom = 16.dp, end = 0.dp)) {
+                                Box(
+                                    Modifier.align(Alignment.CenterVertically).clickable { SoundManager.playClick(); onEditPhoto() }
+                                ) {
+                                    Box(Modifier.shadow(4.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))) {
+                                        RoomDpImage(info.avatar, 112.dp, 16.dp)
+                                    }
                                     androidx.compose.foundation.Image(
                                         painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.pn_pencil_badge), contentDescription = "Edit",
-                                        modifier = Modifier.align(Alignment.BottomEnd).size(34.dp)
+                                        modifier = Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 8.dp).size(40.dp)
                                     )
                                 }
-                                Spacer(Modifier.width(14.dp))
+                                Spacer(Modifier.width(22.dp))
+                                // khadi dash wali lakeer
+                                Canvas(Modifier.width(2.dp).fillMaxHeight()) {
+                                    drawLine(
+                                        StDivider, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), strokeWidth = 2f,
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                                    )
+                                }
                                 Column(Modifier.weight(1f)) {
-                                    StCaption("rmSetRowName", "Room Name")
                                     Row(
-                                        Modifier.fillMaxWidth().clickable { needOwner { dlg = "name" } }.padding(vertical = 4.dp),
+                                        Modifier.fillMaxWidth().clickable { SoundManager.playClick(); needOwner { dlg = "name" } }
+                                            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            info.name, color = StText, fontSize = 20.sp, fontWeight = FontWeight.Black,
+                                            info.name, color = StText, fontSize = 18.sp, fontWeight = FontWeight.Black,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                                         )
+                                        Spacer(Modifier.width(10.dp))
                                         StChevron()
                                     }
-                                    RsDivider(Modifier.padding(vertical = 8.dp), color = StDivider)
-                                    StCaption("rmSetRowAnn", "Room Announcement")
+                                    RsDivider(Modifier.padding(start = 18.dp, end = 18.dp), color = StDivider)
                                     Row(
-                                        Modifier.fillMaxWidth().clickable { needAdmin { dlg = "ann" } },
-                                        verticalAlignment = Alignment.Top
+                                        Modifier.fillMaxWidth().clickable { SoundManager.playClick(); needAdmin { dlg = "ann" } }
+                                            .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
                                             info.announcement.ifBlank { "Add your room announcement here." },
-                                            color = StHint, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                            color = StHint, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 21.sp,
                                             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                                         )
+                                        Spacer(Modifier.width(10.dp))
                                         StChevron()
                                     }
                                 }
-                            }
                             }
                         }
 
                         // ---- Mic Permission (+ Mic Settings: sirf un rooms mein jin ke liye 10 mic available hain) ----
-                        StSection("PERMISSIONS")
                         StCard {
-                            StRow("Mic Permission", value = rsPermLabel(info.micPerm), key = "rmSetRowMicPerm", iconRes = com.voiceludo.app.R.drawable.rm_menu_micmode) { needAdmin { dlg = "mic" } }
-                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
-                            StRow("Messaging Restrictions", hint = "Set messaging restrictions for the room", iconRes = com.voiceludo.app.R.drawable.uc_ic_message) { needAdmin { dlg = "msg" } }
-                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
-                            StRow("Keyword Blocking", hint = "Messages containing blocked keywords will be hidden in the room", iconRes = com.voiceludo.app.R.drawable.uc_ic_mention) { needAdmin { page = "keywords" } }
+                            StRow("Mic Permission", value = rsPermLabel(info.micPerm), key = "rmSetRowMicPerm") { needAdmin { dlg = "mic" } }
+                            RsDivider(Modifier.padding(horizontal = 18.dp), color = StDivider)
+                            StRow("Messaging Restrictions", hint = "Set messaging restrictions for the room") { needAdmin { dlg = "msg" } }
+                            RsDivider(Modifier.padding(horizontal = 18.dp), color = StDivider)
+                            StRow("Keyword Blocking", hint = "Messages containing blocked keywords will be hidden in the room") { needAdmin { page = "keywords" } }
                         }
 
                         // ---- Admin / Fee ----
-                        StSection("MANAGEMENT")
                         StCard {
-                            StRow("Admin Permission", key = "rmSetRowAdmin", iconRes = com.voiceludo.app.R.drawable.uc_ic_setrole) { needOwner { page = "admins" } }
-                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
+                            StRow("Admin Permission", key = "rmSetRowAdmin") { needOwner { page = "admins" } }
+                            RsDivider(Modifier.padding(horizontal = 18.dp), color = StDivider)
                             if (com.voiceludo.app.ui.common.cfgVisible("rmSetRowFee")) Row(
                                 Modifier.fillMaxWidth().clickable { SoundManager.playClick(); needOwner { dlg = "fee" } }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(horizontal = 18.dp, vertical = 17.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 com.voiceludo.app.ui.common.cfgImage("rmSetRowFee").let { ic ->
                                     if (ic.isNotBlank()) {
                                         com.voiceludo.app.ui.common.RemoteArt(ic, Modifier.size(32.dp), androidx.compose.ui.layout.ContentScale.Fit)
-                                    } else StIconTile(com.voiceludo.app.R.drawable.tier_gem)
-                                    Spacer(Modifier.width(12.dp))
+                                        Spacer(Modifier.width(12.dp))
+                                    }
                                 }
                                 Text(
                                     com.voiceludo.app.ui.common.cfgLabel("rmSetRowFee", "Membership Fee"), color = StText,
-                                    fontSize = com.voiceludo.app.ui.common.cfgFont("rmSetRowFee", 15).sp,
+                                    fontSize = (com.voiceludo.app.ui.common.cfgFont("rmSetRowFee", 15) + 1).sp,
                                     fontWeight = FontWeight.Black, modifier = Modifier.weight(1f)
                                 )
-                                IconText("\uD83D\uDC8E ${info.fee}", color = Color(0xFF1CA7E8), fontSize = 15.sp, fontWeight = FontWeight.Black)
-                                Spacer(Modifier.width(8.dp))
+                                IconText("\uD83D\uDC8E ${info.fee}", color = Color(0xFF1CA7E8), fontSize = 17.sp, fontWeight = FontWeight.Black)
+                                Spacer(Modifier.width(14.dp))
                                 StChevron()
                             }
                         }
 
                         // ---- Members tools ----
-                        StSection("MEMBERS")
                         StCard {
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                StIconTile(com.voiceludo.app.R.drawable.tier_info_clean)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("Auto Remove Inactive Members", color = StText, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                                    Text(if (info.autoRemove) "On" else "Off", color = StHint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
+                                Text("Auto Remove Inactive Members", color = StText, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
                                 StToggle(info.autoRemove) { on -> needOwner { BackendClient.partyAdminFlag("auto_remove", on) } }
                             }
-                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
-                            StRow("Remove Members", key = "rmSetRowRemove", iconRes = com.voiceludo.app.R.drawable.uc_ic_remove) { needAdmin { page = "remove" } }
-                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
-                            StRow("Room Entry Blocked List", key = "rmSetRowBlocked", iconRes = com.voiceludo.app.R.drawable.uc_ic_ban) { needAdmin { page = "blocked" } }
-                            RsDivider(Modifier.padding(horizontal = 16.dp), color = StDivider)
-                            StRow("Operation Records", key = "rmSetRowOps", iconRes = com.voiceludo.app.R.drawable.tier_info_rank) { needAdmin { page = "ops" } }
+                            RsDivider(Modifier.padding(horizontal = 18.dp), color = StDivider)
+                            StRow("Remove Members", key = "rmSetRowRemove") { needAdmin { page = "remove" } }
+                            RsDivider(Modifier.padding(horizontal = 18.dp), color = StDivider)
+                            StRow("Room Entry Blocked List", key = "rmSetRowBlocked") { needAdmin { page = "blocked" } }
+                            RsDivider(Modifier.padding(horizontal = 18.dp), color = StDivider)
+                            StRow("Operation Records", key = "rmSetRowOps") { needAdmin { page = "ops" } }
                         }
                         Spacer(Modifier.height(10.dp))
                     }
@@ -1352,14 +1348,22 @@ private fun StAdminsPage(info: ServerMessage.PartyInfo) {
     val list = info.members.filter { it.role != "owner" }
     StPageBox {
         Text(
-            "Admins can edit the announcement, mic rules, and remove, kick or ban members.",
+            "Admins can edit the announcement, mic rules, and remove, kick or ban members. Deputy Owner \uD83D\uDC51 = admin who can also play YouTube.",
             color = StHint, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(14.dp)
         )
         if (list.isEmpty()) StEmpty("No members yet — members can join from the Profile tab")
         LazyColumn(Modifier.fillMaxSize()) {
             items(list) { m ->
-                StListRow(m.avatar, m.name, if (m.role == "admin") "Admin \u2B50  \u2022  ID:${m.gameId}" else "ID:${m.gameId}", m.gameId) {
-                    if (m.role == "admin") StSmallButton("Remove admin", danger = true) { BackendClient.partyAdminGame("admin_remove", m.gameId) }
+                StListRow(m.avatar, m.name, if (m.deputy) "Deputy Owner \uD83D\uDC51  \u2022  ID:${m.gameId}" else if (m.role == "admin") "Admin \u2B50  \u2022  ID:${m.gameId}" else "ID:${m.gameId}", m.gameId) {
+                    if (m.role == "admin") {
+                        // Owner hi deputy bana sakta hai (YouTube ka haq)
+                        if (info.isOwner || PartyStore.state?.isOfficial == true) {
+                            if (m.deputy) StSmallButton("Remove deputy", danger = true) { BackendClient.partyAdminGame("deputy_remove", m.gameId) }
+                            else StSmallButton("Deputy") { BackendClient.partyAdminGame("deputy_add", m.gameId) }
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        StSmallButton("Remove admin", danger = true) { BackendClient.partyAdminGame("admin_remove", m.gameId) }
+                    }
                     else StSmallButton("Make admin") { BackendClient.partyAdminGame("admin_add", m.gameId) }
                 }
             }
