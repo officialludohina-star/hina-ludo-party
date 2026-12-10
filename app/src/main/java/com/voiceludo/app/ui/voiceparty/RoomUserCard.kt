@@ -95,6 +95,7 @@ private fun UcPill(text: String, modifier: Modifier = Modifier, gold: Boolean = 
 
 private fun roleLabel(role: String): String = when (role) {
     "owner" -> "Owner"
+    "deputy" -> "Deputy Owner"
     "admin" -> "Admin"
     "member" -> "Member"
     else -> "Guest"
@@ -102,6 +103,7 @@ private fun roleLabel(role: String): String = when (role) {
 
 private fun roleChipRes(role: String): Int = when (role) {
     "owner" -> R.drawable.uc_chip_owner
+    "deputy" -> R.drawable.uc_chip_deputy
     "admin" -> R.drawable.uc_chip_admin
     "member" -> R.drawable.uc_chip_member
     else -> R.drawable.uc_chip_guest
@@ -109,6 +111,7 @@ private fun roleChipRes(role: String): Int = when (role) {
 
 private fun roleIconRes(role: String): Int = when (role) {
     "owner" -> R.drawable.uc_role_owner
+    "deputy" -> R.drawable.uc_role_deputy
     "admin" -> R.drawable.uc_role_admin
     "member" -> R.drawable.uc_role_member
     else -> R.drawable.uc_role_guest
@@ -116,6 +119,7 @@ private fun roleIconRes(role: String): Int = when (role) {
 
 private fun roleColor(role: String): Color = when (role) {
     "owner" -> Color(0xFFFFC21A)
+    "deputy" -> Color(0xFF4FB8FF)
     "admin" -> Color(0xFF3FD3FF)
     "member" -> Color(0xFF3FE0B0)
     else -> Color(0xFFB8B8D8)
@@ -146,12 +150,14 @@ internal fun RoomUserCardSheet(
     val iAmOwner = st?.isOwner == true
     val iAmOfficial = st?.isOfficial == true // Official: kisi bhi room mein owner jaisa (admin par bhi tools)
     // Apni card par role hamesha asli (is room mein meri haisiyat): Owner > Admin > Member > Guest
-    val shownRole = if (isSelf) when {
+    val baseRole = if (isSelf) when {
         iAmOwner -> "owner"
         iAmAdmin -> "admin"
         st?.isMember == true -> "member"
         else -> "guest"
     } else user.role
+    // Deputy Owner (server: role "admin" + deputy) — card par "Deputy Owner" likha aata hai, "Admin" nahi
+    val shownRole = if (baseRole == "admin" && user.deputy) "deputy" else baseRole
     val canManage = iAmAdmin && !isSelf && user.role != "owner" && (user.role != "admin" || iAmOwner || iAmOfficial)
     var confirm by remember { mutableStateOf("") } // "" | kick2h | kick1y | ban | admin_add | admin_remove
     var showKickChoice by remember { mutableStateOf(false) }

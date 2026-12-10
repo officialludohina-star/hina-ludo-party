@@ -277,6 +277,7 @@ private fun SvgWebArt(url: String, modifier: Modifier, cover: Boolean) {
             factory = { ctx ->
                 WebView(ctx).apply {
                     holder[0] = this
+                    makeSafeAnimView() // renderer gire to app crash na ho
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     isVerticalScrollBarEnabled = false
                     isHorizontalScrollBarEnabled = false

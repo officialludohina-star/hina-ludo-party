@@ -259,6 +259,7 @@ internal fun AssetSvgAnim(path: String, modifier: Modifier, cover: Boolean = fal
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 android.webkit.WebView(ctx).apply {
+                    webViewClient = com.voiceludo.app.ui.common.SafeWebViewClient() // renderer gire to app crash na ho
                     layoutParams = android.view.ViewGroup.LayoutParams(
                         android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                         android.view.ViewGroup.LayoutParams.MATCH_PARENT

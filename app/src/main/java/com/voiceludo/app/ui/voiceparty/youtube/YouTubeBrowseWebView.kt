@@ -86,7 +86,7 @@ internal fun createYouTubeBrowseWebView(context: Context, onPick: (String) -> Un
         settings.setSupportZoom(false)
         settings.builtInZoomControls = false
         webChromeClient = WebChromeClient()
-        webViewClient = object : WebViewClient() {
+        webViewClient = object : com.voiceludo.app.ui.common.SafeWebViewClient() { // renderer gire to app crash na ho
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return true
                 if (uri.host.orEmpty() !in ALLOWED_HOSTS) return true   // bahar ka link: band

@@ -38,11 +38,10 @@ import com.voiceludo.app.net.ServerMessage
 // Room ke bots (server ke nakli users) ki game ID hamesha is se upar hoti hai (backend: isPartyBotID).
 internal fun isRoomBotId(gameId: Long): Boolean = gameId > 9_000_000_000L
 
-// Room ki upar wali DP patti: sirf asal log, sab se pehle meri apni ID, phir baaki (server ki tarteeb: owner, phir join ki tarteeb).
-internal fun roomTopUsers(users: List<ServerMessage.PartyUser>, max: Int = 4): List<ServerMessage.PartyUser> {
-    val me = BackendClient.gameId
-    return users.filter { !isRoomBotId(it.gameId) }.sortedBy { if (it.gameId == me) 0 else 1 }.take(max)
-}
+// Room ki upar wali DP patti: sirf asal log, SERVER ki tarteeb mein — Owner sab se pehle, phir Royal wale (bada Royal
+// pehle), phir Deputy / Admin, phir jo pehle aaya. (Pehle apni ID sab se aage aa jati thi — ab nahi, owner pehle.)
+internal fun roomTopUsers(users: List<ServerMessage.PartyUser>, max: Int = 4): List<ServerMessage.PartyUser> =
+    users.filter { !isRoomBotId(it.gameId) }.take(max)
 
 // Users ki poori list (user-count icon par tap): meri ID sab se upar, phir baaki sab (asal log pehle, bots aakhir mein).
 internal fun roomAllUsers(users: List<ServerMessage.PartyUser>): List<ServerMessage.PartyUser> {
@@ -96,7 +95,7 @@ internal fun RoomUsersSheet(
                             )
                             if (!isRoomBotId(u.gameId)) GameIdLabel(u.gameId, 12.sp, Color(0xFFB9BCE8), FontWeight.Normal)
                         }
-                        val rt = roleText(u.role)
+                        val rt = if (u.role == "admin" && u.deputy) "Deputy Owner" else roleText(u.role)
                         if (rt.isNotEmpty()) {
                             Text(
                                 rt, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black,

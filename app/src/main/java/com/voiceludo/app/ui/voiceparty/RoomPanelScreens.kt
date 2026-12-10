@@ -767,7 +767,7 @@ private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Un
                             }
                         }
                         // Role icon: owner (purple) / admin (peela) / member (hara) — har role ka apna icon
-                        val roleIcon = when (m.role) {
+                        val roleIcon = if (m.role == "admin" && m.deputy) com.voiceludo.app.R.drawable.uc_role_deputy else when (m.role) {
                             "owner" -> com.voiceludo.app.R.drawable.pn_member_star
                             "admin" -> com.voiceludo.app.R.drawable.uc_role_admin
                             "member" -> com.voiceludo.app.R.drawable.uc_role_member
@@ -777,6 +777,14 @@ private fun RsMembersTab(info: ServerMessage.PartyInfo, onOpenSettings: () -> Un
                             androidx.compose.foundation.Image(
                                 painter = androidx.compose.ui.res.painterResource(roleIcon),
                                 contentDescription = m.role, modifier = Modifier.height(24.dp)
+                            )
+                        }
+                        if (m.role == "admin" && m.deputy) {
+                            // Deputy Owner ka saaf nishan (sirf "admin" icon nahi)
+                            Spacer(Modifier.width(4.dp))
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(com.voiceludo.app.R.drawable.uc_chip_deputy),
+                                contentDescription = "Deputy Owner", modifier = Modifier.height(20.dp)
                             )
                         }
                         if (canManage) {

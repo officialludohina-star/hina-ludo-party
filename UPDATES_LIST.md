@@ -570,3 +570,38 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
 ## Deputy Owner room type se + room naam chalta hua (2026-12-10)
 - Server party_tier.go / party_deputy.go: Deputy Owner — Standard, Superior, Deluxe = 0 (nahi laga sakte), Premier (40,000) = 1, Suite = 3, Villa = 3.
 - App PartyScreens.kt: room ka lamba naam upar patti par chalta hai (marquee) taake poora padha jaye.
+
+## Crash fix + halki animation + Eagle HD (2026-12-10)
+- NAYA ui/common/SafeWebView.kt: WebView ka renderer gire (memory kam) to POORI APP band hoti thi — ab sirf wo animation hat-ti hai (onRenderProcessGone). Laga: EntryEffectsScreen (SVG/banner/profile card), RoyalVehiclesScreen (gaadi/baaz), ConfigScreens, YouTube browse.
+- assets/vehicle/fire_eagle.svg v6: mix-blend-mode hata (phone par bhaari), aag kam layers, par POORI resolution (Full HD), zoom 1.65 (dhundla nahi).
+- assets/vehicle/red_supercar.svg: chalti blur, glow filter, blend-mode hata (halki).
+
+## Eagle v7 (pyari animation) + Red Supercar Royal 3-5 likha (2026-12-10)
+- fire_eagle.svg v7: aaram se jhoolta (bank), dheere bade par (1 sec), halka tairna, peeche sunehra gol halo dhadakta, aas paas chamakte sitare.
+- RoyalVehiclesScreen.kt: Red Supercar par "Royal 3, 4 & 5" likha.
+
+## Entry kat-ti nahi (qataar) (2026-12-10)
+- PartyScreens.kt: "entered the room" patti aur gaadi / baaz ab QATAAR mein — chalti entry poori hoti hai, phir agli (pehle naya banda aate hi purani beech mein kat jati thi). Zyada log ek saath: patti 3 sec.
+- RoyalVehiclesScreen.kt: gaadi / baaz screen par poora waqt + load ki der (7.8 sec, laal gaadi 8.8 sec) — aakhir nahi kat-ta.
+
+## Deputy Owner ka naam dikhe (2026-12-10)
+- RoomUserCard.kt: deputy ke card par "Deputy Owner" chip (neela) + neela icon — "Admin" nahi.
+- RoomUsersList.kt: users list mein "Deputy Owner".
+- RoomPanelScreens.kt: members list mein neela icon + "Deputy Owner" chip.
+- res/drawable-nodpi/uc_chip_deputy.png, uc_role_deputy.png (naye).
+
+## Room ki upar DP patti ki tarteeb (2026-12-10)
+- Server party.go: Owner sab se pehle -> Royal wale (Royal 5 > 4 > ... > 1) -> Deputy Owner -> Admin -> baaqi (jo pehle aaya) -> bots.
+- App RoomUsersList.kt: upar ki patti ab server ki tarteeb mein (pehle apni ID sab se aage aati thi).
+
+## Likhte waqt khud naam na aaye (2026-12-10)
+- PartyScreens.kt: gaadi / baaz par tap se @naam band (wo screen ke beech, keyboard khulne par message box ke upar aa jati thi — likhte waqt naam khud aa jata tha). Naam sirf "entered the room" patti par tap se.
+
+## PK points panel ke upar na aayen (2026-12-10)
+- PartyScreens.kt: PK Battle ke points (laal / neele pill) ab sirf room par — room Profile / Settings / Members, gift sheet, user card ya koi bhi panel khula ho to chhup jate hain.
+
+## Message mein @naam bhi chamakta (2026-12-10)
+- PartyScreens.kt: chat message ke andar Royal "Shining" wale ka @naam ab sunehra + narangi roshni (upar naam jaisa). Emoji wale naam (\uFE0F farq) bhi ab pakde jate hain.
+
+## Google login fix (2026-12-10)
+- app/proguard-rules.pro: Credential Manager ke keep rules — R8 Play Services provider hata deta tha ("getCredentialAsync no provider dependencies found").

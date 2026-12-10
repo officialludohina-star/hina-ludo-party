@@ -80,3 +80,16 @@
 
 # ---- Background service (manifest se auto-keep hota hai, phir bhi mehfooz) ----
 -keep class com.voiceludo.app.audio.VoiceService { *; }
+
+# ---- Google login (Credential Manager) ----
+# R8 (isMinifyEnabled = true) Play Services wala provider class hata deta tha (wo reflection se load hota hai) ->
+# "getCredentialAsync no provider dependencies found". Ye rules Android ki official docs wale hain.
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** {
+  *;
+}
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class com.google.android.gms.auth.api.identity.** { *; }
+-dontwarn androidx.credentials.**
+-dontwarn com.google.android.libraries.identity.googleid.**

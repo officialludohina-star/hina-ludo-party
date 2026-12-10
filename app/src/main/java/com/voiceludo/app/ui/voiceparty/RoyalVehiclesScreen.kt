@@ -79,12 +79,16 @@ private val VehicleList = listOf(
     VehicleItem("gold_supercar", "Gold Supercar", "Speeds in, hard brake with tyre smoke & sparks, headlight flash"),
     VehicleItem("flaming_supercar", "Flaming Supercar", "A flaming supercar roars in and arrives with a blaze", svga = true),
     VehicleItem("fire_eagle", "Fire Eagle", "Royal 5 only — a blazing eagle swoops in with burning wings, a fire blast & a close-up of its eyes", tall = true),
-    VehicleItem("red_supercar", "Red Supercar", "Royal 3+ only — a red supercar drifts in with rose petals, headlight flash & speed trails", ar = 1536f / 1024f)
+    VehicleItem("red_supercar", "Red Supercar", "Royal 3, 4 & 5 — a red supercar drifts in with rose petals, headlight flash & speed trails", ar = 1536f / 1024f)
 )
 
 // Room mein gaadi kitni der screen par rahe (ms): SVGA ~2.6 sec ki hai, SVG 6 sec ki
+// Kitni der screen par: SVG ka poora chakkar + WebView ke load ki der (bhaari SVG 0.5-1.5 sec mein khulti hai) —
+// pehle 7.2 sec tha, 7 sec wali laal gaadi ka aakhri hissa kat jata tha.
 internal fun vehicleShowMs(file: String): Long =
-    if (VehicleList.firstOrNull { it.file == file }?.svga == true) 3600L else 7200L
+    if (VehicleList.firstOrNull { it.file == file }?.svga == true) 3600L
+    else if (file == "red_supercar") 8800L
+    else 7800L
 
 // assets/ ki .svga file: once = true -> sirf EK baar chale aur khatam hote hi saaf (gaadi nikal gayi); false -> loop mein
 @Composable
@@ -142,6 +146,7 @@ internal fun PassThroughSvgOverlay(path: String) {
             "#s{position:fixed;left:0;top:0;right:0;bottom:0}#s svg{display:block;width:100%;height:100%}</style></head>" +
             "<body><div id=\"s\">$svg</div></body></html>"
         val wv = android.webkit.WebView(ctx).apply {
+            webViewClient = com.voiceludo.app.ui.common.SafeWebViewClient() // renderer gire to app crash na ho
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false

@@ -1918,22 +1918,53 @@ fun PartyRoomScreen(navController: NavController) {
 
     // Koi bhi room mein aaye to 3 sec ke liye chat ke upar "entered the room" effect
     val joinBanner = PartyStore.joinBanner
+    // NAYA: entry QATAAR (queue) mein — pehle koi aur aa jata to chalti patti / gaadi / baaz beech mein KAT jati thi aur
+    // naya shuru ho jata tha ("entry chal rahi hoti hai, cut ho jati hai, phir baaz aata hai"). Ab har entry POORI chalti hai,
+    // phir agli. Bahut log ek saath aayen to patti chhoti (3 sec) ho jati hai; qataar 6 se lambi ho to purani chhod di jati hai.
+    val stripQueue = remember { mutableStateListOf<PartyJoinBanner>() }
+    val vehQueue = remember { mutableStateListOf<Triple<String, Long, String>>() } // (file, seq, naam)
     LaunchedEffect(joinBanner) {
         // Keep ke baad wapas aane par purani (pehle ki) patti dobara nahi — sirf nayi entry par
         if (joinBanner != null && joinBanner.seq != staleBannerSeq) {
             val vf = vehicleFileOf(com.voiceludo.app.net.SoonStore.vehicleOf(joinBanner.gameId))
-            vf?.let { f ->
-                vehicleOn = f; vehicleSeq = joinBanner.seq; vehicleName = joinBanner.name
+            if (vf != null && vehQueue.none { it.second == joinBanner.seq }) {
+                if (vehQueue.size >= 6) vehQueue.removeAt(1.coerceAtMost(vehQueue.size - 1)) // chalti wali (0) kabhi nahi hat-ti
+                vehQueue.add(Triple(vf, joinBanner.seq, joinBanner.name))
             }
             // User ne jo entry lagayi hai SIRF wahi: gaadi lagi ho to saath mein default "entered the room" patti nahi.
             // (Entry Effects se khud koi banner chuna ho to wo gaadi ke saath bhi chalta hai.)
             val chosenFx = com.voiceludo.app.net.EntryFxStore.fxOf(joinBanner.gameId)
-            if (vf == null || chosenFx.isNotBlank()) {
-                stripBanner = joinBanner
-                stripOn = true
-                delay(5000) // 5 sec: aaram se tap kar ke @naam likh sakein
-                stripOn = false
+            if ((vf == null || chosenFx.isNotBlank()) && stripQueue.none { it.seq == joinBanner.seq }) {
+                if (stripQueue.size >= 6) stripQueue.removeAt(1.coerceAtMost(stripQueue.size - 1))
+                stripQueue.add(joinBanner)
             }
+        }
+    }
+    // Patti chalane wala: ek waqt mein ek, poori (5 sec; qataar ho to 3 sec), phir agli
+    LaunchedEffect(Unit) {
+        while (true) {
+            val b = stripQueue.firstOrNull()
+            if (b == null) { delay(120); continue }
+            stripBanner = b
+            stripOn = true
+            delay(if (stripQueue.size > 1) 3000L else 5000L) // 5 sec: aaram se tap kar ke @naam likh sakein
+            stripOn = false
+            delay(400) // patti ke jaane ki animation poori ho
+            if (stripQueue.isNotEmpty()) stripQueue.removeAt(0)
+        }
+    }
+    // Gaadi / baaz chalane wala: chalti entry POORI khatam ho (SVG ka poora waqt + load), tab agli
+    LaunchedEffect(Unit) {
+        while (true) {
+            val v = vehQueue.firstOrNull()
+            if (v == null) { delay(120); continue }
+            vehicleName = v.third
+            vehicleSeq = v.second
+            vehicleOn = v.first
+            delay(vehicleShowMs(v.first))
+            vehicleOn = ""
+            delay(350)
+            if (vehQueue.isNotEmpty()) vehQueue.removeAt(0)
         }
     }
 
@@ -2835,8 +2866,12 @@ fun PartyRoomScreen(navController: NavController) {
         // Magic Card laga: sab ke saamne bada card (kaun sa, kis ne kis par, 10 min), ~3.5 sec
         MagicAnnounceOverlay()
         GiftBannerOverlay(PartyStore.bannerQueue, topPx = chatTopPx)
-        // PK Battle ke score pill sab animation / sticker / banner ke upar — hamesha nazar aayein
-        PkPillTopLayer()
+        // PK Battle ke score pill sab animation / sticker / banner ke upar — lekin koi panel / sheet / card khula ho
+        // (room Profile / Settings / Members, gift sheet, user card waghera) to NAHI — pehle wo panel ke upar bhi aa jate the.
+        val anyPanelOpen = showPanel || showSettings || showUsers || showGifts || showInfo || showUpgrade || showThemes ||
+            showMusic || showGames || showGs || showPk || showYt || showActivity || showShare || showTrophy || showRoomLock ||
+            showEmoji || showChatStickers || cardUser != null
+        if (!anyPanelOpen) PkPillTopLayer()
         // Magic Card picker (user card se khulta hai) — poori screen par neeche se sheet
         MagicCardPickerHost()
         if (showChatStickers) {
@@ -2942,16 +2977,11 @@ fun PartyRoomScreen(navController: NavController) {
         // Royal Vehicle ki entry: screen ke beech poori chaurai mein gaadi + naam (~6.5 sec, phir khud hat jati hai)
         if (vehicleOn.isNotBlank()) {
             key(vehicleSeq) {
-                VehicleRoomEntry(vehicleOn, vehicleName, Modifier.align(Alignment.Center)) {
-                    SoundManager.playClick(); mentionName(vehicleName) // gaadi / baaz wali entry par tap = @naam
-                }
+                // Gaadi / baaz par tap se @naam BAND: wo screen ke beech mein hoti hai aur keyboard khula ho to message box /
+                // send button ke upar aa jati thi — likhte waqt khud naam aa jata tha. Naam sirf "entered the room" PATTI par tap se.
+                VehicleRoomEntry(vehicleOn, vehicleName, Modifier.align(Alignment.Center), onTap = null)
             }
-            LaunchedEffect(vehicleSeq) {
-                // Gaadi ab sirf EK baar chalti hai (SVG once mode, aakhir mein ruk jati hai) — dobara screen par nahi aati.
-                // Thora lamba intezar taake WebView ke load hone ki der se gaadi ka nikalna na kate.
-                delay(vehicleShowMs(vehicleOn)) // SVG 7.2 sec, SVGA gaadi 3.6 sec
-                vehicleOn = ""
-            }
+            // (Kab hat-na hai: upar wala qataar chalane wala LaunchedEffect — poora waqt chal kar hi hat-ta hai)
         }
         // Room Activity: room mein aate hi (ya nayi activity lagte hi) neeche photo wala card ~8 sec; tap = poori activity
         // (Neeche wala popup card band — activity ab chat ke andar card ki tarah aati hai: RoomActivityChatCard)
@@ -4470,14 +4500,19 @@ private fun ChatBodyText(
         val found = ArrayList<Triple<Int, Int, ServerMessage.PartyUser>>()
         // lamba naam pehle, taa-ke "@Ali Khan" aur "@Ali" mein sahi wala mile
         users.filter { it.name.isNotBlank() }.sortedByDescending { it.name.length }.forEach { u ->
-            val tag = "@" + u.name
-            var from = 0
-            while (true) {
-                val i = line.text.indexOf(tag, from)
-                if (i < 0) break
-                val end = i + tag.length
+            // Emoji wale naam (💗GUDIYA💗): keyboard kabhi "\uFE0F" (emoji ka chhupa nishan) jod / hata deta hai — is liye
+            // har harf ke baad wo nishan optional maan kar dhoondte hain (pehle aise naam pakde nahi jate the, saada safed rehte)
+            val pat = buildString {
+                append(java.util.regex.Pattern.quote("@"))
+                u.name.codePoints().forEach { cp ->
+                    if (cp != 0xFE0F) { append(java.util.regex.Pattern.quote(String(Character.toChars(cp)))); append("\uFE0F?") }
+                }
+            }
+            val rx = try { Regex(pat) } catch (_: Throwable) { null }
+            rx?.findAll(line.text)?.forEach { m ->
+                val i = m.range.first
+                val end = m.range.last + 1
                 if (found.none { it.first < end && i < it.second }) found.add(Triple(i, end, u))
-                from = end
             }
         }
         found.sortedBy { it.first }
@@ -4500,8 +4535,16 @@ private fun ChatBodyText(
                 appendWithFaces(line.text.substring(cur, a), inline, faceSize)
                 // Jise mention kiya gaya uske phone par uska naam peeli patti (background) mein alag dikhta hai
                 val me = myGid != 0L && mentions.firstOrNull { it.first == a }?.third?.gameId == myGid
+                // Royal "Shining Nickname" wale ka @naam message ke andar bhi WAISA hi chamakta (sunehra + narangi roshni),
+                // jaisa upar uska naam likha hota hai
+                val mu = mentions.firstOrNull { it.first == a }?.third
+                val shiningMention = mu != null && RoyalStore.levelHas(mu.royal, "shining")
                 pushStyle(
                     if (me) androidx.compose.ui.text.SpanStyle(color = Color(0xFF3A2A00), background = Color(0xFFFFD84A), fontWeight = FontWeight.Black)
+                    else if (shiningMention) androidx.compose.ui.text.SpanStyle(
+                        color = Color(0xFFFFE066), fontWeight = FontWeight.Black,
+                        shadow = androidx.compose.ui.graphics.Shadow(Color(0xFFFF9800), androidx.compose.ui.geometry.Offset(0f, 0f), 10f)
+                    )
                     else androidx.compose.ui.text.SpanStyle(color = Color(0xFFFFD84A), fontWeight = FontWeight.Black)
                 )
                 val spanStart = length
