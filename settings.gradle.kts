@@ -6,7 +6,8 @@ pluginManagement {
     }
     plugins {
         id("com.android.application") version "8.9.1"
-        id("org.jetbrains.kotlin.android") version "1.9.24"
+        id("org.jetbrains.kotlin.android") version "2.1.0"
+        id("org.jetbrains.kotlin.plugin.compose") version "2.1.0"
         id("com.google.gms.google-services") version "4.4.2"
     }
 }
