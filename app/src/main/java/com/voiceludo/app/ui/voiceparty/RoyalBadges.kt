@@ -46,7 +46,7 @@ fun SvgaAssetBadge(asset: String, size: Dp, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SvgaViewBadge(asset: String, size: Dp, modifier: Modifier = Modifier) {
+internal fun SvgaViewBadge(asset: String, size: Dp, modifier: Modifier = Modifier) {
     val holder = remember { arrayOfNulls<SVGAImageView>(1) }
     DisposableEffect(Unit) {
         onDispose {
