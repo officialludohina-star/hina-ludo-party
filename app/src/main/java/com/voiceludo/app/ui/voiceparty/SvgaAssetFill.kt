@@ -134,6 +134,8 @@ object SvgaFrames {
     var ready by androidx.compose.runtime.mutableStateOf(0) // naya set tayyar -> jo intezar mein the dobara dekhein
         private set
 
+    fun isFailed(asset: String) = asset in failed
+
     // Sirf main thread se
     fun get(ctx: android.content.Context, asset: String): FrameSet? {
         cache[asset]?.let { return it }
@@ -164,10 +166,21 @@ object SvgaFrames {
     private val frameField: java.lang.reflect.Field? by lazy {
         try { com.opensource.svgaplayer.SVGADrawable::class.java.getDeclaredField("currentFrame").apply { isAccessible = true } } catch (_: Throwable) { null }
     }
+    // SVGADrawable naya banta hai to "cleared" = true hota hai; aise mein draw() seedha return kar deta hai aur bitmap
+    // khaali rehti hai (gift / crown / VIP icon gayab). Draw se pehle ise false karna zaroori hai.
+    private val clearedField: java.lang.reflect.Field? by lazy {
+        try { com.opensource.svgaplayer.SVGADrawable::class.java.getDeclaredField("cleared").apply { isAccessible = true } } catch (_: Throwable) { null }
+    }
     private fun setDrawableFrame(d: com.opensource.svgaplayer.SVGADrawable, f: Int) {
         val m = frameSetter
         if (m != null) { m.invoke(d, f); return }
         frameField?.setInt(d, f)
+    }
+
+    private fun isBlank(b: android.graphics.Bitmap): Boolean {
+        val px = IntArray(b.width * b.height)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return px.none { (it ushr 24) > 8 }
     }
 
     private fun render(v: SVGAVideoEntity): FrameSet? = try {
@@ -176,15 +189,19 @@ object SvgaFrames {
         val count = minOf(total, MAX_FRAMES)
         val step = total.toFloat() / count
         val d = com.opensource.svgaplayer.SVGADrawable(v)
+        try { clearedField?.setBoolean(d, false) } catch (_: Throwable) {}
         d.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         d.setBounds(0, 0, PX, PX)
-        val arr = Array(count) { i ->
+        val bmps = Array(count) { i ->
             val b = android.graphics.Bitmap.createBitmap(PX, PX, android.graphics.Bitmap.Config.ARGB_8888)
             setDrawableFrame(d, (i * step).toInt().coerceIn(0, total - 1))
             d.draw(android.graphics.Canvas(b))
-            b.asImageBitmap()
+            b
         }
-        FrameSet(arr, (total * 1000 / fps).coerceIn(300, 8000))
+        // Hifazat: saare frames khaali (transparent) bane to ye tareeqa is phone par kaam nahi kar raha — null
+        // (failed) do, taake crown / VIP / gift icon asli SVGA player se dikhe, kabhi gayab na ho.
+        if (bmps.all { isBlank(it) }) null
+        else FrameSet(Array(count) { bmps[it].asImageBitmap() }, (total * 1000 / fps).coerceIn(300, 8000))
     } catch (_: Throwable) { null }
 }
 
@@ -194,7 +211,9 @@ fun SvgaFramesBadge(asset: String, size: androidx.compose.ui.unit.Dp, modifier: 
     val tick = SvgaFrames.ready
     val set = remember(asset, tick) { SvgaFrames.get(ctx, asset) }
     if (set == null) {
-        androidx.compose.foundation.layout.Spacer(modifier.size(size))
+        // Frame player se na bane to asli SVGA player se dikhao (icon kabhi khaali na rahe); warna abhi load ho raha hai
+        if (SvgaFrames.isFailed(asset)) SvgaViewBadge(asset, size, modifier)
+        else androidx.compose.foundation.layout.Spacer(modifier.size(size))
         return
     }
     val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "svgaFrames")
