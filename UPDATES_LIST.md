@@ -663,3 +663,16 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
 
 ## Bluetooth par awaz (2026-12-11)
 - VoiceEngine.kt: Bluetooth headphone / earbuds lage hon to recording hamesha phone ke apne mic se (setPreferredDevice BUILTIN_MIC) — pehle kai phones Bluetooth ke band (SCO) mic se record karte the aur sirf khamoshi jati thi. Phir bhi khamoshi aaye to MIC source fallback. Purana CALL mode + Bluetooth mein Bluetooth ka mic hi.
+
+## GitHub build fix (2026-12-11)
+- BatteryHelper.kt (! ki jagah .not()), LudoGameScreen.kt (pyFx ki jagah), SvgaAssetFill.kt (SVGADrawable frame reflection se + animateFloat import). GitHub Actions build-225 kamyab.
+
+## Play Store requirements (2026-12-11)
+- API level 34 -> 36 (targetSdk/compileSdk 36). AGP 8.5.2 -> 8.9.1, CI Gradle 8.7 -> 8.11.1, gradle.properties suppressUnsupportedCompileSdk=36.
+- Play Billing 7.1.1 -> 8.0.0: PlayBillingManager.kt enablePendingPurchases(PendingPurchasesParams), queryProductDetailsAsync callback ab QueryProductDetailsResult.
+
+## Gift icon (aur chhote SVGA) wapas (2026-12-11)
+- SvgaAssetFill.kt: SvgaFrames.render() ab SVGADrawable ka "cleared" flag false karta hai (warna off-screen draw khaali bitmap banata tha -> gift/crown/VIP icon gayab). Frames na banein to SvgaFramesBadge asli SVGAImageView (SvgaViewBadge) se dikhata hai, khaali nahi chhodta. RoyalBadges.kt: SvgaViewBadge internal.
+
+## Royal / VIP / gift SVGA pakka (2026-12-12)
+- SvgaAssetFill.kt: frames sab khaali bane to failed -> asli SVGA player (SvgaViewBadge). Crown / VIP / gift icon kabhi gayab nahi.
