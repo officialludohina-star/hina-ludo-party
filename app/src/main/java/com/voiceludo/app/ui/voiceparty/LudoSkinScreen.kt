@@ -247,7 +247,7 @@ fun LudoSkinScreen(navController: NavController) {
         SkinSectionTitle(SkinTabs.first { it.first == tab }.second)
         if (locked || tab == "dice") {
             Text(
-                if (locked) "Themes are locked for now. Coming soon!" else "Using dice skins in games: coming soon. Collect ${SkinStore.need} fragments from the Gold Chest to unlock.",
+                if (locked) "Themes are locked for now. Coming soon!" else "Unlocked dice can be used in your games. Collect ${SkinStore.need} fragments from the Gold Chest to unlock.",
                 color = if (locked) SkinGold else Color(0xDDFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             )
@@ -558,12 +558,33 @@ private fun SkinPreview(d: SkinDef, list: List<SkinDef>, onMove: (SkinDef) -> Un
                         )
                     }
                 }
+                // Dice ke 1-6 chehre (game mein yahi dikhte hain; 6 par upar wali animation chalti hai)
+                if (d.kind == "dice" && com.voiceludo.app.ui.ludo.DiceSkins.isSkin(d.id)) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (n in 1..6) {
+                            AsyncImage(
+                                model = com.voiceludo.app.ui.ludo.DiceSkins.face(d.id, n), contentDescription = "$n",
+                                contentScale = ContentScale.Fit, modifier = Modifier.size(40.dp)
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(18.dp))
                 // Haal + button
                 val title: String
                 val btn: String
                 val canPress: Boolean
                 when {
+                    // Dice: sirf KHULA dice game mein lagta hai (server bhi check karta hai). Classic sab ke paas.
+                    d.kind == "dice" && SkinStore.isDefault(d.id) -> {
+                        title = "Default Dice\nEveryone has it"
+                        btn = if (SkinStore.dice.isBlank()) "In use" else "Use"; canPress = SkinStore.dice.isNotBlank()
+                    }
+                    d.kind == "dice" && has -> {
+                        title = "Owned forever"
+                        btn = if (SkinStore.dice == d.id) "In use" else "Use"; canPress = SkinStore.dice != d.id
+                    }
                     SkinStore.isDefault(d.id) -> { title = "Default ${skinName(d.id).substringAfterLast(' ')}\nEveryone has it"; btn = "In use"; canPress = false }
                     has -> { title = "Owned forever"; btn = if (SkinStore.useOpen) "Use" else "Use (coming soon)"; canPress = false }
                     got >= need -> { title = "All $need fragments collected!"; btn = "Unlock"; canPress = true }
@@ -582,7 +603,12 @@ private fun SkinPreview(d: SkinDef, list: List<SkinDef>, onMove: (SkinDef) -> Un
                             else Brush.verticalGradient(listOf(Color(0xFFB9B9B9), Color(0xFF8C8C8C)))
                         )
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            if (canPress) BackendClient.skinsUnlock(d.id)
+                            if (canPress) {
+                                if (d.kind == "dice" && has) {
+                                    SoundManagerClick()
+                                    BackendClient.skinsEquip(if (SkinStore.isDefault(d.id)) "" else d.id)
+                                } else BackendClient.skinsUnlock(d.id)
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) { Text(btn, color = Color(0xFF8A5600), fontSize = 19.sp, fontWeight = FontWeight.Black) }
@@ -669,9 +695,10 @@ internal fun SvgaAssetOnce(asset: String, modifier: Modifier, onDone: () -> Unit
     )
 }
 
-// Gold Chest se tukde mile: "+2" hara tukda, skin ka naam, 7/20, "View" se Ludo Skin
+// Dabbe se tukde mile (1 ya 2 skins — Dice / Token / Bubble / Theme): har tukda uchhal kar nikalta hai, "+2",
+// kism + naam, 7/20, "View" se Ludo Skin
 @Composable
-internal fun SkinDropPopup(drop: SkinDrop, onOpen: () -> Unit, onDismiss: () -> Unit) {
+internal fun SkinDropPopup(drops: List<SkinDrop>, onOpen: () -> Unit, onDismiss: () -> Unit) {
     Box(
         Modifier.fillMaxSize().background(Color(0x99000000))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
@@ -681,28 +708,35 @@ internal fun SkinDropPopup(drop: SkinDrop, onOpen: () -> Unit, onDismiss: () -> 
             Modifier.clip(RoundedCornerShape(24.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF1FB98A), Color(0xFF0E6B50))))
                 .border(2.dp, SkinGold, RoundedCornerShape(24.dp))
-                .padding(horizontal = 30.dp, vertical = 22.dp),
+                .padding(horizontal = 22.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("Fragments found!", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Text("Skin fragments found!", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
             Spacer(Modifier.height(10.dp))
-            // Tukda dabbe se uchhal kar nikalta hai
-            val sc = remember { androidx.compose.animation.core.Animatable(0.2f) }
-            LaunchedEffect(drop) {
-                sc.animateTo(1.2f, androidx.compose.animation.core.tween(280))
-                sc.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                drops.take(2).forEachIndexed { idx, drop ->
+                    val sc = remember(drop) { androidx.compose.animation.core.Animatable(0.2f) }
+                    LaunchedEffect(drop) {
+                        kotlinx.coroutines.delay(idx * 220L)
+                        sc.animateTo(1.2f, androidx.compose.animation.core.tween(280))
+                        sc.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f))
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(130.dp)) {
+                        Box(contentAlignment = Alignment.BottomEnd) {
+                            AsyncImage(
+                                model = SKIN_ASSET + drop.id + "_frag.png", contentDescription = "fragment", contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(96.dp, 84.dp).scale(sc.value)
+                            )
+                            Text("x${drop.n}", color = SkinGold, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(skinName(drop.id), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black,
+                            textAlign = TextAlign.Center, maxLines = 2)
+                        Spacer(Modifier.height(6.dp))
+                        Box(Modifier.width(120.dp)) { FragProgress(drop.id, SkinStore.fragsOf(drop.id), SkinStore.need) }
+                    }
+                }
             }
-            Box(contentAlignment = Alignment.BottomEnd) {
-                AsyncImage(
-                    model = SKIN_ASSET + drop.id + "_frag.png", contentDescription = "fragment", contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(102.dp, 90.dp).scale(sc.value)
-                )
-                Text("x${drop.n}", color = SkinGold, fontSize = 22.sp, fontWeight = FontWeight.Black)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(skinName(drop.id), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.width(200.dp)) { FragProgress(drop.id, SkinStore.fragsOf(drop.id), SkinStore.need) }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(

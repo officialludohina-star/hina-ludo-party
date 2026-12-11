@@ -337,17 +337,19 @@ fun EventsScreen(navController: NavController) {
                 val lv = pp.first.removePrefix("level").removePrefix(":").toLongOrNull() ?: (s?.level ?: 0L)
                 EvRewardPopup("", if (pp.first.contains(":")) "Level $lv reward!" else "Level rewards collected!", "", pp.second, pp.third, level = lv.coerceAtLeast(1L)) { popup = null }
             }
-            else if (pp.first == "chest") EvRewardPopup("", "Golds Chest opened!", "", pp.second, pp.third, art = EV_SHOP + "coin_6.webp", chest = true) { popup = null }
-            else if (pp.first == "daily" && pp.second > 0L && pp.third > 0L) EvRewardPopup("", "Day 7 chest opened!", "", pp.second, pp.third, art = EV_SHOP + "coin_6.webp", chest = true) { popup = null }
+            // Naya asli dabba SIRF Daily Tasks ke dabbon mein (user) — Gold Chest / Day 7 pehle jaisi apni tasveer ke saath
+            else if (pp.first == "chest") EvRewardPopup("", "Golds Chest opened!", "", pp.second, pp.third, art = EV_SHOP + "coin_6.webp") { popup = null }
+            else if (pp.first == "daily" && pp.second > 0L && pp.third > 0L) EvRewardPopup("", "Day 7 chest opened!", "", pp.second, pp.third, art = EV_SHOP + "coin_6.webp") { popup = null }
             else EvRewardPopup("\uD83C\uDF89", "You got", "", pp.second, pp.third) { popup = null }
         }
         // Gold Chest se Ludo Skin ke tukde (coins wala popup band hone ke baad)
         if (pp == null) {
-            com.voiceludo.app.net.SkinStore.lastDrop?.let { drop ->
-                SkinDropPopup(drop, onOpen = {
-                    com.voiceludo.app.net.SkinStore.lastDrop = null
+            val drops = com.voiceludo.app.net.SkinStore.lastDrops
+            if (drops.isNotEmpty()) {
+                SkinDropPopup(drops, onOpen = {
+                    com.voiceludo.app.net.SkinStore.lastDrops = emptyList()
                     navController.safeNavigate("vp_ludo_skin") { launchSingleTop = true }
-                }) { com.voiceludo.app.net.SkinStore.lastDrop = null }
+                }) { com.voiceludo.app.net.SkinStore.lastDrops = emptyList() }
             }
         }
 

@@ -343,16 +343,23 @@ internal fun LiveBoxArt(art: String, width: androidx.compose.ui.unit.Dp, height:
                     .background(Brush.radialGradient(listOf(Color(0xCCFFE27A), Color(0x00FFE27A))))
             )
         }
-        com.voiceludo.app.ui.common.RemoteArt(
-            art,
+        // Game ka apna asli (3D) dabba (ChestOpenFx wale frames)
+        val kind = chestKindOf(art, false)
+        Box(
             Modifier.size(width, height).graphicsLayer {
                 rotationZ = wob
                 translationY = if (done) 0f else (if (ready) 0f else bob * density)
-                alpha = if (done) 0.5f else 1f
+                alpha = if (done) 0.55f else 1f
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.9f)
-            },
-            androidx.compose.ui.layout.ContentScale.Fit
-        )
+            }
+        ) {
+            // band = pehla frame, khul chuka = aakhri (poora khula, coins / heere)
+            com.voiceludo.app.ui.common.RemoteArt(
+                chestFrame(kind, if (done) 9 else 0),
+                Modifier.fillMaxSize(),
+                androidx.compose.ui.layout.ContentScale.Fit
+            )
+        }
         if (ready) {
             SafeCanvas(Modifier.size(width * 1.15f, height * 1.15f)) {
                 val pts = listOf(0.15f to 0.2f, 0.85f to 0.15f, 0.9f to 0.75f, 0.1f to 0.8f)

@@ -62,14 +62,17 @@ android {
             // isDebuggable = false se D8 release mode mein dex karta hai (wahi bug nahi aata).
             // Signing wahi fixed debug.keystore rehti hai, isliye Google login SHA-1 nahi badalta.
             isDebuggable = false
+            // R8 debug APK par bhi (jo APK bhi logon tak jaye, chhota + obfuscate + tez ho). Rules: proguard-rules.pro
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         release {
             // R8: poore app ka code chhota + obfuscate (jadx se parhna mushkil = modding hard). Rules: proguard-rules.pro.
-            // Resource shrinking JAAN BOOJH kar band hai: RoomPanelScreens.kt drawable ko naam se load karta hai
-            // (getIdentifier "room_tier_N"), shrink us tasveer ko hata deta. Sirf code obfuscate ho raha hai.
-            // Masla ho to: isMinifyEnabled = false.
+            // Resource shrinking ab ON: naam se dhoondi jane wali tasveerein (room_tier_N) res/raw/keep.xml mein bachi hain.
+            // Masla ho to: isMinifyEnabled = false / isShrinkResources = false.
             isMinifyEnabled = true
-            isShrinkResources = false
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (!System.getenv("UPLOAD_KEYSTORE_FILE").isNullOrEmpty()) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
         }
@@ -130,5 +133,7 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    // Purana Google login (GoogleSignIn) — jin phones par Credential Manager nahi (GoogleSignInHelper.legacySignIn)
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }

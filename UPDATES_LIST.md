@@ -605,3 +605,61 @@ Yeh dono zip (voiceparty.zip = app, backend-admin.zip = backend + admin panel) L
 
 ## Google login fix (2026-12-10)
 - app/proguard-rules.pro: Credential Manager ke keep rules — R8 Play Services provider hata deta tha ("getCredentialAsync no provider dependencies found").
+
+## Google login kuch phones par (2026-12-10)
+- GoogleSignInHelper.kt: jin phones par naya Credential Manager nahi ("no provider dependencies found" — purani Play Services / Huawei / kuch ROM) wahan khud PURANA Google login (Gmail account chunne ki screen). Play Services hi na ho / purani ho to Update ka dialog + saaf message.
+- build.gradle.kts: play-services-auth:21.2.0. proguard-rules.pro: signin keep.
+
+## AWAZ FIX — mic, background, door ke mulk (2026-12-10)
+- VoiceEngine.kt: mic recorder SELF-HEAL — mara hua / doosri app ne pakda / phone ne chup kara diya (silenced) / bilkul 0 data -> naya recorder (pehle mic ON dikhta, awaz kabhi nahi jati). Mic thread ruk jaye to 3 sec mein khud dobara.
+- VoiceSockets.kt: (1) voice server "no_seat" bole jab app ke paas seat hai -> SPEAK socket naya (server seat dobara pooche). Seat badle to bhi naya. (2) LISTEN watchdog: koi mic par khula ho aur 20 sec se kuch na aaye -> naya LISTEN socket (max 45 sec mein ek baar).
+- BackendClient.kt: othersMicOn watchdog ke liye.
+- NAYA audio/BatteryHelper.kt + PartyScreens.kt + Manifest: room mein ek dafa "Keep voice running" — phone ki battery-saver se app bahar (Xiaomi/Vivo/Oppo/Infinix background mein net + mic band karte the).
+- Server party_seat_hold.go: net toote to seat 25 -> 60 sec tak usi ki.
+
+## R8 poora + chhote SVGA nishan halke (2026-12-11)
+- build.gradle.kts: R8 (minify + resource shrink) DEBUG aur RELEASE dono APK par. res/raw/keep.xml: room_tier_* tasveerein bachi.
+- proguard-rules.pro: SVGA (Wire protobuf), androidsvg, Firebase/GMS, MainActivity, SafeWebViewClient keep rules.
+- SvgaAssetFill.kt (SvgaFrames) + RoyalBadges.kt: chhote chalte nishan (Royal crown, VIP tag, hot, gift/group/music icon) ab Android View (SVGAImageView) mein nahi — ek dafa frames ban kar Compose Canvas par. Chat / mic / list mein darjanon View + animator ki wajah se lag + crash khatam.
+
+## Ludo: dice dabbe mein + tez token (2026-12-11)
+- LudoGameScreen.kt: dice ke peeche dabba (DiceTray: gehra sheesha + sunehri kinara, apni bari par chamak). Ghoomte waqt aur number aate waqt dice kabhi bada nahi hota (zoom max 100%), dabbe ke andar hi ghoomta / kat-ta hai. 6 ki talwaar wali animation ek dafa chal kar dice wapas dabbe mein (3 sec hifazat timer).
+- PyramidDice.kt: onDone callback.
+- GameTuning.kt: token har khana 150ms (slide 132ms) — pehle 185/150.
+
+## Dice skins game mein + reference jaisi chaal / jagah (2026-12-11)
+- DiceSkins.kt (naya): har player ka apna KHULA dice skin (server profiles[color].dice). Ghoomna = skin .svga ke shuru frames, 6 = poori 6 animation ek dafa, 1-5 = assets/skins/<id>_<n>.webp (apni banawat). Na khula = Classic. Admin dice_skin=pyramid ho tabhi sab ko Pyramid (default ab Classic).
+- PyramidDice.kt: SkinDiceFx (har skin ka canvas / dice jagah naapi hui).
+- LudoSkinScreen.kt: khule dice par "Use" / "In use", preview mein 1-6 chehre. SkinStore.dice, BackendClient.skinsEquip.
+- GameTuning.kt: token 150ms fi khana, seedhi barabar speed, bina thehraav (reference video se naapa).
+- LudoGameScreen.kt: profiles ki oonchai board se (profileRowY) — reference jaisi nazdeek; jama hue dice bhi skin wale.
+- assets/skins/100xx_1..6.webp (66 tasveerein).
+
+## Aap ki dice tasveerein (2026-12-11)
+- assets/skins/100xx_1..5.webp: Dice_1_to_5.zip se (trim + 192px). 6 = skin .svga ka aakhri frame. Soccer 1 ka kata hua safed number bhara.
+
+## Naam / buttons (2026-12-11)
+- LudoGameScreen.kt: naam pehle (left), VIP/Royal baad mein (right); naam 12dp neeche (dice ke dabbe mein nahi ghusta). Mic/emoji/chat buttons neeche (6.44% -> 4.2%).
+
+## Naam chhota, bada chat bubble, reference jaisa dice dabba (2026-12-11)
+- NameUtils.kt gameShortName: sada naam 7 harf tak poora (1-2 dil/emoji chalega), lamba = pehle 4 + "…", stylish = pehle 3 + "…" — phir VIP/Royal.
+- LudoGameScreen.kt: GameChatBubble — bada (16sp bold), kreem rang, player ke rang ka kinara + teer; upar walon ka neeche (board par), neeche walon ka UPAR (board par). DiceTray: halka safed sheesha + DP ki taraf teer (reference jaisa).
+
+## Dice lock pakka, naya dabba, trophy number (2026-12-11)
+- DiceSkins.kt / GameTuning.kt: admin "dice_skin=pyramid" wala sab-ke-liye Pyramid BAND — dice skin sirf khula (owned + laga hua) ho to; warna Classic.
+- ChestOpenFx.kt + assets/img/chest/ (naye 12 hisse: gold / blue / wood x body / lid / open / inside): game ka apna dabba, band aata hai, hilta hai, dhakkan peeche mud kar khulta hai, andar coins / heere. ChestRewardScene.kt LiveBoxArt: Daily Tasks mein band / khula dabba.
+- PartyScreens.kt: Trophy (room) ke number chhote: 21K, 200K, 1M, 2.5M, 1B.
+
+## Asli 3D dabba + 2 skin tukde popup (2026-12-11)
+- assets/img/chest/chest_{gold,blue,wood}_f00..f09.webp (naye 30 frames, purane 12 cartoon hisse hataye): asli lakdi / dhaat / kile wala 3D dabba, dhakkan qabze par khulta hai.
+- ChestOpenFx.kt: frames se khulna (hilna, dhakkan halka uthna, darz se roshni, khulna + uchhal, roshni, coins). ChestRewardScene.kt LiveBoxArt: band = f00, khula = f09.
+- SkinStore.kt lastDrops (1-2), LudoSkinScreen.kt SkinDropPopup: dono skins ke tukde saath, EventsScreen.kt.
+
+## Naya dabba sirf Daily Tasks (2026-12-11)
+- EventsScreen.kt: Gold Chest / Day 7 popup mein naya 3D dabba nahi — apni pehli tasveer (coin_6) seedhi, bina kaate. Naya dabba sirf Daily Tasks.
+
+## Gaadiyan khuli, cheel hatayi (2026-12-11)
+- SoonStore.kt always, SoonShopUi.kt: "always" item sab khareed sakte. RoyalVehiclesScreen.kt: Fire Eagle list se hataya, header "Available".
+
+## Bluetooth par awaz (2026-12-11)
+- VoiceEngine.kt: Bluetooth headphone / earbuds lage hon to recording hamesha phone ke apne mic se (setPreferredDevice BUILTIN_MIC) — pehle kai phones Bluetooth ke band (SCO) mic se record karte the aur sirf khamoshi jati thi. Phir bhi khamoshi aaye to MIC source fallback. Purana CALL mode + Bluetooth mein Bluetooth ka mic hi.

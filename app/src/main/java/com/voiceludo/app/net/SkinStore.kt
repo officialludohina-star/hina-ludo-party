@@ -25,7 +25,11 @@ object SkinStore {
         private set
     var useOpen by mutableStateOf(false)
         private set
-    var lastDrop by mutableStateOf<SkinDrop?>(null)
+    // Game mein laga hua dice skin ("" = Classic). Sirf khula (owned) dice lag sakta hai — server bhi check karta hai.
+    var dice by mutableStateOf("")
+        private set
+    // Dabba khula: 1 ya 2 skins ke tukde (Dice / Token / Bubble / Theme). Events screen popup dikhati hai, phir khali.
+    var lastDrops by mutableStateOf<List<SkinDrop>>(emptyList())
     var notice by mutableStateOf<String?>(null)
 
     fun isDefault(id: String) = id.endsWith("000")
@@ -45,14 +49,25 @@ object SkinStore {
                 need = obj.optLong("need", 20L).coerceAtLeast(1L)
                 boardOpen = obj.optBoolean("board_open", false)
                 useOpen = obj.optBoolean("use_open", false)
+                dice = obj.optString("dice").let { if (it.isNotBlank() && it in ow) it else "" }
             }
             "skins_unlocked" -> notice = obj.optString("name").ifBlank { "Skin" } + " unlocked!"
             "skins_error" -> notice = obj.optString("message").ifBlank { "Something went wrong" }
             "events_state" -> {
                 val c = obj.optJSONObject("claim") ?: return
-                val id = c.optString("frag_id")
-                val n = c.optLong("frag_n")
-                if (id.isNotBlank() && n > 0L) lastDrop = SkinDrop(id, n)
+                val out = ArrayList<SkinDrop>()
+                c.optJSONArray("frags")?.let { a ->
+                    for (i in 0 until a.length()) {
+                        val o = a.optJSONObject(i) ?: continue
+                        val id = o.optString("id"); val n = o.optLong("n")
+                        if (id.isNotBlank() && n > 0L) out.add(SkinDrop(id, n))
+                    }
+                }
+                if (out.isEmpty()) {
+                    val id = c.optString("frag_id"); val n = c.optLong("frag_n")
+                    if (id.isNotBlank() && n > 0L) out.add(SkinDrop(id, n))
+                }
+                if (out.isNotEmpty()) lastDrops = out
             }
         }
     }

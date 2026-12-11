@@ -14,7 +14,7 @@ import org.json.JSONObject
 // Admin panel > Coming soon: jin Game IDs ko likha (ya "Sab ke liye kholo") wahi khareed sakte hain; qeemat bhi wahin se.
 // ============================================================================
 
-data class SoonItemInfo(val id: String, val kind: String, val price: Long, val owned: Boolean, val sale: Boolean, val royal: Int = 0) // royal = sirf is Royal se (0 = sab)
+data class SoonItemInfo(val id: String, val kind: String, val price: Long, val owned: Boolean, val sale: Boolean, val royal: Int = 0, val always: Boolean = false) // royal = sirf is Royal se (0 = sab); always = "Coming soon" nahi, sab khareed sakte
 
 object SoonStore {
     var loaded by mutableStateOf(false)
@@ -58,7 +58,7 @@ object SoonStore {
                         val o = arr.optJSONObject(i) ?: continue
                         val id = o.optString("id")
                         if (id.isBlank()) continue
-                        out[id] = SoonItemInfo(id, o.optString("kind"), o.optLong("price"), o.optBoolean("owned"), o.optBoolean("sale", true), o.optInt("royal", 0))
+                        out[id] = SoonItemInfo(id, o.optString("kind"), o.optLong("price"), o.optBoolean("owned"), o.optBoolean("sale", true), o.optInt("royal", 0), o.optBoolean("always", false))
                     }
                 }
                 items = out

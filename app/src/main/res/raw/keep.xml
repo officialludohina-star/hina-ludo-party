@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- R8 resource shrinking: ye tasveerein code mein NAAM se dhoondi jati hain (getIdentifier "room_tier_N"), is liye
+     shrinker inhein "bekaar" samajh kar na hataye. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/room_tier_*"
+    tools:shrinkMode="safe" />

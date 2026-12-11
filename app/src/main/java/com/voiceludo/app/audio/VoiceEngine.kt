@@ -388,108 +388,191 @@ object VoiceEngine {
         t.start()
     }
 
+    // Mic chalane wala thread. NAYA (self-heal): AudioRecord kabhi kabhi chup-chaap MAR jata hai — app background mein
+    // gayi, call aayi, WhatsApp / doosri app ne mic le liya, ya phone ne mic "silence" kar diya. Pehle loop wahi mara hua
+    // recorder parhta rehta tha: mic ON dikhta, magar awaz kabhi nahi jati (jab tak room dobara na khole). Ab har aisi halat
+    // pakad kar recorder NAYA bana dete hain (encoder wahi rehta hai, seq nahi tootta).
     private fun captureLoop(gen: Int) {
         // Awaaz ka thread sab se unchi priority par — video / UI ki wajah se phone busy ho to bhi mic ke frame na chhutein
         try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) } catch (_: Exception) { }
-        var rec: AudioRecord? = null
-        var aec: AcousticEchoCanceler? = null
-        var ns: NoiseSuppressor? = null
+        val alive = { running && gen == captureGen }
         try {
-            val minBuf = AudioRecord.getMinBufferSize(
-                SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-            )
-            if (minBuf <= 0) { Log.w(TAG, "bad min buffer"); return }
-            rec = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuf, FRAME_SAMPLES * 2 * 4)
-            )
-            if (rec.state != AudioRecord.STATE_INITIALIZED) { Log.w(TAG, "AudioRecord init failed"); return }
-            try {
-                if (AcousticEchoCanceler.isAvailable()) {
-                    aec = AcousticEchoCanceler.create(rec.audioSessionId)
-                    aec?.enabled = true
-                }
-            } catch (_: Exception) {}
-            try {
-                if (NoiseSuppressor.isAvailable()) {
-                    ns = NoiseSuppressor.create(rec.audioSessionId)
-                    ns?.enabled = true
-                }
-            } catch (_: Exception) {}
-
-            val pcm = ShortArray(FRAME_SAMPLES)
             val enc = OpusFrameEncoder()
-            var recording = false
-            val alive = { running && gen == captureGen }
-
+            var lastZeroRebuild = 0L
+            var quickFails = 0 // recorder foran hi mar jaye (doosri app ne mic pakda hua) to intezaar badhao (max 3 sec)
             while (alive()) {
-                if (muted) {
-                    if (recording) {
-                        try { rec.stop() } catch (_: Exception) {}
-                        recording = false
-                    }
-                    if (musicOn) {
-                        // NAYA: mic MUTE hai to song room mein NAHI jata (sirf apne phone par bajta hai).
-                        // Music ke frames phenk dete hain — taake mic khulte hi purana jama hua gaana ek saath na nikle.
-                        musicQueue.clear()
-                        try { Thread.sleep(40) } catch (_: InterruptedException) { break }
-                        continue
-                    }
-                    try { Thread.sleep(60) } catch (_: InterruptedException) { break }
+                val r = buildRecorder()
+                if (r == null) {
+                    try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
                     continue
                 }
-                if (!recording) {
-                    try {
-                        rec.startRecording()
-                        recording = rec.recordingState == AudioRecord.RECORDSTATE_RECORDING
-                    } catch (_: IllegalStateException) {
-                        recording = false
-                    }
-                    if (!recording) {
-                        try { Thread.sleep(200) } catch (_: InterruptedException) { break }
-                        continue
-                    }
+                val startedAt = SystemClock.elapsedRealtime()
+                val why = runRecorder(r.first, enc, alive, lastZeroRebuild)
+                quickFails = if (why != REBUILD_NONE && SystemClock.elapsedRealtime() - startedAt < 2000L) (quickFails + 1).coerceAtMost(4) else 0
+                try { r.first.stop() } catch (_: Exception) {}
+                try { r.second?.release() } catch (_: Exception) {}
+                try { r.third?.release() } catch (_: Exception) {}
+                try { r.first.release() } catch (_: Exception) {}
+                if (why == REBUILD_ZERO) {
+                    lastZeroRebuild = SystemClock.elapsedRealtime()
+                    if (!micFallback) { micFallback = true; Log.w(TAG, "mic silent -> MIC source fallback") }
                 }
-                var got = 0
-                while (got < FRAME_SAMPLES && alive() && !muted) {
-                    val n = rec.read(pcm, got, FRAME_SAMPLES - got)
-                    if (n <= 0) break
-                    got += n
-                }
-                if (got < FRAME_SAMPLES) {
-                    try { Thread.sleep(10) } catch (_: InterruptedException) { break }
-                    continue
-                }
-
-                // awaz ka level: bol rahe hon to apni profile par green ring
-                var sum = 0L
-                for (s in pcm) sum += abs(s.toInt())
-                if (sum / FRAME_SAMPLES > 450) selfLevelUntil = System.currentTimeMillis() + 350L
-
-                // music chal raha ho to mic ki awaz ke sath mix (music thora dabaya hua, taake bolna saaf rahe)
-                if (musicOn) {
-                    val m = musicQueue.poll()
-                    if (m != null) {
-                        for (i in 0 until FRAME_SAMPLES) {
-                            val v = pcm[i] + (m[i] * 0.8f).toInt()
-                            pcm[i] = (if (v > 32767) 32767 else if (v < -32768) -32768 else v).toShort()
-                        }
-                    }
-                }
-                enc.encode(pcm)?.let { sendOut(it) }   // DTX (khamoshi) par null — kuch nahi bhejna
+                if (why != REBUILD_NONE) Log.w(TAG, "mic recorder rebuilt (reason $why)")
+                if (alive()) try { Thread.sleep(minOf(250L shl quickFails, 3000L)) } catch (_: InterruptedException) { break }
             }
         } catch (e: Throwable) {   // Throwable: Opus library na mile (NoClassDefFoundError) to bhi app crash na ho
             Log.w(TAG, "capture error: ${e.message}")
         } finally {
-            try { rec?.stop() } catch (_: Exception) {}
-            try { aec?.release() } catch (_: Exception) {}
-            try { ns?.release() } catch (_: Exception) {}
-            try { rec?.release() } catch (_: Exception) {}
             if (gen == captureGen) capturing = false
         }
+    }
+
+    private const val REBUILD_NONE = 0
+    private const val REBUILD_ERROR = 1
+    private const val REBUILD_SILENCED = 2
+    private const val REBUILD_ZERO = 3
+
+    // BLUETOOTH FIX: Bluetooth headphone / earbuds lage hon to kai phones VOICE_COMMUNICATION ki recording Bluetooth ke
+    // (call wale / SCO) mic se karne ki koshish karte hain — wo chalu hi nahi hota (media mode mein SCO band) -> mic se
+    // sirf khamoshi jati thi, saamne walon ko awaz nahi aati thi. Ab recording hamesha PHONE ke apne mic se (awaz
+    // Bluetooth par sunai deti rehti hai). Sirf purane CALL mode + Bluetooth mein Bluetooth ka mic (SCO chalu hota hai).
+    // Phir bhi khamoshi aaye (zero frames) to agli dafa seedha MIC source (micFallback).
+    @Volatile private var micFallback = false
+
+    private fun builtInMic(): AudioDeviceInfo? = try {
+        audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+    } catch (_: Exception) { null }
+
+    private fun bluetoothCallMic(): Boolean = callMode && currentOut?.let { isBluetooth(it.type) } == true
+
+    private fun buildRecorder(): Triple<AudioRecord, AcousticEchoCanceler?, NoiseSuppressor?>? {
+        val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (minBuf <= 0) { Log.w(TAG, "bad min buffer"); return null }
+        val rec = try {
+            AudioRecord(
+                if (micFallback) MediaRecorder.AudioSource.MIC else MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, FRAME_SAMPLES * 2 * 4)
+            )
+        } catch (e: Exception) { Log.w(TAG, "AudioRecord create failed: ${e.message}"); return null }
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            Log.w(TAG, "AudioRecord init failed")
+            try { rec.release() } catch (_: Exception) {}
+            return null
+        }
+        if (!bluetoothCallMic()) {
+            builtInMic()?.let { d -> try { rec.setPreferredDevice(d) } catch (_: Exception) {} }
+        }
+        var aec: AcousticEchoCanceler? = null
+        var ns: NoiseSuppressor? = null
+        try {
+            if (AcousticEchoCanceler.isAvailable()) { aec = AcousticEchoCanceler.create(rec.audioSessionId); aec?.enabled = true }
+        } catch (_: Exception) {}
+        try {
+            if (NoiseSuppressor.isAvailable()) { ns = NoiseSuppressor.create(rec.audioSessionId); ns?.enabled = true }
+        } catch (_: Exception) {}
+        return Triple(rec, aec, ns)
+    }
+
+    // Ek recorder chalata hai jab tak sab theek; lautta hai kyun band hua (REBUILD_* = naya recorder chahiye).
+    private fun runRecorder(rec: AudioRecord, enc: OpusFrameEncoder, alive: () -> Boolean, lastZeroRebuild: Long): Int {
+        val pcm = ShortArray(FRAME_SAMPLES)
+        var recording = false
+        var errors = 0          // lagataar ghalat read
+        var empties = 0         // lagataar khali (0) read
+        var zeroFrames = 0      // lagataar bilkul 0 wale frame (phone ne mic chup kara diya)
+        var silencedSince = 0L
+        var lastSilenceCheck = 0L
+        while (alive()) {
+            if (muted) {
+                if (recording) {
+                    try { rec.stop() } catch (_: Exception) {}
+                    recording = false
+                }
+                if (musicOn) {
+                    // Mic MUTE hai to song room mein NAHI jata (sirf apne phone par bajta hai).
+                    // Music ke frames phenk dete hain — taake mic khulte hi purana jama hua gaana ek saath na nikle.
+                    musicQueue.clear()
+                    try { Thread.sleep(40) } catch (_: InterruptedException) { return REBUILD_NONE }
+                    continue
+                }
+                try { Thread.sleep(60) } catch (_: InterruptedException) { return REBUILD_NONE }
+                continue
+            }
+            if (!recording) {
+                try {
+                    rec.startRecording()
+                    recording = rec.recordingState == AudioRecord.RECORDSTATE_RECORDING
+                } catch (_: IllegalStateException) {
+                    recording = false
+                }
+                if (!recording) {
+                    // Mic shuru hi nahi ho raha (doosri app ne pakda hua / recorder mara) -> naya recorder
+                    return REBUILD_ERROR
+                }
+                errors = 0; empties = 0; zeroFrames = 0; silencedSince = 0L
+            }
+            var got = 0
+            var bad = false
+            while (got < FRAME_SAMPLES && alive() && !muted) {
+                val n = rec.read(pcm, got, FRAME_SAMPLES - got)
+                if (n < 0) {
+                    // ERROR_DEAD_OBJECT (-6): recorder hamesha ke liye mar gaya; baaki error bhi baar baar = mara hua
+                    if (n == AudioRecord.ERROR_DEAD_OBJECT) return REBUILD_ERROR
+                    bad = true
+                    break
+                }
+                if (n == 0) { empties++; break }
+                got += n
+            }
+            if (bad) {
+                if (++errors >= 8) return REBUILD_ERROR
+                try { Thread.sleep(20) } catch (_: InterruptedException) { return REBUILD_NONE }
+                continue
+            }
+            errors = 0
+            if (got < FRAME_SAMPLES) {
+                if (empties >= 60) return REBUILD_ERROR // ~1 sec+ tak kuch nahi aaya
+                try { Thread.sleep(10) } catch (_: InterruptedException) { return REBUILD_NONE }
+                continue
+            }
+            empties = 0
+
+            // Android 10+: doosri app (call / WhatsApp / recorder) ne mic le liya to hamein sirf khamoshi milti hai
+            // ("client silenced"). 1.5 sec se zyada aisa rahe to naya recorder — mic wapis milte hi awaz chal parti hai.
+            val now = SystemClock.elapsedRealtime()
+            if (Build.VERSION.SDK_INT >= 29 && now - lastSilenceCheck > 500L) {
+                lastSilenceCheck = now
+                val silenced = try { rec.activeRecordingConfiguration?.isClientSilenced == true } catch (_: Throwable) { false }
+                if (silenced) {
+                    if (silencedSince == 0L) silencedSince = now
+                    else if (now - silencedSince > 1500L) return REBUILD_SILENCED
+                } else silencedSince = 0L
+            }
+
+            // awaz ka level: bol rahe hon to apni profile par green ring
+            var sum = 0L
+            var peak = 0
+            for (v in pcm) { val a = abs(v.toInt()); sum += a; if (a > peak) peak = a }
+            if (sum / FRAME_SAMPLES > 450) selfLevelUntil = System.currentTimeMillis() + 350L
+            // Bilkul 0 (digital khamoshi) 4 sec tak = kuch phones mic band kar ke zero dete hain (asli mic mein halki si
+            // awaz hamesha hoti hai). 10 sec mein ek baar se zyada nahi.
+            if (peak == 0) {
+                if (++zeroFrames >= 200 && now - lastZeroRebuild > 10_000L) return REBUILD_ZERO
+            } else zeroFrames = 0
+
+            // music chal raha ho to mic ki awaz ke sath mix (music thora dabaya hua, taake bolna saaf rahe)
+            if (musicOn) {
+                val m = musicQueue.poll()
+                if (m != null) {
+                    for (i in 0 until FRAME_SAMPLES) {
+                        val v = pcm[i] + (m[i] * 0.8f).toInt()
+                        pcm[i] = (if (v > 32767) 32767 else if (v < -32768) -32768 else v).toShort()
+                    }
+                }
+            }
+            enc.encode(pcm)?.let { sendOut(it) }   // DTX (khamoshi) par null — kuch nahi bhejna
+        }
+        return REBUILD_NONE
     }
 
     // ------------------------------------------------------------------
@@ -809,6 +892,7 @@ object VoiceEngine {
     // ------------------------------------------------------------------
     // "Kaun bol raha hai" — profile par green ring ke liye
     // ------------------------------------------------------------------
+    @Volatile private var lastCaptureRevive = 0L
     private val sweeper = object : Runnable {
         override fun run() {
             if (!running) return
@@ -818,6 +902,11 @@ object VoiceEngine {
             if (now < selfLevelUntil && !muted) s.add(SELF_SLOT)
             if (s != speaking) speaking = s
             reapIdlePlayers(now)
+            // Mic ka thread kisi wajah se ruk gaya ho (crash / library error) to dobara chalao — warna mic ON dikhta, awaz nahi jati
+            if (hasPermission && !capturing && now - lastCaptureRevive > 3000L) {
+                lastCaptureRevive = now
+                startCapture()
+            }
             main.postDelayed(this, 150)
         }
     }

@@ -41,7 +41,7 @@ internal val HTTP_BASE = WS_URL.removeSuffix("/ws").replaceFirst("wss://", "http
 // Bekend ke "profiles" map / "opponentProfile" event / "auth" response mein aane
 // wala har player ka naam + avatar (avatar hamesha ek hosted URL hoti hai, kabhi
 // base64 nahi — README ke mutabiq).
-data class Profile(val name: String, val avatar: String, val frame: String = "", val royal: Int = 0, val vip: String = "")
+data class Profile(val name: String, val avatar: String, val frame: String = "", val royal: Int = 0, val vip: String = "", val dice: String = "")
 
 // Game mein kisi player ki DP par tap karne par server se aane wala card (profile + win/lose stats).
 // loaded=false = abhi server se aaya nahi (card khulte hi naam/DP local se dikhate hain, baaki "-").
@@ -1384,6 +1384,11 @@ object BackendClient {
         send(JSONObject().put("type", "skins_unlock").put("text", id))
     }
 
+    // Dice skin game mein lagao ("" = Classic). Server sirf OWNED skin lagne deta hai.
+    fun skinsEquip(id: String) {
+        send(JSONObject().put("type", "skins_equip").put("text", id))
+    }
+
     fun soonBuy(id: String) {
         ClientCache.onFrameChanged()
         SoonStore.busy = id
@@ -1889,7 +1894,7 @@ object BackendClient {
         val out = mutableMapOf<String, Profile>()
         obj.keys().forEach { color ->
             val p = obj.optJSONObject(color) ?: return@forEach
-            out[color] = Profile(name = p.optString("name"), avatar = p.optString("avatar"), frame = p.optString("frame"), royal = p.optInt("royal"), vip = p.optString("vip"))
+            out[color] = Profile(name = p.optString("name"), avatar = p.optString("avatar"), frame = p.optString("frame"), royal = p.optInt("royal"), vip = p.optString("vip"), dice = p.optString("dice"))
         }
         return out
     }
@@ -2150,7 +2155,9 @@ object BackendClient {
                         partyRoomId = rid
                         partyWantedSeat = mySeat
                         mainHandler.removeCallbacks(partyGiveUpTask)
-                        VoiceSockets.onPartyState(rid, mySeat)
+                        // Koi aur mic par khula hai? (LISTEN socket ka "awaz aani chahiye magar aa nahi rahi" watchdog)
+                        val othersMicOn = seats.any { it.taken && !it.muted && it.seat != mySeat }
+                        VoiceSockets.onPartyState(rid, mySeat, othersMicOn)
                     }
                     ServerMessage.PartyState(
                         roomId = obj.optString("room_id"), name = obj.optString("name"),

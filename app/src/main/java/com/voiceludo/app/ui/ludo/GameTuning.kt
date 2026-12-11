@@ -27,8 +27,10 @@ object GameTuning {
     // Token ki chaal: KHANA-BA-KHANA, aaram se (koi chhalaang nahi). Har khane par 260 ms: 215 ms mein naram
     // slide (shuru mein halka tez, khane par pahunch kar naram ruk) + chhota sa thehraav, phir agla khana.
     // NAYA (thora tez): har khane par 185 ms — 150 ms ki slide + chhota thehraav, khana-ba-khana saaf nazar aata hai.
-    val tokenStepMs: Int get() = 185                                    // token ek cell chalne ka waqt
-    val tokenGlideMs: Int get() = 150                                   // ek khane ki slide (baqi waqt khane par thehraav)
+    // Reference video (50fps, frame-by-frame naapa): token ~150 ms fi khana, BARABAR speed se lagataar phisalta hai —
+    // har khane par rukta / dheema nahi hota. Is liye: 150 ms, slide = poora step (koi thehraav nahi) + seedhi speed.
+    val tokenStepMs: Int get() = 150                                    // token ek cell chalne ka waqt
+    val tokenGlideMs: Int get() = 150                                   // ek khane ki slide (= step: koi thehraav nahi)
     // Arrow: token arrow ki TAIL par poora pohanch kar itni der ruke (saaf dikhe ke arrow par aaya), phir gayab ho kar aage nikle
     val arrowTailPauseMs: Int get() = v("t_arrow_tail_pause_ms", 260, 0, 1500)
     val arrowVanishMs: Int get() = 200                                  // tail par chhota hoke gayab hone ka waqt
@@ -116,7 +118,7 @@ object GameTuning {
     // 0 = smooth (shuru/aakhir mein dheema), 1 = seedhi barabar speed, 2 = aakhir mein dheema, 3 = shuru mein dheema
     // Default seedhi barabar speed (har step shuru/aakhir mein dheema hota tha to token "hilta hilta" lagta tha).
     // Token ki chaal hamesha seedhi barabar speed (admin panel se control nahi).
-    val tokenEase: Easing get() = TokenStepEasing
+    val tokenEase: Easing get() = androidx.compose.animation.core.LinearEasing
     private val TokenStepEasing: Easing = androidx.compose.animation.core.CubicBezierEasing(0.33f, 0f, 0.2f, 1f)
     // 1 = token chalte waqt har cell ke beech se seedha guzre (doosre tokens wale cell ke kone/size
     // ke hisaab se idhar-udhar na hile). Ruk jaye tab apni stack-jagah mein aa jata hai.
@@ -170,13 +172,14 @@ object GameTuning {
     // Pyramid (Misri) dice — default ab yahi. 1-5: assets/dice/pyramid_N.webp (video se kaati gayi), ghoomte waqt
     // skins/10001_fx.svga ke frame 0-3, 6 par usi SVGA ki poori 6 wali animation (PyramidDice.kt).
     // Admin Settings "dice_skin" = classic / white -> purana safed dice (admin panel ki images) wapas.
-    val pyramidDice: Boolean get() = AppConfigStore.setting("dice_skin", "pyramid").trim().lowercase() !in setOf("classic", "white", "off", "0")
+    // AB: default Classic. Har player ka dice uska apna KHULA (owned) skin hota hai (DiceSkins.effective). Admin Settings
+    // "dice_skin" = pyramid likhe tabhi skin-ke-bagair sab players ko Pyramid milta hai.
+    val pyramidDice: Boolean get() = AppConfigStore.setting("dice_skin", "classic").trim().lowercase() == "pyramid"
     const val PYRAMID_FX = "skins/10001_fx.svga"
 
     // Dice ki images (panel mein khali = app ki apni image)
     fun diceFace(value: Int, default: String): String =
         if (lavaDice && value in 1..6) "file:///android_asset/dice/lava_$value.webp"
-        else if (pyramidDice && value in 1..6) "file:///android_asset/dice/pyramid_$value.webp"
         else AppConfigStore.element("g_dice$value").image.ifBlank { default }
     fun diceRollImage(default: String): String =
         if (lavaAnim) "file:///android_asset/dice/lava_roll.webp"

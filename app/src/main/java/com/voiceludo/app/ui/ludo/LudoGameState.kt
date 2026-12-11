@@ -245,7 +245,8 @@ class LudoGameState(
             profiles[c] = Profile(
                 name, avatar, frame,
                 royal = if (royal > 0) royal else old?.royal ?: 0,
-                vip = vip.ifEmpty { old?.vip.orEmpty() }
+                vip = vip.ifEmpty { old?.vip.orEmpty() },
+                dice = old?.dice.orEmpty() // dice skin game shuru (matched) par aata hai — beech mein nahi badalta
             )
         }
     }

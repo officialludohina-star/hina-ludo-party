@@ -36,6 +36,17 @@ private val svgaAssetCache = HashMap<String, SVGAVideoEntity>()
 // assets/ ki ek .svga file ko loop mein chalao
 @Composable
 fun SvgaAssetBadge(asset: String, size: Dp, modifier: Modifier = Modifier) {
+    // Chhote nishan (crown, VIP tag, hot, icons) — list / chat / mic mein darjanon hote hain: Android View nahi, halke
+    // Compose frames (SvgaFrames). Bade (Home ka title, match) pehle jaise SVGAImageView mein.
+    if (size <= 56.dp) {
+        SvgaFramesBadge(asset, size, modifier)
+        return
+    }
+    SvgaViewBadge(asset, size, modifier)
+}
+
+@Composable
+private fun SvgaViewBadge(asset: String, size: Dp, modifier: Modifier = Modifier) {
     val holder = remember { arrayOfNulls<SVGAImageView>(1) }
     DisposableEffect(Unit) {
         onDispose {

@@ -1731,6 +1731,12 @@ fun PartyRoomScreen(navController: NavController) {
     var showGames by remember { mutableStateOf(false) }     // Gamepad icon -> Fun Center (Yalla-style games, pics copied, code apna)
     var showYt by remember { mutableStateOf(false) }        // YouTube icon -> co-watch panel (room sync)
     var showActivity by remember { mutableStateOf(false) }  // Fun Center > Activity (RoomActivity.kt)
+    // Background mein awaz band na ho: phone ki battery-saver se app ko bahar rakhne ki darkhwast (BatteryHelper)
+    var showBatteryAsk by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(5000)
+        if (com.voiceludo.app.audio.BatteryHelper.shouldAsk(context)) showBatteryAsk = true
+    }
     // YouTube player room ke saath jeeta hai (panel band hone par bhi chalta rehta hai); video 10 mic ke neeche dikhti hai
     val ytHost = rememberYouTubeRoomHost(st?.roomId)
     // Isi screen par room badle (jaise invite se) to purane room ka YouTube panel khula na reh jaye
@@ -2961,6 +2967,27 @@ fun PartyRoomScreen(navController: NavController) {
         }
         if (showTrophy) TrophyDialog(onDismiss = { showTrophy = false })
         if (showGames) FunCenterDialog(canControl = st?.isOwner == true || st?.isAdmin == true, onPkBattle = { showGames = false; showPk = true }, onGiftScoring = { showGames = false; showGs = true }, onYouTube = { showGames = false; ytHost.ensure(); showYt = true }, onActivity = { showGames = false; showActivity = true }, onDismiss = { showGames = false })
+        if (showBatteryAsk) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { com.voiceludo.app.audio.BatteryHelper.markAsked(context); showBatteryAsk = false },
+            title = { Text("Keep voice running", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Your phone's battery saver can stop the voice when the app is in the background or the screen is off. " +
+                        "Tap Allow so others can keep hearing you and you can keep hearing them."
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    showBatteryAsk = false
+                    com.voiceludo.app.audio.BatteryHelper.request(context)
+                }) { Text("Allow") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    com.voiceludo.app.audio.BatteryHelper.markAsked(context); showBatteryAsk = false
+                }) { Text("Later") }
+            }
+        )
         if (showActivity) RoomActivitySheet(canEdit = st?.isOwner == true || st?.isAdmin == true || st?.isOfficial == true, onDismiss = { showActivity = false })
         if (showGs) GsSheet(canControl = st?.isOwner == true || st?.isAdmin == true, onDismiss = { showGs = false })
         if (showPk) PkBattleSheet(canControl = st?.isOwner == true || st?.isAdmin == true, onDismiss = { showPk = false })
@@ -3713,13 +3740,24 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMusicNotePair(c
 
 // ---- Trophy: is room mein kis ne kitne diamonds gifts par kharch kiye (24 Hours / 7 Days) ----
 
-private fun trophyShort(n: Long): String = when {
-    n >= 1_000_000L -> String.format("%.1fM", n / 1_000_000.0)
-    n >= 10_000L -> String.format("%.1fK", n / 1_000.0)
-    else -> n.toString()
+// Game jaisa chhota number: 950, 1.2K, 21K, 200K, 1M, 2.5M, 1B (neeche ki taraf kata — kabhi zyada nahi dikhata)
+private fun trophyShort(n: Long): String {
+    val a = kotlin.math.abs(n.toDouble())
+    fun f(v: Double, suf: String): String {
+        val t = kotlin.math.floor(kotlin.math.abs(v) * 10.0) / 10.0
+        val txt = if (t >= 100.0 || t == kotlin.math.floor(t)) t.toLong().toString() else String.format(java.util.Locale.US, "%.1f", t)
+        return (if (n < 0) "-" else "") + txt + suf
+    }
+    return when {
+        a >= 1e9 -> f(a / 1e9, "B")
+        a >= 1e6 -> f(a / 1e6, "M")
+        a >= 1e3 -> f(a / 1e3, "K")
+        else -> n.toString()
+    }
 }
 
-private fun trophyFull(n: Long): String = java.text.NumberFormat.getIntegerInstance().format(n)
+// Trophy list / total bhi ab chhote number mein (pehle 200,000 jaisa poora likha aata tha)
+private fun trophyFull(n: Long): String = trophyShort(n)
 
 @Composable
 private fun TrophyDialog(onDismiss: () -> Unit) {

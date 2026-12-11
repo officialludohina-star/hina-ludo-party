@@ -73,7 +73,7 @@ internal fun SoonItemButton(
     // Royal wala item (jaise Lion vs Tiger = sirf Royal 5): Royal kam ho to na khareed sakte, na laga sakte
     val needRoyal = info?.royal ?: 0
     val royalShort = needRoyal > 0 && RoyalStore.state.level < needRoyal
-    val canBuy = !owned && info != null && info.sale && !royalShort && (SoonGate.open() || needRoyal > 0)
+    val canBuy = !owned && info != null && info.sale && !royalShort && (SoonGate.open() || needRoyal > 0 || info.always)
     val label: String
     val bg: Brush
     val onClick: (() -> Unit)?

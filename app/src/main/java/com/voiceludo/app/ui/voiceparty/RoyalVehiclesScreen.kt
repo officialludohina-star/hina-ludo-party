@@ -78,7 +78,8 @@ private class VehicleItem(val file: String, val title: String, val sub: String, 
 private val VehicleList = listOf(
     VehicleItem("gold_supercar", "Gold Supercar", "Speeds in, hard brake with tyre smoke & sparks, headlight flash"),
     VehicleItem("flaming_supercar", "Flaming Supercar", "A flaming supercar roars in and arrives with a blaze", svga = true),
-    VehicleItem("fire_eagle", "Fire Eagle", "Royal 5 only — a blazing eagle swoops in with burning wings, a fire blast & a close-up of its eyes", tall = true),
+    // Fire Eagle (cheel) filhaal list se hata di (user) — files assets/vehicle/fire_eagle.* bachi hain, wapas lagani ho to ye line:
+    // VehicleItem("fire_eagle", "Fire Eagle", "Royal 5 only — a blazing eagle swoops in with burning wings, a fire blast & a close-up of its eyes", tall = true),
     VehicleItem("red_supercar", "Red Supercar", "Royal 3, 4 & 5 — a red supercar drifts in with rose petals, headlight flash & speed trails", ar = 1536f / 1024f)
 )
 
@@ -227,10 +228,11 @@ fun RoyalVehiclesScreen(navController: NavController) {
 
     StoreInnerScreen(
         "Royal Vehicle",
-        if (SoonGate.open()) "Plays on screen when you enter a room. Tap to preview, buy with diamonds." else "Plays on screen when you enter a room. Tap to preview.",
+        // Gaadiyan ab "Coming soon" nahi — sab khareed sakte hain (15,000 diamonds, server soon_items.go Open)
+        "Plays on screen when you enter a room. Tap to preview, buy with diamonds.",
         navController
     ) {
-        StoreSubHeader(SoonGate.label())
+        StoreSubHeader("Available")
         VehicleList.forEach { v ->
             val vInUse = SoonStore.vehicle == v.id
             StoreShowcaseCard(

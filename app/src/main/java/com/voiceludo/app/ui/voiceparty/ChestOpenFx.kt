@@ -36,32 +36,49 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // ============================================================================
-// Asli dabba khulne ki animation (Daily Tasks ke dabbe — game ki apni chest tasveer se):
-//   1) dabba BAND aata hai (dhakkan neeche dabba hua, andar andhera)
-//   2) teen baar hilta hai — har baar zyada, darzon se sunehri roshni jhaankti hai
-//   3) dhakkan jhatke se KHULTA hai (qabze par ghoom kar upar, thora uchhal kar baith jata hai)
-//   4) andar se upar sunehri roshni ka sutoon (beam) nikalta hai
-//   5) coins / heere fawware ki tarah upar udte hain aur gravity se neeche girte hain
-// Tasveer ek hi hai: upar ka hissa = dhakkan, neeche ka = dabba (clip karke do hisse).
+// Dabba khulne ki animation — game ka APNA asli (3D) dabba: lakdi ke phatte, dhaat ki pattiyan, kile, taala.
+// Har dabba 10 tasveeron (frames) mein: f00 = band, f09 = poora khula (dhakkan 0° -> 108°, andar coins / heere).
+//   assets/img/chest/chest_<kism>_f00..f09.webp   (kism: gold = laal+sona, blue = neela+chandi (heere), wood = lakdi+loha)
+//   1) dabba band aata hai, 2) teen baar hilta hai (dhakkan halka sa uthta, darz se roshni), 3) dhakkan asli tarah
+//   qabze par peeche murta hai (frames), halka sa uchhal kar rukta hai, 4) roshni ka sutoon + coins / heere udte hain.
+// Pehle ek hi khule dabbe ki tasveer ko kaat kar ghumaya jata tha (cartoon / ajeeb).
 // ============================================================================
 
-private const val CHEST_SPLIT = 0.50f // tasveer mein dhakkan aur dabbe ki seedhi lakeer (upar se)
+private const val CHEST_SPLIT = 0.52f  // dabbe ka munh (upar se) — roshni / coins yahin se
+private const val CHEST_CX = 0.47f     // dabbe ka beech (left se)
+private const val CHEST_FRAMES = 10
+private const val CHEST_DIR = "file:///android_asset/img/chest/chest_"
+
+internal fun chestKindOf(art: String, gems: Boolean): String = when {
+    "diamond" in art || gems -> "blue"
+    "coin_5" in art -> "wood"
+    else -> "gold"
+}
+
+internal fun chestFrame(kind: String, i: Int): String =
+    CHEST_DIR + kind + "_f" + i.coerceIn(0, CHEST_FRAMES - 1).toString().padStart(2, '0') + ".webp"
 
 @Composable
 internal fun ChestOpenFx(art: String, gems: Boolean, width: Dp = 170.dp, height: Dp = 140.dp, startDelayMs: Long = 380L, onOpened: () -> Unit) {
-    val lid = remember { Animatable(78f) }        // dhakkan: 78 = band (lita hua), 0 = khula
-    val lidLift = remember { Animatable(0f) }
+    val kind = chestKindOf(art, gems)
+    val frame = remember { Animatable(0f) }       // 0 = band ... 9 = poora khula
     val shake = remember { Animatable(0f) }
-    val leak = remember { Animatable(0f) }        // band dabbe ki darzon se roshni
-    val dark = remember { Animatable(1f) }        // andar andhera (band)
+    val leak = remember { Animatable(0f) }        // band dabbe ki darz se roshni
     val beam = remember { Animatable(0f) }
     val burst = remember { Animatable(0f) }
     val squash = remember { Animatable(1f) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(kind) {
+        // saare frames pehle se memory mein (khulte waqt jhapak na ho)
+        val loader = coil.Coil.imageLoader(ctx)
+        for (i in 0 until CHEST_FRAMES) loader.enqueue(coil.request.ImageRequest.Builder(ctx).data(chestFrame(kind, i)).build())
+    }
     LaunchedEffect(art) {
         delay(startDelayMs) // gir kar aane ka waqt (popup / scene khud girata hai)
         for (k in 1..3) {
-            val amp = 4f + k * 3f
+            val amp = 2.5f + k * 2f
             launch { leak.animateTo((0.35f * k).coerceAtMost(1f), tween(120)) }
+            launch { frame.animateTo(0.6f, tween(60)); frame.animateTo(0f, tween(110)) } // dhakkan andar se dhakka kha kar uthta
             repeat(2 + k) {
                 shake.animateTo(amp, tween(45)); shake.animateTo(-amp, tween(45))
             }
@@ -70,16 +87,18 @@ internal fun ChestOpenFx(art: String, gems: Boolean, width: Dp = 170.dp, height:
             delay(if (k < 3) 170L else 60L)
         }
         // dabba dab kar phir khulta hai
-        squash.animateTo(0.9f, tween(90))
+        squash.animateTo(0.94f, tween(90))
         SoundManager.playClick()
         launch { squash.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 500f)) }
-        launch { lid.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 260f)) }
-        launch { lidLift.animateTo(-14f, tween(110)); lidLift.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 300f)) }
-        launch { dark.animateTo(0f, tween(260)) }
-        launch { leak.animateTo(0f, tween(300)) }
-        launch { beam.animateTo(1f, tween(260)); delay(700); beam.animateTo(0.35f, tween(900)) }
+        launch { leak.animateTo(0f, tween(200)) }
+        launch { beam.animateTo(1f, tween(320)); delay(700); beam.animateTo(0.35f, tween(900)) }
         launch { burst.animateTo(1f, tween(1500, easing = LinearEasing)) }
-        delay(120)
+        launch {
+            frame.animateTo((CHEST_FRAMES - 1).toFloat(), tween(380, easing = FastOutSlowInEasing))
+            frame.animateTo(CHEST_FRAMES - 2.4f, tween(110))      // qabze par halka uchhal
+            frame.animateTo((CHEST_FRAMES - 1).toFloat(), tween(170))
+        }
+        delay(160)
         onOpened()
     }
     val coins = remember(gems) {
@@ -88,17 +107,18 @@ internal fun ChestOpenFx(art: String, gems: Boolean, width: Dp = 170.dp, height:
             Triple(-60f + (i * 53 % 120), 0.75f + ((i * 37) % 10) / 22f, if (gems) i % 3 != 2 else i % 5 == 4)
         }
     }
+    val cur = kotlin.math.round(frame.value).toInt().coerceIn(0, CHEST_FRAMES - 1)
     Box(
         Modifier.size(width, height).graphicsLayer(
             rotationZ = shake.value, scaleY = squash.value, scaleX = 2f - squash.value,
-            transformOrigin = TransformOrigin(0.5f, 1f)
+            transformOrigin = TransformOrigin(CHEST_CX, 0.95f)
         ),
         contentAlignment = Alignment.Center
     ) {
-        // roshni ka sutoon (dabbe ke peeche se upar)
+        // roshni ka sutoon (dabbe ke andar se upar)
         if (beam.value > 0f) {
             SafeCanvas(Modifier.fillMaxSize()) {
-                val cx = size.width / 2f
+                val cx = size.width * CHEST_CX
                 val baseY = size.height * CHEST_SPLIT
                 val topY = baseY - size.height * 2.2f * beam.value
                 val bw = size.width * 0.34f
@@ -107,53 +127,38 @@ internal fun ChestOpenFx(art: String, gems: Boolean, width: Dp = 170.dp, height:
                     lineTo(cx + bw * 1.1f, topY); lineTo(cx - bw * 1.1f, topY); close()
                 }
                 drawPath(p, Brush.verticalGradient(listOf(Color(0x00FFF3B0), Color(0xCCFFE27A).copy(alpha = (0.8f * beam.value).coerceIn(0f, 1f)), Color(0xFFFFFFFF).copy(alpha = beam.value.coerceIn(0f, 1f))), startY = topY, endY = baseY))
-                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = (0.9f * beam.value).coerceIn(0f, 1f)), Color(0x00FFD54A)), center = Offset(cx, baseY), radius = size.width * 0.45f), size.width * 0.45f, Offset(cx, baseY))
             }
         }
-        // dabba (neeche ka hissa)
-        RemoteArt(
-            art,
-            Modifier.fillMaxSize().drawWithContent {
-                clipRect(top = size.height * CHEST_SPLIT) { this@drawWithContent.drawContent() }
-                // band ho to andar (khule munh) andhera
-                if (dark.value > 0f) {
-                    val y0 = size.height * CHEST_SPLIT
-                    drawRect(
-                        Brush.verticalGradient(listOf(Color(0xF0140800), Color(0x00140800)), startY = y0, endY = y0 + size.height * 0.16f),
-                        topLeft = Offset(size.width * 0.12f, y0), size = Size(size.width * 0.76f, size.height * 0.16f), alpha = dark.value
-                    )
-                }
-            },
-            ContentScale.Fit
-        )
-        // darzon se jhaankti roshni (band dabba hilte waqt)
-        if (leak.value > 0f) {
+        // dabba — saare frames ek ke upar ek (sirf maujooda dikhta hai, baqi pehle se load = jhapak nahi)
+        for (i in 0 until CHEST_FRAMES) {
+            RemoteArt(
+                chestFrame(kind, i),
+                Modifier.fillMaxSize().graphicsLayer { alpha = if (i == cur) 1f else 0f },
+                ContentScale.Fit
+            )
+        }
+        // andar se chamak (khulte hi)
+        if (beam.value > 0f) {
             SafeCanvas(Modifier.fillMaxSize()) {
-                val y = size.height * CHEST_SPLIT
+                val c = Offset(size.width * CHEST_CX, size.height * CHEST_SPLIT)
+                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = (0.55f * beam.value).coerceIn(0f, 1f)), Color(0x00FFD54A)), center = c, radius = size.width * 0.32f), size.width * 0.32f, c)
+            }
+        }
+        // darz se jhaankti roshni (band dabba hilte waqt)
+        if (leak.value > 0f && cur < 3) {
+            SafeCanvas(Modifier.fillMaxSize()) {
+                val y = size.height * 0.555f // saamne wale munh ki darz
                 drawRect(
-                    Brush.verticalGradient(listOf(Color(0x00FFE27A), Color(0xFFFFE27A).copy(alpha = leak.value.coerceIn(0f, 1f)), Color(0x00FFE27A)), startY = y - 10f, endY = y + 10f),
-                    topLeft = Offset(size.width * 0.1f, y - 10f), size = Size(size.width * 0.8f, 20f)
+                    Brush.verticalGradient(listOf(Color(0x00FFE27A), Color(0xFFFFE27A).copy(alpha = leak.value.coerceIn(0f, 1f)), Color(0x00FFE27A)), startY = y - 8f, endY = y + 8f),
+                    topLeft = Offset(size.width * 0.13f, y - 8f), size = Size(size.width * 0.53f, 16f)
                 )
             }
         }
-        // dhakkan (upar ka hissa) — qabze (neeche ki lakeer) par ghoomta hai
-        RemoteArt(
-            art,
-            Modifier.fillMaxSize()
-                .graphicsLayer {
-                    rotationX = lid.value
-                    translationY = lidLift.value * density
-                    cameraDistance = 110f * density
-                    transformOrigin = TransformOrigin(0.5f, CHEST_SPLIT)
-                }
-                .drawWithContent { clipRect(bottom = size.height * CHEST_SPLIT) { this@drawWithContent.drawContent() } },
-            ContentScale.Fit
-        )
         // coins / heere ka fawwara
         val b = burst.value
         if (b > 0f && b < 1f) {
             SafeCanvas(Modifier.fillMaxSize()) {
-                val ox = size.width / 2f
+                val ox = size.width * CHEST_CX
                 val oy = size.height * CHEST_SPLIT
                 val g = size.height * 3.2f
                 coins.forEachIndexed { i, (deg, spd, gem) ->

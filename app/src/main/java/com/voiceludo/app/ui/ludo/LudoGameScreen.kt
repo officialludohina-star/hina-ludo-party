@@ -35,6 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -335,7 +336,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
             CornerPos.POS_BR -> PosSpec(1f, 79f, 6f, -14f, true)
         }
         val xOffset = screenW * (spec.baseX / 100f) + spec.translateX.dp
-        val yOffset = screenH * (spec.baseY / 100f) + spec.translateY.dp
+        val yOffset = profileRowY(pos, screenW, screenH)
         val absoluteX = if (spec.alignEnd) screenW - xOffset else xOffset
         val pe = AppConfigStore.element(gp + "Prof" + when (pos) {
             CornerPos.POS_BL -> "BL"; CornerPos.POS_TL -> "TL"; CornerPos.POS_TR -> "TR"; CornerPos.POS_BR -> "BR"
@@ -596,7 +597,7 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
             }
 
             val xOffset = screenW * (spec.baseX / 100f) + spec.translateX.dp
-            val yOffset = screenH * (spec.baseY / 100f) + spec.translateY.dp
+            val yOffset = profileRowY(pos, screenW, screenH)
             val cornerKey = when (pos) {
                 CornerPos.POS_BL -> "BL"; CornerPos.POS_TL -> "TL"; CornerPos.POS_TR -> "TR"; CornerPos.POS_BR -> "BR"
             }
@@ -651,6 +652,8 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                         onChatClick = null,
                         chatBubble = chatBubbles[color]?.text,
                         bubbleShift = if (spec.alignEnd) (-30).dp else 30.dp,
+                        // Neeche wale players ka message UPAR (board ki taraf), upar walon ka NEECHE — reference jaisa
+                        bubbleUp = pos == CornerPos.POS_BL || pos == CornerPos.POS_BR,
                         showMic = !isSelf && (GameTuning.showOppMic && !(GameTuning.turnHideMic && color == state.currentColor && !state.gameOver.value)),
                         micKey = gp + "Mic" + cornerKey,
                         nameKey = gp + "Name" + cornerKey,
@@ -798,6 +801,10 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
                                 rolling = state.isRolling.value || (isSelf && color == state.currentColor && state.rollRequested.value),
                                 golden = state.goldenRollColor.value == color,
                                 resultSeq = state.diceSeq[color] ?: 0,
+                                // Is player ka apna (khula) dice skin — na ho to Classic
+                                skin = DiceSkins.effective(state.profiles[color]?.dice),
+                                // Dabbe ka teer DP ki taraf: left wale players (DP pehle) ◀, right wale (dice pehle) ▶
+                                pointLeft = !spec.alignEnd,
                                 isClickable = isSelf,
                                 // BUG FIX: pehle yahan ek galat extra check tha
                                 // "state.currentIdx.value == 0" — jiski wajah se dice
@@ -1047,8 +1054,9 @@ fun LudoGameScreen(navController: NavController, mode: String, players: Int, mag
             val btnH = 56 * u
             val gap = 22 * u
             val sideX = 14 * u
-            // Video (Yalla Ludo) mein buttons ka neeche se faasla 104px / 1616px = 6.44%
-            val bottomPad = screenH * 0.0644f
+            // Mic / emoji / chat buttons thore NEECHE (user): pehle neeche se 6.44% (104px / 1616px), ab 4.2% —
+            // naam aur dice ke neeche zyada jagah, sab kuch saaf alag dikhe.
+            val bottomPad = screenH * 0.042f
             val quickMsgs = listOf(
                 "Hello", "Hehehe", "Oops",
                 "Good luck", "Nice move", "Play fast",
@@ -1283,6 +1291,18 @@ private fun gameChatColor(c: LudoColor?): Color = when (c) {
     null -> Color(0xFFCCCCCC)
 }
 
+// Profile row ki oonchai ab BOARD se naapi jati hai (screen ke % se nahi) — reference video (720x1616) jaisa:
+// DP ka beech board ke kinare se board ki chaudai ka ~18.5% door (upar wale) / ~18% (neeche wale). Pehle upar wale
+// players screen ke 10% par the — board se bahut door / bahut upar lagte the, aur har phone (lamba / chhota) par alag.
+// Row ke top se DP ka beech = 25dp (50dp ka timer-ring dabba). Chhoti screen par top bar se neeche (min 54dp).
+private fun profileRowY(pos: CornerPos, screenW: Dp, screenH: Dp): Dp {
+    val boardTop = (screenH - screenW) / 2f
+    return when (pos) {
+        CornerPos.POS_TL, CornerPos.POS_TR -> maxOf(boardTop - screenW * 0.185f - 25.dp, 54.dp)
+        CornerPos.POS_BL, CornerPos.POS_BR -> boardTop + screenW + screenW * 0.18f - 25.dp
+    }
+}
+
 private data class PosSpec(val baseX: Float, val baseY: Float, val translateX: Float, val translateY: Float, val alignEnd: Boolean)
 
 @Composable
@@ -1323,6 +1343,7 @@ private fun PlayerProfileBox(
     onChatClick: (() -> Unit)? = null,
     chatBubble: String? = null,
     bubbleShift: Dp = 0.dp,
+    bubbleUp: Boolean = false,
     showMic: Boolean = true,
     micKey: String = "",
     nameKey: String = "",
@@ -1337,6 +1358,11 @@ private fun PlayerProfileBox(
         modifier = Modifier.width(66.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (chatBubble != null && bubbleUp) {
+            Box(Modifier.width(66.dp).height(0.dp), contentAlignment = if (alignEnd) Alignment.BottomEnd else Alignment.BottomStart) {
+                GameChatBubble(chatBubble, color, up = true, alignEnd = alignEnd)
+            }
+        }
         Box {
             // 12-second countdown ring — bekend ke "turnTimer" event se shuru hoti
             // hai; ring poori tarah khaali (0%) hone tak progress karti hai, taake
@@ -1439,7 +1465,8 @@ private fun PlayerProfileBox(
         Box(
             modifier = Modifier
                 .then(if (nameKey.isNotEmpty()) Modifier.cfgElement(nameKey) else Modifier)
-                .padding(top = 5.dp)
+                // Naam thora NEECHE (pehle 5dp): bagal wale dice ke dabbe mein ghusta tha
+                .padding(top = 12.dp)
                 .width(66.dp)
                 // Naam ki patti par tap karne se bhi player card khule (pehle sirf chhoti 44dp DP par khulta tha)
                 .then(if (onAvatarClick != null) Modifier.clickable { onAvatarClick() } else Modifier),
@@ -1454,14 +1481,9 @@ private fun PlayerProfileBox(
                     .keepInsideRoot(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (royal in 1..5 || vip.isNotEmpty()) {
-                    com.voiceludo.app.ui.voiceparty.DpBadgeRow(
-                        royal = royal, vip = vip, vipSize = 18.dp, royalSize = 20.dp, gap = 1.dp
-                    )
-                    Spacer(Modifier.width(2.dp))
-                }
+                // Tarteeb (user): pehle NAAM (left), phir VIP / Royal (right)
                 FitNameText(
-                    text = name,
+                    text = com.voiceludo.app.ui.common.gameShortName(name),
                     color = Color.White,
                     baseSp = GameTuning.nameSp.toFloat(),
                     minSp = 5f,
@@ -1470,6 +1492,12 @@ private fun PlayerProfileBox(
                         .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 )
+                if (royal in 1..5 || vip.isNotEmpty()) {
+                    Spacer(Modifier.width(2.dp))
+                    com.voiceludo.app.ui.voiceparty.DpBadgeRow(
+                        royal = royal, vip = vip, vipSize = 18.dp, royalSize = 20.dp, gap = 1.dp
+                    )
+                }
             }
         }
         // Chat aur mic icons ab DP par nahi, naam ke NEECHE ek line mein (pehle se bade). Chat sirf apni profile par.
@@ -1536,33 +1564,64 @@ private fun PlayerProfileBox(
                 }
             }
         }
-        // Chat bubble — naam ke neeche (zero-height box mein, taake layout na hile)
-        if (chatBubble != null) {
-            Box(
-                modifier = Modifier.width(66.dp).height(0.dp),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Box(
-                    modifier = Modifier
-                        .offset(x = bubbleShift)
-                        .wrapContentSize(Alignment.TopCenter, unbounded = true)
-                        .widthIn(max = 120.dp)
-                        .padding(top = 4.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.96f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        chatBubble,
-                        color = Color(0xFF1B1B1B),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+        // Chat bubble — reference game jaisa BADA aur saaf: kreem rang, player ke rang ka mota kinara, bara bold text.
+        // Upar wale players ka neeche (board par), neeche walon ka UPAR (board par) — taake bhejne wale ko bhi aur
+        // doosron ko bhi saaf nazar aaye (pehle chhota 12sp tha, neeche wala buttons ke peeche chhup jata tha).
+        // Zero-height box: layout nahi hilta. Screen ki deewar se bahar nahi jata (keepInsideRoot).
+        if (chatBubble != null && !bubbleUp) {
+            Box(Modifier.width(66.dp).height(0.dp), contentAlignment = if (alignEnd) Alignment.TopEnd else Alignment.TopStart) {
+                GameChatBubble(chatBubble, color, up = false, alignEnd = alignEnd)
             }
         }
+    }
+}
+
+@Composable
+private fun GameChatBubble(text: String, color: LudoColor, up: Boolean, alignEnd: Boolean) {
+    val edge = ludoColorOf(color)
+    val tailX = 26.dp
+    Column(
+        modifier = Modifier
+            .wrapContentSize(
+                if (up) (if (alignEnd) Alignment.BottomEnd else Alignment.BottomStart)
+                else (if (alignEnd) Alignment.TopEnd else Alignment.TopStart),
+                unbounded = true
+            )
+            .offset(y = if (up) (-6).dp else 6.dp)
+            .keepInsideRoot(6.dp),
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
+    ) {
+        val tail = @Composable {
+            Canvas(Modifier.padding(start = if (alignEnd) 0.dp else tailX, end = if (alignEnd) tailX else 0.dp).size(16.dp, 9.dp)) {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    if (up) { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2f, size.height) }
+                    else { moveTo(0f, size.height); lineTo(size.width, size.height); lineTo(size.width / 2f, 0f) }
+                    close()
+                }
+                drawPath(p, edge)
+            }
+        }
+        if (!up) tail()
+        Box(
+            Modifier
+                .widthIn(min = 64.dp, max = 190.dp)
+                .shadow(4.dp, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFFFFFBEA), Color(0xFFFFEFC2))))
+                .border(3.dp, edge, RoundedCornerShape(16.dp))
+                .padding(horizontal = 12.dp, vertical = 7.dp)
+        ) {
+            Text(
+                text,
+                color = Color(0xFF3A2A10),
+                fontSize = 16.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (up) tail()
     }
 }
 
@@ -1599,7 +1658,7 @@ private fun BoxScope.TurnArrow() {
 // face/roll images ab sab admin panel (Game tab) se aate hain — yeh ek hi composable chaaron
 // players ke dice ke liye chalta hai, isliye panel mein ek dice badlo to sab ke badal jate hain.
 @Composable
-private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean, enabled: Boolean, golden: Boolean = false, resultSeq: Int = 0, onClick: () -> Unit) {
+private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean, enabled: Boolean, golden: Boolean = false, resultSeq: Int = 0, skin: String = "", pointLeft: Boolean = true, onClick: () -> Unit) {
     val radius = GameTuning.diceRadiusDp.dp
     val shape = RoundedCornerShape(radius)
     val bgImg = GameTuning.diceBgImage()
@@ -1621,15 +1680,17 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
         }
     }
     LaunchedEffect(rolling) { if (rolling) sixFx = false }
-    // Pyramid dice: 6 ka NAYA nateeja aaya -> SVGA ki 6 wali animation (agle roll tak aakhri frame par rukti hai)
-    val pyramid = GameTuning.pyramidDice
+    // Dice skin (Pyramid, Ice, Lion ...): ghoomte waqt skin ki .svga thori si, 6 par us ki poori 6 wali animation ek dafa
+    val pyramid = DiceSkins.isSkin(skin)
     val pyCtx = LocalContext.current
-    LaunchedEffect(pyramid) { if (pyramid) com.voiceludo.app.ui.voiceparty.SvgaMem.load(pyCtx, GameTuning.PYRAMID_FX) {} } // pehle se tayyar
+    LaunchedEffect(skin) { if (pyramid) com.voiceludo.app.ui.voiceparty.SvgaMem.load(pyCtx, DiceSkins.fx(skin)) {} } // pehle se tayyar
     var pySix by remember { mutableStateOf(false) }
     LaunchedEffect(resultSeq) {
         if (pyramid && resultSeq != firstSeq && diceValue == 6) pySix = true
     }
     LaunchedEffect(rolling, diceValue) { if (rolling || diceValue != 6) pySix = false }
+    // Hifazat: SVGA load na ho / onFinished na aaye to bhi 3 sec baad dice wapas dabbe mein 6 dikhaye
+    LaunchedEffect(pySix) { if (pySix) { kotlinx.coroutines.delay(3000); pySix = false } }
     // Asli phenkna: ghoomte waqt dice box ke andar uchhalta hai (upar-neeche, halka jhukaav), neeche saya chhota-bada.
     // Rukte hi zameen par aa kar halka sa dabta (squash) hai.
     val throwY = remember { Animatable(0f) }
@@ -1672,23 +1733,25 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
         }
         wasRolling = rolling
     }
-    val zoom = (if (rolling) GameTuning.diceRollZoomPct / 100f else GameTuning.diceResultZoomPct / 100f) * extra.value
-    // Clip nahi — taake zoom bada karne par dice box se bahar tak dikhe
+    // DABBA: dice hamesha apne dabbe ke andar — ghoomte waqt bhi, number aate waqt bhi kabhi bada ho kar bahar nahi
+    // nikalta (pehle rolling par 150% zoom hota tha). Panel ki zoom ab sirf chhota kar sakti hai, 100% se bada nahi.
+    val zoom = ((if (rolling) GameTuning.diceRollZoomPct / 100f else GameTuning.diceResultZoomPct / 100f).coerceAtMost(1f) *
+        extra.value).coerceAtMost(1f)
     Box(
         modifier = Modifier
             .size(50.dp)
-            .then(
-                if (showBg && bgImg.isBlank())
-                    Modifier.background(GameTuning.diceBgColor.copy(alpha = GameTuning.diceBgAlphaPct / 100f), shape)
-                else Modifier
-            )
             .then(if (isClickable) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center
     ) {
         if (showBg && bgImg.isNotBlank()) {
             RemoteArt(bgImg, Modifier.fillMaxSize().clip(shape), ContentScale.FillBounds)
+        } else {
+            DiceTray(shape, highlight = enabled, pointLeft = pointLeft)
         }
+        // Dabbe ke andar ki jagah (kinare se 4dp andar) — dice isi mein ghoomta / rukta hai, bahar kat jata hai
+        Box(Modifier.padding(4.dp).fillMaxSize().clip(RoundedCornerShape(maxOf(GameTuning.diceRadiusDp - 3, 2).dp)), contentAlignment = Alignment.Center) {
         val face = if (rolling) GameTuning.diceRollImage(DICE_ROLL_GIF)
+                   else if (pyramid) DiceSkins.face(skin, diceValue)
                    else GameTuning.diceFace(diceValue, DICE_FACE_IMG[diceValue] ?: "")
         // Saya (sirf Lava Dice): dice jitna upar, saya utna chhota/halka
         if (GameTuning.lavaDice) {
@@ -1717,17 +1780,26 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
                     }
                 else Modifier
             )
-        val faceMod = if (sixFx) imgMod.graphicsLayer { alpha = 0f } else imgMod
-        if (pyramid && (rolling || pySix)) {
-            // Ghoom raha hai = SVGA frame 0-3 baar baar; 6 aaya = SVGA ki 6 wali animation (PyramidDice.kt)
-            PyramidDiceFx(
-                six = !rolling && pySix,
-                modifier = Modifier.graphicsLayer(scaleX = zoom, scaleY = zoom, rotationZ = rot.value)
+        val pyFx = pyramid && pySix && !rolling
+        val faceMod = if (sixFx || pyFx) imgMod.graphicsLayer { alpha = 0f } else imgMod
+        if (pyramid && rolling) {
+            // Ghoom raha hai = SVGA frame 0-3 baar baar — dabbe ke andar hi (kinare par kat jata hai, bahar nahi)
+            SkinDiceFx(
+                skinId = skin,
+                six = false,
+                modifier = Modifier.graphicsLayer(rotationZ = rot.value),
+                boxDp = 42f
             )
         } else if (face.startsWith("file:///android_asset")) {
             AsyncImage(model = face, contentDescription = "dice", contentScale = ContentScale.Fit, modifier = faceMod)
         } else {
             RemoteArt(face, faceMod, ContentScale.Fit, "dice")
+        }
+        }
+        if (pyFx) {
+            // 6 ki talwaarein wali animation EK DAFA chalti hai, khatam hote hi dice wapas dabbe ke andar 6 par
+            // (pehle aakhri bara frame agle roll tak ruka rehta tha — dice dabbe se bada dikhta tha).
+            SkinDiceFx(skinId = skin, six = true, boxDp = 42f, onDone = { pySix = false })
         }
         if (sixFx) {
             // 6 ki animation dice se dugni jagah mein (lava, chingariyan, aag ka chhalla box se bahar tak) — ek baar chalti hai
@@ -1748,6 +1820,54 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
 }
 
 
+// Dice ka dabba — reference game jaisa: halka safed sheesha (peeche ka background jhalakta hai), aur DP ki taraf ek
+// chhota teer (◀ / ▶). Apni bari (tap ho sakta ho) par kinara halka chamakta hai.
+@Composable
+private fun DiceTray(shape: androidx.compose.ui.graphics.Shape, highlight: Boolean, pointLeft: Boolean) {
+    val glow = if (highlight) {
+        val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "tray")
+        tr.animateFloat(
+            0.45f, 0.95f,
+            androidx.compose.animation.core.infiniteRepeatable(tween(700), androidx.compose.animation.core.RepeatMode.Reverse),
+            label = "g"
+        )
+    } else null
+    val fill = Color.White.copy(alpha = 0.26f)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .drawBehind {
+                // DP ki taraf teer (dabbe ke bahar, beech mein)
+                val w = 8.dp.toPx(); val h = 14.dp.toPx(); val cy = size.height / 2f
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    if (pointLeft) { moveTo(0f, cy - h / 2f); lineTo(-w, cy); lineTo(0f, cy + h / 2f) }
+                    else { moveTo(size.width, cy - h / 2f); lineTo(size.width + w, cy); lineTo(size.width, cy + h / 2f) }
+                    close()
+                }
+                drawPath(p, fill)
+            }
+            .clip(shape)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.20f))
+                )
+            )
+            .drawWithContent {
+                drawContent()
+                val r = androidx.compose.ui.geometry.CornerRadius(size.minDimension * 0.2f)
+                val a = glow?.value ?: 0.18f
+                val sw = (if (glow != null) 2.dp else 1.dp).toPx()
+                drawRoundRect(
+                    Color.White.copy(alpha = a),
+                    topLeft = Offset(sw / 2, sw / 2),
+                    size = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw),
+                    cornerRadius = r,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
+                )
+            }
+    )
+}
+
 // Jis player ki bari hai uske ab tak jama hue dice numbers, dice ki tasveer ke taur par (profile ke neeche).
 // Sab players ko nazar aate hain. Line by line lagte hain (ek line mein panel ke "t_saved_per_row" dice, phir
 // agli line) aur hamesha screen ke andar rehte hain — left wale players ke liye profile ke left kinare se
@@ -1756,6 +1876,7 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
 @Composable
 private fun SavedRollsRow(state: LudoGameState, color: LudoColor, alignEnd: Boolean, modifier: Modifier) {
     if (state.gameOver.value || color != state.currentColor || state.savedRolls.isEmpty()) return
+    val skin = DiceSkins.effective(state.profiles[color]?.dice)
     val perRow = GameTuning.savedPerRow
     val shape = RoundedCornerShape(10.dp)
     // 0-height box profile ke bilkul neeche (bottom) par — andar ka content neeche ki taraf badhta jata hai
@@ -1780,7 +1901,7 @@ private fun SavedRollsRow(state: LudoGameState, color: LudoColor, alignEnd: Bool
             all.chunked(perRow).forEachIndexed { rowIdx, rowVals ->
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                     rowVals.forEachIndexed { k, v ->
-                        key(rowIdx * perRow + k, v) { SavedDie(v) }
+                        key(rowIdx * perRow + k, v) { SavedDie(v, skin) }
                     }
                 }
             }
@@ -1789,11 +1910,11 @@ private fun SavedRollsRow(state: LudoGameState, color: LudoColor, alignEnd: Bool
 }
 
 @Composable
-private fun SavedDie(value: Int) {
+private fun SavedDie(value: Int, skin: String = "") {
     val s = remember { Animatable(0.3f) }
     LaunchedEffect(Unit) { s.animateTo(1f, tween(180)) }
     AsyncImage(
-        model = GameTuning.diceFace(value, DICE_FACE_IMG[value] ?: ""),
+        model = if (DiceSkins.isSkin(skin)) DiceSkins.face(skin, value) else GameTuning.diceFace(value, DICE_FACE_IMG[value] ?: ""),
         contentDescription = "saved $value",
         modifier = Modifier
             .size(GameTuning.savedSizeDp.dp)

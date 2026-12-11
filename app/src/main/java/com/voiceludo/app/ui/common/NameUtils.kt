@@ -40,6 +40,32 @@ fun cutNameCp(s: String, max: Int = NAME_MAX): String {
     return s.substring(0, end)
 }
 
+// Game board par naam (reference game jaisa):
+//   - Sada naam (ABC / 123, ya 1-2 dil/emoji ke saath): 7 harf tak POORA
+//   - Is se lamba sada naam: pehle 4 + "…"     - Stylish naam (zyada ajeeb harf): pehle 3 + "…"
+// Taake naam ke AAGE VIP / Royal hamesha nazar aayein. Harf = grapheme (❤⃝ jaise jude hue nishan toot-te nahi).
+fun gameShortName(name: String): String {
+    val t = name.trim()
+    if (t.isEmpty()) return t
+    val it = java.text.BreakIterator.getCharacterInstance()
+    it.setText(t)
+    val ends = ArrayList<Int>()
+    var e = it.next()
+    while (e != java.text.BreakIterator.DONE) { ends.add(e); e = it.next() }
+    // Kitne harf "stylish" hain (kisi bhi ghair-ABC nishan wale). 1-2 dil / emoji wala chhota naam (HINA❤) sada hi mana jata hai.
+    var fancy = 0
+    var start = 0
+    for (end in ends) {
+        if (t.substring(start, end).any { c -> c.code !in 32..126 }) fancy++
+        start = end
+    }
+    val n = ends.size
+    if (n <= 7 && fancy <= 2) return t
+    val keep = if (fancy == 0) 4 else 3
+    if (n <= keep) return t
+    return t.substring(0, ends[keep - 1]).trimEnd() + "…"
+}
+
 // Naam ek line mein poora dikhe: jagah kam ho to font apne aap chhota hota hai (minSp tak),
 // kabhi "…" lagakar nahi katta. Stylish naam (@𓆩❤⃝✯͢ʜɪɴᴀ❤᭄✰) jaisa likha waisa nazar aata hai.
 @Composable

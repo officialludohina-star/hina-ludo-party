@@ -31,6 +31,13 @@ object VoiceSockets {
         .build()
 
     @Volatile private var roomId: String? = null
+    @Volatile private var mySeat = -1
+    @Volatile private var othersMicOn = false
+    @Volatile private var lastListenRx = 0L
+    @Volatile private var lastListenKick = 0L
+    @Volatile private var lastNoSeatKick = 0L
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun now() = android.os.SystemClock.elapsedRealtime()
 
     private fun url(mode: String): String? {
         val rid = roomId ?: return null
@@ -40,24 +47,71 @@ object VoiceSockets {
     }
 
     // Server se aane wala binary = [1 byte: seat][payload] — wahi format jo VoiceEngine.onIncoming leta hai.
-    private val listen = ReconnectingSocket("VoiceListen", client, { url("listen") }, onBinary = { VoiceEngine.onIncoming(it) }, authRetryMs = 4000L)
-    private val speak = ReconnectingSocket("VoiceSpeak", client, { url("speak") }, authRetryMs = 4000L)
+    private val listen = ReconnectingSocket(
+        "VoiceListen", client, { url("listen") },
+        onBinary = { lastListenRx = now(); VoiceEngine.onIncoming(it) },
+        onText = { lastListenRx = now() }, // "listening" hello / server keep-alive bhi zinda hone ka saboot
+        authRetryMs = 4000L
+    )
+    private val speak = ReconnectingSocket("VoiceSpeak", client, { url("speak") }, onText = { onSpeakText(it) }, authRetryMs = 4000L)
+
+    // FIX "mic on hai magar meri awaz jati nahi": voice server SPEAK socket ke shuru mein seat poochta hai. Seat baad mein
+    // mili / badli / net toot kar wapis aayi to server purani baat ("seat nahi") par atka reh sakta tha aur har frame phenkta
+    // ("no_seat"). App ke hisaab se seat HAI aur server "no_seat" bole -> SPEAK socket naya (server seat dobara poochta hai).
+    private fun onSpeakText(t: String) {
+        if (!t.contains("no_seat") || mySeat < 0) return
+        val n = now()
+        if (n - lastNoSeatKick < 6000L) return
+        lastNoSeatKick = n
+        main.post { speak.kick() }
+    }
+
+    // FIX "1-2 minute awaz aati hai phir band": LISTEN socket "zinda" dikhta hai (ping/pong chal rahe) magar server ki
+    // taraf se awaz aana band (server ne listener chhod diya / raasta atka). Koi aur mic par KHULA hai aur 20 sec se is
+    // socket par kuch nahi aaya -> naya LISTEN socket (zyada se zyada 45 sec mein ek baar; chup bolne wale par bhi nuksan nahi).
+    private val watchdog = object : Runnable {
+        override fun run() {
+            val n = now()
+            if (listen.wanted) {
+                if (listen.connected && othersMicOn && n - lastListenRx > 20_000L && n - lastListenKick > 45_000L) {
+                    lastListenKick = n
+                    lastListenRx = n
+                    listen.kick()
+                }
+                main.postDelayed(this, 5000L)
+            }
+        }
+    }
+    private fun armWatchdog() {
+        main.removeCallbacks(watchdog)
+        lastListenRx = now()
+        main.postDelayed(watchdog, 5000L)
+    }
 
     // party_state aane par (BackendClient.parse se): room mein ho to sunna chalu; seat ho to bolna bhi.
     @Synchronized
-    fun onPartyState(room: String, mySeat: Int) {
+    fun onPartyState(room: String, mySeat: Int, othersMicOn: Boolean = false) {
+        val wasSeat = this.mySeat
+        this.mySeat = mySeat
+        this.othersMicOn = othersMicOn
         if (roomId != room) {
             listen.stop()
             speak.stop()
             roomId = room
         }
+        if (!listen.wanted) armWatchdog()
         listen.start()
-        if (mySeat >= 0) speak.start() else speak.stop()
+        if (mySeat >= 0) {
+            // Seat BADLI (ya abhi mili) aur SPEAK pehle se chal raha tha: naya socket taake server nayi seat jaane
+            if (wasSeat >= 0 && wasSeat != mySeat && speak.wanted) speak.kick() else speak.start()
+        } else speak.stop()
     }
 
     // Game (Ludo) room: matched / resumed aate hi — sunna aur bolna dono chalu (mic ki ijazat voice server khud check karta hai).
     @Synchronized
     fun onGameRoom(room: String) {
+        mySeat = -1
+        othersMicOn = false
         if (roomId != room) {
             listen.stop()
             speak.stop()
@@ -70,6 +124,9 @@ object VoiceSockets {
     @Synchronized
     fun leaveRoom() {
         roomId = null
+        mySeat = -1
+        othersMicOn = false
+        main.removeCallbacks(watchdog)
         listen.stop()
         speak.stop()
     }

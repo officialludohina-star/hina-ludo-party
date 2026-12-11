@@ -91,5 +91,23 @@
 -keep class androidx.credentials.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
 -keep class com.google.android.gms.auth.api.identity.** { *; }
+-keep class com.google.android.gms.auth.api.signin.** { *; }
 -dontwarn androidx.credentials.**
 -dontwarn com.google.android.libraries.identity.googleid.**
+
+# ---- SVGA ka protobuf (Wire) — file parse karte waqt classes naam / reflection se ----
+-keep class com.squareup.wire.** { *; }
+-dontwarn com.squareup.wire.**
+-keep class com.opensource.svgaplayer.proto.** { *; }
+
+# ---- Coil SVG (androidsvg) ----
+-keep class com.caverock.androidsvg.** { *; }
+-dontwarn com.caverock.androidsvg.**
+
+# ---- Firebase / Play services (consumer rules ke ilawa, mehfooz) ----
+-dontwarn com.google.firebase.**
+-dontwarn com.google.android.gms.**
+
+# ---- App ki Activity / Service / Receiver (manifest) aur WebView client ----
+-keep class com.voiceludo.app.MainActivity { *; }
+-keep class com.voiceludo.app.ui.common.SafeWebViewClient { *; }

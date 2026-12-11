@@ -1,6 +1,10 @@
 package com.voiceludo.app.ui.voiceparty
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -67,6 +71,8 @@ object SvgaMem {
         warm(context, HOME)
         warm(context, ROYAL)
         warm(context, NEXT)
+        // Crown / VIP tag ke halke frames bhi pehle se (chat / mic par pehli dafa khali jagah na dikhe)
+        main.postDelayed({ runCatching { (ROYAL + NEXT).forEach { SvgaFrames.get(context, it) } } }, 1500L)
     }
 }
 
@@ -103,6 +109,90 @@ fun SvgaAssetFill(asset: String, modifier: Modifier = Modifier) {
                     }
                 }
             }
+        )
+    }
+}
+
+// ============================================================================
+// SvgaFrames — CHHOTE chalte nishan (Royal crown, VIP tag, "hot", gift / group icon) ab Android View (SVGAImageView) mein
+// NAHI chalte. Pehle har chat line, mic seat, users list, leaderboard row mein ek alag SVGAImageView banta tha (list scroll
+// par baar baar bante / toot-te) — bhari room mein darjanon View + animator = lag aur memory khatam -> app crash.
+// Ab: har .svga file EK dafa (background thread par) 128px ke ~30 frames mein ban jati hai aur memory mein rehti hai;
+// har jagah sirf Compose Canvas us waqt ka frame draw karta hai (koi View nahi, koi recomposition nahi).
+// ============================================================================
+object SvgaFrames {
+    class FrameSet(val frames: Array<androidx.compose.ui.graphics.ImageBitmap>, val durationMs: Int)
+
+    private const val PX = 128
+    private const val MAX_FRAMES = 30
+    private val cache = HashMap<String, FrameSet>()
+    private val busy = HashSet<String>()
+    private val failed = HashSet<String>()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val exec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    var ready by androidx.compose.runtime.mutableStateOf(0) // naya set tayyar -> jo intezar mein the dobara dekhein
+        private set
+
+    // Sirf main thread se
+    fun get(ctx: android.content.Context, asset: String): FrameSet? {
+        cache[asset]?.let { return it }
+        if (asset in failed || !busy.add(asset)) return null
+        SvgaMem.load(ctx, asset) { v ->
+            exec.execute {
+                val set = render(v)
+                main.post {
+                    busy.remove(asset)
+                    if (set != null) cache[asset] = set else failed.add(asset)
+                    ready++
+                }
+            }
+        }
+        return null
+    }
+
+    private fun render(v: SVGAVideoEntity): FrameSet? = try {
+        val total = maxOf(1, v.frames)
+        val fps = maxOf(1, v.FPS)
+        val count = minOf(total, MAX_FRAMES)
+        val step = total.toFloat() / count
+        val d = com.opensource.svgaplayer.SVGADrawable(v)
+        d.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        d.setBounds(0, 0, PX, PX)
+        val arr = Array(count) { i ->
+            val b = android.graphics.Bitmap.createBitmap(PX, PX, android.graphics.Bitmap.Config.ARGB_8888)
+            d.currentFrame = (i * step).toInt().coerceIn(0, total - 1)
+            d.draw(android.graphics.Canvas(b))
+            b.asImageBitmap()
+        }
+        FrameSet(arr, (total * 1000 / fps).coerceIn(300, 8000))
+    } catch (_: Throwable) { null }
+}
+
+@Composable
+fun SvgaFramesBadge(asset: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val tick = SvgaFrames.ready
+    val set = remember(asset, tick) { SvgaFrames.get(ctx, asset) }
+    if (set == null) {
+        androidx.compose.foundation.layout.Spacer(modifier.size(size))
+        return
+    }
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "svgaFrames")
+    val p = tr.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(set.durationMs, easing = androidx.compose.animation.core.LinearEasing)
+        ),
+        label = "p"
+    )
+    androidx.compose.foundation.Canvas(modifier.size(size)) {
+        // frame sirf DRAW mein padha jata hai — har frame par recomposition nahi
+        val n = set.frames.size
+        val idx = (p.value * n).toInt().coerceIn(0, n - 1)
+        drawImage(
+            set.frames[idx],
+            dstSize = androidx.compose.ui.unit.IntSize(this.size.width.toInt(), this.size.height.toInt()),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium
         )
     }
 }
