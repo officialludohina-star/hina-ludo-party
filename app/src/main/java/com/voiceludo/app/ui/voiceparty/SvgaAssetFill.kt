@@ -1,5 +1,6 @@
 package com.voiceludo.app.ui.voiceparty
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -150,6 +151,25 @@ object SvgaFrames {
         return null
     }
 
+    // SVGADrawable.currentFrame ka setter library mein "internal" hai — reflection se (proguard: svgaplayer keep hai)
+    private val frameSetter: java.lang.reflect.Method? by lazy {
+        try {
+            com.opensource.svgaplayer.SVGADrawable::class.java.methods.firstOrNull {
+                it.name.startsWith("setCurrentFrame") && it.parameterTypes.size == 1
+            } ?: com.opensource.svgaplayer.SVGADrawable::class.java.declaredMethods.firstOrNull {
+                it.name.startsWith("setCurrentFrame") && it.parameterTypes.size == 1
+            }?.apply { isAccessible = true }
+        } catch (_: Throwable) { null }
+    }
+    private val frameField: java.lang.reflect.Field? by lazy {
+        try { com.opensource.svgaplayer.SVGADrawable::class.java.getDeclaredField("currentFrame").apply { isAccessible = true } } catch (_: Throwable) { null }
+    }
+    private fun setDrawableFrame(d: com.opensource.svgaplayer.SVGADrawable, f: Int) {
+        val m = frameSetter
+        if (m != null) { m.invoke(d, f); return }
+        frameField?.setInt(d, f)
+    }
+
     private fun render(v: SVGAVideoEntity): FrameSet? = try {
         val total = maxOf(1, v.frames)
         val fps = maxOf(1, v.FPS)
@@ -160,7 +180,7 @@ object SvgaFrames {
         d.setBounds(0, 0, PX, PX)
         val arr = Array(count) { i ->
             val b = android.graphics.Bitmap.createBitmap(PX, PX, android.graphics.Bitmap.Config.ARGB_8888)
-            d.currentFrame = (i * step).toInt().coerceIn(0, total - 1)
+            setDrawableFrame(d, (i * step).toInt().coerceIn(0, total - 1))
             d.draw(android.graphics.Canvas(b))
             b.asImageBitmap()
         }

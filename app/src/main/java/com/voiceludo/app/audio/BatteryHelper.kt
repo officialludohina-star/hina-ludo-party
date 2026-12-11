@@ -22,7 +22,7 @@ object BatteryHelper {
         if (Build.VERSION.SDK_INT < 23) return false
         return try {
             val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
-            !pm.isIgnoringBatteryOptimizations(ctx.packageName)
+            pm.isIgnoringBatteryOptimizations(ctx.packageName).not()
         } catch (_: Exception) { false }
     }
 

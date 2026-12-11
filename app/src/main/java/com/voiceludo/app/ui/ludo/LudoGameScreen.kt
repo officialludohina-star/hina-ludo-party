@@ -1748,6 +1748,8 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
         } else {
             DiceTray(shape, highlight = enabled, pointLeft = pointLeft)
         }
+        // 6 ki animation chal rahi hai (dabbe ke bahar) — tab dabbe wala chehra chhupa
+        val pyFx = pyramid && pySix && !rolling
         // Dabbe ke andar ki jagah (kinare se 4dp andar) — dice isi mein ghoomta / rukta hai, bahar kat jata hai
         Box(Modifier.padding(4.dp).fillMaxSize().clip(RoundedCornerShape(maxOf(GameTuning.diceRadiusDp - 3, 2).dp)), contentAlignment = Alignment.Center) {
         val face = if (rolling) GameTuning.diceRollImage(DICE_ROLL_GIF)
@@ -1780,7 +1782,6 @@ private fun PlayerDiceBox(diceValue: Int, rolling: Boolean, isClickable: Boolean
                     }
                 else Modifier
             )
-        val pyFx = pyramid && pySix && !rolling
         val faceMod = if (sixFx || pyFx) imgMod.graphicsLayer { alpha = 0f } else imgMod
         if (pyramid && rolling) {
             // Ghoom raha hai = SVGA frame 0-3 baar baar — dabbe ke andar hi (kinare par kat jata hai, bahar nahi)
