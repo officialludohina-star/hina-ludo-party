@@ -15,11 +15,13 @@ android {
         minSdk = 24
         targetSdk = 36
         // Har build par version khud badhta hai (APK debug aur AAB dono mein): GitHub Actions ka run number
-        // har push/build par +1 hota hai -> versionCode = N, versionName = "1.N" (1.2, 1.3, 1.4 ...).
+        // har push/build par +1 hota hai -> versionCode = N + 500, versionName = "1.N" (1.2, 1.3, 1.4 ...).
+        // +500 is liye: Play Store track par pehle se version 599 hai, naya versionCode us se upar chahiye
+        // warna Play release ko shadow/block kar deta hai.
         // buld.py / build.py se push karne par har dafa naya run banta hai, isliye kuch haath se badalna nahi.
         // Local (bina GitHub) build mein purani value rehti hai.
         val ciRun = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
-        versionCode = ciRun ?: 2
+        versionCode = (ciRun ?: 2) + 500
         versionName = if (ciRun != null) "1.$ciRun" else "1.1"
 
         // appguard (.so): signature/package check native code mein — app/src/main/cpp/appguard.c
